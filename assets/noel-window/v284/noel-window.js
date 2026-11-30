@@ -49,15 +49,22 @@
     return mins >= 360 && mins < 1050 ? 'day' : 'night';
   }
 
-  function getSmartReportPeriodVN(nowDate = new Date()) {
+  function getNoelNow() {
+    try {
+      const ov = (typeof window !== 'undefined') ? window.__periodClosingNoticeNowOverride : undefined;
+      if (typeof ov === 'function') {
+        const val = ov();
+        if (val !== undefined && val !== null) return (val instanceof Date) ? val : new Date(val);
+      } else if (ov !== undefined && ov !== null) {
+        return (ov instanceof Date) ? ov : new Date(ov);
+      }
+    } catch (e) { }
+    return new Date();
+  }
+
+  function getSmartReportPeriodVN(nowDate = getNoelNow()) {
     const p = getVietnamParts(nowDate);
-    let m = p.month;
-    let y = p.year;
-    if (p.day <= 10) {
-      m -= 1;
-      if (m < 1) { m = 12; y -= 1; }
-    }
-    return { m, y, label: `Kỳ ${String(m).padStart(2, '0')}/${y}` };
+    return { m: p.month, y: p.year, label: `Kỳ ${String(p.month).padStart(2, '0')}/${p.year}` };
   }
 
   function getChristmasCountdownInfo(nowDate = new Date()) {
@@ -1367,7 +1374,7 @@
     startOrPaint();
   }
 
-  function updateClockAndMetadata(nowDate = new Date()) {
+  function updateClockAndMetadata(nowDate = getNoelNow()) {
     const p = getVietnamParts(nowDate);
     const pad = n => String(n).padStart(2, '0');
     const timeStr = `${pad(p.hour)}:${pad(p.minute)}`;
@@ -1402,8 +1409,9 @@
   function scheduleMinuteClock() {
     if (clockTimer) { clearTimeout(clockTimer); clockTimer = null; }
     if (!mounted) return;
-    updateClockAndMetadata(new Date());
-    const now = Date.now();
+    const nowDt = getNoelNow();
+    updateClockAndMetadata(nowDt);
+    const now = nowDt.getTime();
     const delay = Math.max(1000, 60000 - (now % 60000) + 150);
     clockTimer = setTimeout(scheduleMinuteClock, delay);
   }
