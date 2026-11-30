@@ -6517,19 +6517,58 @@
       }
     }
 
-    /* INBOX_PW_OPTION1_V301 */
-    #rpBoxReportsList .rp-task-row.pw-task-finished,
-    #pwItemsList .pw-task-row.pw-task-finished,
-    #pwItemsList .pw-task-card.pw-task-finished {
-      background-color: #FFFFFF;
-      border-color: #53AD90;
+    /* INBOX_PW_HIERARCHY_V302 */
+    :is(#pwItemsList, #rpBoxReportsList) .pw-task-finished {
+      background-color: #F8FBFA;
+      border-color: #9ED4C2;
     }
 
-    #rpBoxReportsList .rp-task-row.pw-task-finished:hover,
-    #pwItemsList .pw-task-row.pw-task-finished:hover,
-    #pwItemsList .pw-task-card.pw-task-finished:hover {
-      background-color: #F8FCFA;
-      border-color: #469D81;
+    :is(#pwItemsList, #rpBoxReportsList) .pw-task-finished:hover {
+      background-color: #F3F8F6;
+      border-color: #73BFA6;
+    }
+
+    :is(#pwItemsList, #rpBoxReportsList) .pw-task-finished :is(.pw-task-title, .rp-task-title) {
+      color: #284740;
+      font-weight: 500;
+    }
+
+    :is(#pwItemsList, #rpBoxReportsList) .pw-task-done-pill {
+      background-color: #ECFDF5;
+      color: #065F46;
+      border-color: #9CCFBD;
+    }
+
+    :is(#pwItemsList, #rpBoxReportsList) button.pw-task-done-pill:hover {
+      background-color: #D1FAE5;
+      border-color: #73BFA6;
+    }
+
+    .pw-task-section-divider {
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 32px;
+      padding: 12px 2px 4px;
+      color: #2E524A;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 16px;
+      user-select: none;
+    }
+
+    .pw-task-section-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background-color: #D5E7E1;
+    }
+
+    #pwItemsList .pw-task-card-grid > .pw-task-section-divider {
+      grid-column: 1 / -1;
+      padding-top: 8px;
+      padding-bottom: 2px;
     }
   </style>
 </head>
@@ -34795,8 +34834,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const sizeCls = (variant === 'card')
         ? 'pw-status-ctrl inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold shadow-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2'
         : 'pw-status-ctrl w-auto md:w-full max-w-[132px] min-h-[32px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1 md:py-1.5 rounded-xl text-[11px] md:text-xs font-semibold shadow-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2';
-      const doneTone = 'bg-[#ECFDF5] text-[#065F46] border border-emerald-200/90';
-      const doneAction = 'hover:bg-[#D1FAE5] hover:border-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2';
+      const doneTone = 'pw-task-done-pill bg-[#ECFDF5] text-[#065F46] border border-[#9CCFBD]';
+      const doneAction = 'hover:bg-[#D1FAE5] hover:border-[#73BFA6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2';
       const doneIcon = 'fa-circle-check text-emerald-700';
       const rawId = String(it.id || '');
       const jsSafeId = rawId.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -41192,8 +41231,20 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         return `<span class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold border shrink-0 whitespace-nowrap md:w-full ${cfg.cls}"><i aria-hidden="true" class="${cfg.icon} text-[10px]"></i><span>${cfg.label}</span></span>`;
       };
 
+      const buildCompletedSectionDividerHtml = (count, extraClass = '') => (
+        '<div class="pw-task-section-divider' + (extraClass ? (' ' + extraClass) : '') + '" role="separator" aria-label="Đã hoàn thành (' + count + ')">' +
+        '<span class="inline-flex items-center gap-1.5 shrink-0">' +
+        '<i aria-hidden="true" class="fa-solid fa-circle-check text-[#059669] text-[11px]"></i>' +
+        '<span>Đã hoàn thành (<span class="font-num tabular-nums">' + count + '</span>)</span>' +
+        '</span>' +
+        '</div>'
+      );
+
       // ================= RENDER DẠNG BẢNG RỘNG CHUYÊN NGHIỆP =================
       if (pwViewMode === 'table') {
+        const pwFinishedCount = items.filter(it => isPersonalTaskFinished(it)).length;
+        const pwUnfinishedCount = items.length - pwFinishedCount;
+        let pwInsertedDoneDivider = false;
         let rowsHtml = '';
         items.forEach((it) => {
           const typeBadge = renderTypePill(it.type);
@@ -41214,7 +41265,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           const statusHtml = (typeof buildPersonalTaskStatusControlHtml === 'function')
             ? buildPersonalTaskStatusControlHtml(it, { variant: 'table' })
             : (() => {
-                return `<button type="button" onclick="togglePersonalItemStatus('${it.id}')" class="pw-status-ctrl cursor-pointer w-auto md:w-full max-w-[132px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1 md:py-1.5 rounded-xl text-[11px] md:text-xs font-semibold transition shadow-sm whitespace-nowrap ${isFinished ? 'bg-[#ECFDF5] hover:bg-[#D1FAE5] text-[#065F46] border border-emerald-200/90 hover:border-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2' : 'bg-amber-50 text-amber-900 border border-amber-300'}">${isFinished ? '<i aria-hidden="true" class="fa-solid fa-circle-check text-emerald-700"></i>' : ''}<span>${isFinished ? (it.type === 'plan' ? 'Đã hoàn thành' : 'Đã làm') : (it.type === 'plan' ? 'Đang tiến hành' : 'Chưa làm')}</span></button>`;
+                return `<button type="button" onclick="togglePersonalItemStatus('${it.id}')" class="pw-status-ctrl cursor-pointer w-auto md:w-full max-w-[132px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1 md:py-1.5 rounded-xl text-[11px] md:text-xs font-semibold transition shadow-sm whitespace-nowrap ${isFinished ? 'pw-task-done-pill bg-[#ECFDF5] hover:bg-[#D1FAE5] text-[#065F46] border border-[#9CCFBD] hover:border-[#73BFA6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2' : 'bg-amber-50 text-amber-900 border border-amber-300'}">${isFinished ? '<i aria-hidden="true" class="fa-solid fa-circle-check text-emerald-700"></i>' : ''}<span>${isFinished ? (it.type === 'plan' ? 'Đã hoàn thành' : 'Đã làm') : (it.type === 'plan' ? 'Đang tiến hành' : 'Chưa làm')}</span></button>`;
               })();
 
           // 3. Ngôi sao quan trọng
@@ -41251,11 +41302,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
           const dateStr = it.date ? formatVNDate(it.date) : (it.createdAt ? formatVNDate(it.createdAt) : '');
 
-          const titleToneClass = 'text-[#0F172A] group-hover:text-slate-950';
+          const titleToneClass = isFinished
+            ? 'font-medium text-[#284740] group-hover:text-[#1D3630]'
+            : 'font-semibold text-[#0F172A] group-hover:text-slate-950';
           const completedTitleMarkHtml = '';
-          // Đồng bộ v301: nền trắng sạch, đường viền xanh ngọc #53AD90 bao quanh việc đã hoàn thành (hover #F8FCFA / #469D81)
+          // Đồng bộ v302: nền xanh sương nhẹ #F8FBFA + viền dịu #9ED4C2 (hover #F3F8F6 / #73BFA6) + tiêu đề #284740 font-medium
           const rowSurfaceClass = isFinished
-            ? 'pw-task-finished bg-white border-[#53AD90] hover:bg-[#F8FCFA] hover:border-[#469D81]'
+            ? 'pw-task-finished bg-[#F8FBFA] border-[#9ED4C2] hover:bg-[#F3F8F6] hover:border-[#73BFA6]'
             : (isOverdue
               ? 'pw-task-overdue bg-white border-rose-300/90 hover:bg-rose-50/40 hover:border-rose-400'
               : (waitingReceipt
@@ -41274,6 +41327,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               : (perms.canEditCore || perms.canDelete
                 ? `<button type="button" onclick="openPersonalItemEditModal('${it.id}')" aria-label="Chỉnh sửa công việc" class="${actionEditCls}" title="Chỉnh sửa chi tiết"><i aria-hidden="true" class="fa-regular fa-pen-to-square"></i></button><button type="button" onclick="deletePersonalItem('${it.id}')" aria-label="Xóa công việc" class="${actionDelCls}" title="Xóa mục này"><i aria-hidden="true" class="fa-regular fa-trash-can"></i></button>`
                 : `<button type="button" onclick="openPersonalItemEditModal('${it.id}')" aria-label="Xem chi tiết công việc" class="${actionEditCls}" title="Xem chi tiết"><i aria-hidden="true" class="fa-regular fa-eye"></i></button>`));
+
+          if (isFinished && !pwInsertedDoneDivider && pwUnfinishedCount > 0 && pwFinishedCount > 0) {
+            rowsHtml += buildCompletedSectionDividerHtml(pwFinishedCount);
+            pwInsertedDoneDivider = true;
+          }
 
           rowsHtml += `
         <div class="pw-task-row pw-table-columns group relative ${rowSurfaceClass} hover:shadow-md rounded-2xl px-3 py-2.5 md:py-3 transition-colors duration-150 flex flex-wrap items-center justify-between gap-y-2 gap-x-2 border shadow-sm">
@@ -41294,7 +41352,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           <!-- CỘT 3 (minmax(0, 1fr) trên Desktop - RỘNG TỐI ĐA, huy hiệu đứng gọn cùng hàng tiêu đề để giữ chiều cao đồng đều) -->
           <div class="pw-task-body order-4 w-full min-w-0 space-y-1 pl-0.5 md:pl-0 md:pr-1">
             <div class="flex items-center gap-2 flex-wrap">
-              <button type="button" onclick="openPersonalItemEditModal('${it.id}')" class="pw-task-title inline-block w-fit max-w-full bg-transparent border-0 p-0 text-left font-semibold ${titleToneClass} text-[14px] leading-snug break-words cursor-pointer transition tracking-[-0.01em] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1">
+              <button type="button" onclick="openPersonalItemEditModal('${it.id}')" class="pw-task-title inline-block w-fit max-w-full bg-transparent border-0 p-0 text-left ${titleToneClass} text-[14px] leading-snug break-words cursor-pointer transition tracking-[-0.01em] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1">
                 ${completedTitleMarkHtml}${escapeHtml(it.title)}
               </button>
               ${transferBadgesHtml ? `<div class="pw-desktop-inline-flex items-center gap-1.5 flex-wrap shrink-0">${transferBadgesHtml}</div>` : ''}
@@ -41343,6 +41401,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       // ================= RENDER DẠNG THẺ (CARD VIEW) =================
+      const pwCardFinishedCount = items.filter(it => isPersonalTaskFinished(it)).length;
+      const pwCardUnfinishedCount = items.length - pwCardFinishedCount;
+      let pwCardInsertedDoneDivider = false;
       let cardsHtml = '';
       items.forEach(it => {
         const typeBadge = renderTypePill(it.type).replace('md:w-full ', '');
@@ -41351,10 +41412,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const cardTimeline = (it.type === 'plan') ? calculatePlanTimelineStatus(it) : null;
         const cardDueBadge = renderTaskDueHtml(it, cardTimeline, isCardFinished);
         const cardIsOverdue = !isCardFinished && cardTimeline && cardTimeline.code === 'overdue';
-        const cardTitleToneClass = 'text-[#0F172A] hover:text-slate-950';
+        const cardTitleToneClass = isCardFinished
+          ? 'font-medium text-[#284740] hover:text-[#1D3630]'
+          : 'font-semibold text-[#0F172A] hover:text-slate-950';
         const completedCardTitleMarkHtml = '';
         const cardBorderClass = isCardFinished
-          ? 'pw-task-finished bg-white border-[#53AD90] hover:bg-[#F8FCFA] hover:border-[#469D81]'
+          ? 'pw-task-finished bg-[#F8FBFA] border-[#9ED4C2] hover:bg-[#F3F8F6] hover:border-[#73BFA6]'
           : (cardIsOverdue
             ? 'pw-task-overdue bg-white border-rose-300/90 hover:bg-rose-50/40 hover:border-rose-400'
             : 'bg-white border-slate-200/90 hover:bg-[#F8FAFC] hover:border-slate-300');
@@ -41404,6 +41467,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             ? `<button type="button" onclick="openPersonalItemEditModal('${it.id}')" aria-label="Chỉnh sửa giao việc" class="${cardEditBtnCls}" title="Chỉnh sửa giao việc"><i aria-hidden="true" class="fa-regular fa-pen-to-square"></i></button><button type="button" onclick="confirmCancelPersonalAssignment('${it.id}')" aria-label="Hủy giao việc" class="${cardDelBtnCls}" title="Hủy giao việc"><i aria-hidden="true" class="fa-solid fa-ban"></i></button>`
             : `<button type="button" onclick="openPersonalItemEditModal('${it.id}')" aria-label="Chỉnh sửa công việc" class="${cardEditBtnCls}" title="Chỉnh sửa chi tiết"><i aria-hidden="true" class="fa-regular fa-pen-to-square"></i></button><button type="button" onclick="deletePersonalItem('${it.id}')" aria-label="Xóa công việc" class="${cardDelBtnCls}" title="Xóa mục này"><i aria-hidden="true" class="fa-regular fa-trash-can"></i></button>`);
 
+        if (isCardFinished && !pwCardInsertedDoneDivider && pwCardUnfinishedCount > 0 && pwCardFinishedCount > 0) {
+          cardsHtml += buildCompletedSectionDividerHtml(pwCardFinishedCount, 'col-span-full');
+          pwCardInsertedDoneDivider = true;
+        }
+
         cardsHtml += `
       <div class="pw-task-card relative border ${cardBorderClass} p-4 rounded-2xl shadow-sm space-y-3 transition-colors flex flex-col justify-between group">
         <div class="space-y-2">
@@ -41416,7 +41484,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               ${cardCheckEl}
             </div>
           </div>
-          <button type="button" onclick="openPersonalItemEditModal('${it.id}')" class="pw-task-title block w-full bg-transparent border-0 p-0 text-left font-semibold ${cardTitleToneClass} text-[14px] cursor-pointer leading-snug break-words rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1">${completedCardTitleMarkHtml}${escapeHtml(it.title)}</button>
+          <button type="button" onclick="openPersonalItemEditModal('${it.id}')" class="pw-task-title block w-full bg-transparent border-0 p-0 text-left ${cardTitleToneClass} text-[14px] cursor-pointer leading-snug break-words rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1">${completedCardTitleMarkHtml}${escapeHtml(it.title)}</button>
           ${it.content ? `<p class="pw-task-desc text-xs text-slate-600 line-clamp-3 leading-relaxed break-words" title="${escapeHtml(it.content)}">${escapeHtml(it.content)}</p>` : ''}
           ${cardMetadataHtml ? `<div class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5">${cardMetadataHtml}</div>` : ''}
           ${cardNotesHtml}
@@ -45756,6 +45824,18 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         (isManagerOrAbove ? '<span class="text-center whitespace-nowrap">Tổng hợp báo cáo</span>' : '') +
         '</div>';
 
+      const rpFinishedCount = filteredEntries.filter(e => isPersonalTaskFinished(e.item)).length;
+      const rpUnfinishedCount = filteredEntries.length - rpFinishedCount;
+      let rpInsertedDoneDivider = false;
+      const buildInboxCompletedSectionDividerHtml = (count) => (
+        '<div class="pw-task-section-divider" role="separator" aria-label="Đã hoàn thành (' + count + ')">' +
+        '<span class="inline-flex items-center gap-1.5 shrink-0">' +
+        '<i aria-hidden="true" class="fa-solid fa-circle-check text-[#059669] text-[11px]"></i>' +
+        '<span>Đã hoàn thành (<span class="font-num tabular-nums">' + count + '</span>)</span>' +
+        '</span>' +
+        '</div>'
+      );
+
       const rowsHtml = filteredEntries.map((entry, eIdx) => {
         const it = entry.item;
         const isChecked = !entry.isConsolidated && rpBoxSelectedTaskKeys.has(entry.entryKey);
@@ -45819,8 +45899,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
         const clickToggleAttr = canToggleInboxItem ? (' onclick="togglePersonalItemStatusFromInbox(\'' + escapeHtml(String(it.id)) + '\', \'' + escapeHtml(String(entry.reportId)) + '\')"') : '';
 
-        const doneTone = 'bg-[#ECFDF5] text-[#065F46] border border-emerald-200/90';
-        const doneAction = 'hover:bg-[#D1FAE5] hover:border-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2';
+        const doneTone = 'pw-task-done-pill bg-[#ECFDF5] text-[#065F46] border border-[#9CCFBD]';
+        const doneAction = 'hover:bg-[#D1FAE5] hover:border-[#73BFA6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2';
         const doneIcon = 'fa-circle-check text-emerald-700';
 
         const renderStatusPill = (colorCls, hoverCls, iconCls, labelText, customTitle) => {
@@ -45984,12 +46064,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const fallbackDate = entry.displayDate ? String(entry.displayDate).split(' ')[0] : '';
         const dateStr = it.date ? formatVNDate(it.date) : (it.createdAt ? formatVNDate(it.createdAt) : fallbackDate);
 
-        // 6. Đồng bộ v301: nền trắng sạch, đường viền xanh ngọc #53AD90 bao quanh việc đã hoàn thành (hover #F8FCFA / #469D81)
+        // 6. Đồng bộ v302: nền xanh sương nhẹ #F8FBFA + viền dịu #9ED4C2 (hover #F3F8F6 / #73BFA6) + tiêu đề #284740 font-medium
         const isFinished = isPersonalTaskFinished(it);
         const rowSurfaceClass = isFinished
-          ? 'pw-task-finished bg-white border-[#53AD90] hover:bg-[#F8FCFA] hover:border-[#469D81]'
+          ? 'pw-task-finished bg-[#F8FBFA] border-[#9ED4C2] hover:bg-[#F3F8F6] hover:border-[#73BFA6]'
           : 'bg-white border-slate-200/90 hover:bg-[#F8FAFC] hover:border-slate-300';
         const leftCompletedBarHtml = '';
+        let dividerPrefixHtml = '';
+        if (isFinished && !rpInsertedDoneDivider && rpUnfinishedCount > 0 && rpFinishedCount > 0) {
+          dividerPrefixHtml = buildInboxCompletedSectionDividerHtml(rpFinishedCount);
+          rpInsertedDoneDivider = true;
+        }
 
         // Lọc bỏ ghi chú tự động mặc định khi Quản lý sao chép vào hộp thư
         const rawNote = (entry.reportNotes || '').trim();
@@ -45997,6 +46082,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const validStaffNote = (!isAutoMgrNote && rawNote) ? rawNote : '';
 
         return (
+          dividerPrefixHtml +
           '<div class="rp-task-row rp-task-grid ' + rpGridRoleClass + ' group relative w-full max-w-full overflow-hidden ' + rowSurfaceClass + ' hover:shadow-md rounded-2xl pl-4 pr-3 py-3 transition-colors duration-150 flex flex-col justify-between gap-2.5 border shadow-sm">' +
           leftCompletedBarHtml +
 
@@ -46010,7 +46096,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
           '<div class="rp-task-body flex-1 min-w-0 space-y-1">' +
           '<div class="flex items-center gap-2 flex-wrap">' +
-          '<div class="rp-task-title font-semibold text-[#0F172A] text-sm leading-snug break-words">' +
+          '<div class="rp-task-title pw-task-title ' + (isFinished ? 'font-medium text-[#284740]' : 'font-semibold text-[#0F172A]') + ' text-sm leading-snug break-words">' +
           escapeHtml(it.title) +
           '</div>' +
           unreadMetaPillHtml +
