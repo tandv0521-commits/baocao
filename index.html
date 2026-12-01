@@ -7077,7 +7077,7 @@
           ['director', 5, /^(giamdoc|gd|director|lanhdao|tonggiamdoc)$/],
           ['manager', 3, /^(quanly|ql|manager|truongphong|phophong)$/],
           ['lead', 2, /^(khochinh|totruong|truongnhom|truongkho|leader|teamleader)/],
-          ['staff', 1, /^(nhanvien|thukho|phukho|bocxep|chuyenvien|staff|employee|user)$/]
+          ['staff', 1, /^(nhanvien|thukho|phukho|bocxep|chuyenvien|tonghopbaocao|staff|employee|user)$/]
         ];
         var labels = {
           system: 'Quản trị viên',
@@ -7097,7 +7097,8 @@
           thukho: 'Thủ kho',
           phukho: 'Phụ kho',
           bocxep: 'Bốc xếp',
-          chuyenvien: 'Chuyên viên'
+          chuyenvien: 'Chuyên viên',
+          tonghopbaocao: 'Tổng hợp báo cáo'
         };
 
         window.applyHeaderUserIdentity = function (user) {
@@ -9935,6 +9936,7 @@
             <select id="accEditRoleSelect"
               class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none cursor-pointer">
               <option value="Nhân viên">Nhân viên</option>
+              <option value="Tổng hợp báo cáo">Tổng hợp báo cáo</option>
               <option value="Thủ kho">Thủ kho</option>
               <option value="Kho chính">Kho chính</option>
               <option value="Tổ trưởng">Tổ trưởng</option>
@@ -10256,6 +10258,7 @@
             <select id="transferRoleSelect" onchange="onTransferRoleSelectChange(this.value)"
               class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none cursor-pointer">
               <option value="Nhân viên">Nhân viên</option>
+              <option value="Tổng hợp báo cáo">Tổng hợp báo cáo</option>
               <option value="Thủ kho">Thủ kho</option>
               <option value="Kho chính">Kho chính</option>
               <option value="Tổ trưởng">Tổ trưởng</option>
@@ -10394,6 +10397,7 @@
             <select id="addRoleSelect"
               class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none">
               <option value="Nhân viên">Nhân viên</option>
+              <option value="Tổng hợp báo cáo">Tổng hợp báo cáo</option>
               <option value="Thủ kho">Thủ kho</option>
               <option value="Kho chính">Kho chính</option>
               <option value="Tổ trưởng">Tổ trưởng</option>
@@ -14968,7 +14972,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (/^(giamdoc|gd|director|lanhdao|tonggiamdoc)$/.test(key)) return 5;
       if (/^(quanly|ql|manager|truongphong|phophong)$/.test(key)) return 3;
       if (/^(khochinh|totruong|truongnhom|truongkho|leader|teamleader)/.test(key)) return 2;
-      if (/^(nhanvien|thukho|phukho|bocxep|chuyenvien|staff|employee|user)$/.test(key)) return 1;
+      if (/^(nhanvien|thukho|phukho|bocxep|chuyenvien|tonghopbaocao|staff|employee|user)$/.test(key)) return 1;
       return 0;
     }
 
@@ -15150,6 +15154,49 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!status) return false;
       const s = removeAccents(String(status)).toLowerCase().trim();
       return s.includes('khoa') || s.includes('tam') || s.includes('locked') || s.includes('disabled') || s.includes('inactive');
+    }
+
+    function isMatrixCoordinatorRole(roleOrUser) {
+      if (!roleOrUser) return false;
+      const raw = (typeof roleOrUser === 'string') ? roleOrUser : (roleOrUser.role || '');
+      const key = removeAccents(String(raw || '')).toLowerCase().replace(/[^a-z0-9]/g, '');
+      return key === 'tonghopbaocao';
+    }
+
+    function canAccessAllMatrixMonitoring(user = currentUser) {
+      if (!user || isAccountLockedOrPaused(user.status)) return false;
+      return isAdminOrManager(user.role, user.username) ||
+        isDirectorOrAdmin(user.role, user.username) ||
+        isDeputyDirector(user.role, user.username) ||
+        isMatrixCoordinatorRole(user.role);
+    }
+
+    function canCurrentUserEditMatrixRow(grp, task = null, user = currentUser) {
+      if (!user || !grp || isAccountLockedOrPaused(user.status)) return false;
+      if (isDirectorOrAdmin(user.role, user.username)) return false;
+      const hasUserId = (user.id != null && user.id !== '');
+      const hasGrpUserId = (grp.userId != null && grp.userId !== '');
+      const hasTaskUserId = !!(task && task.assigned_user_id != null && task.assigned_user_id !== '');
+      const matchesByUserId = hasUserId && (
+        (hasGrpUserId && String(grp.userId) === String(user.id)) ||
+        (hasTaskUserId && String(task.assigned_user_id) === String(user.id))
+      );
+      const hasExplicitRowOwnerId = hasGrpUserId || hasTaskUserId;
+
+      if (grp.isShared) {
+        if (grp.isPersonalInShared) {
+          if (hasUserId && hasExplicitRowOwnerId) return matchesByUserId;
+          return isStaffMatchedInCell(user.fullName, grp.staffName);
+        }
+        const myRole = removeAccents(user.role || '').toLowerCase();
+        return (myRole.includes('chinh') || myRole.includes('truong')) &&
+          isDeptEquivalent(user.department, grp.department);
+      }
+
+      if (hasUserId && hasExplicitRowOwnerId) {
+        return matchesByUserId;
+      }
+      return isStaffMatchedInCell(user.fullName, grp.staffName);
     }
 
     /**
@@ -17178,6 +17225,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           roleBadge = '<span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-indigo-100 text-indigo-800 border border-indigo-200 shrink-0">Phó Giám Đốc</span>';
         } else if (isAdminOrManager(st.role, st.username)) {
           roleBadge = '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-100 text-blue-800 border border-blue-200 shrink-0">Quản Lý</span>';
+        } else if (isMatrixCoordinatorRole(st.role)) {
+          roleBadge = '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-teal-50 text-teal-800 border border-teal-200 shrink-0">Tổng hợp BC</span>';
         }
 
         html += `
@@ -18370,6 +18419,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function confirmTogglePeriodLock() {
+      if (!currentUser || !isAdminOrManager(currentUser.role, currentUser.username)) {
+        showToast("Bạn không có quyền khóa hoặc mở khóa kỳ báo cáo!", true);
+        return;
+      }
       showProgressHud("CẬP NHẬT KHÓA SỔ", "Đang cập nhật trạng thái kỳ báo cáo...", "fa-solid fa-shield-halved animate-pulse");
       const newLockState = !currentPeriodLocked;
 
@@ -19605,14 +19658,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         schedulePeriodDefaultNavIntent(currentSelectedYear, currentSelectedMonth);
       }
 
-      const isMgrOrAdmin = isAdminOrManager(currentUser.role, currentUser.username);
+      const canMonitorMatrix = canAccessAllMatrixMonitoring(currentUser);
       const headerSearchBtnText = document.getElementById('headerSearchBtnText');
       if (headerSearchBtnText) {
-        headerSearchBtnText.innerText = isMgrOrAdmin ? "Tìm nhanh" : "Chức năng";
+        headerSearchBtnText.innerText = canMonitorMatrix ? "Tìm nhanh" : "Chức năng";
       }
       const mobileNavSearchLabel = document.getElementById('mobileBottomNavSearchLabel');
       if (mobileNavSearchLabel) {
-        mobileNavSearchLabel.innerText = isMgrOrAdmin ? "Tìm kiếm" : "Chức năng";
+        mobileNavSearchLabel.innerText = canMonitorMatrix ? "Tìm kiếm" : "Chức năng";
       }
 
       const scrollContainer = document.getElementById('tableScrollContainer');
@@ -19698,8 +19751,59 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const btnLoginTheme = document.getElementById('btnAdminLoginTheme');
       const adminSection = document.getElementById('adminMenuSection');
 
-      if (isAdminOrManager(currentUser.role, currentUser.username)) {
-        container.classList.remove('hidden');
+      const canMonitorMatrix = canAccessAllMatrixMonitoring(currentUser);
+      const isMgrOrAdmin = Boolean(currentUser && isAdminOrManager(currentUser.role, currentUser.username));
+
+      if (canMonitorMatrix) {
+        if (container) container.classList.remove('hidden');
+
+        if (deptSelect) {
+          deptSelect.innerHTML = '';
+
+          const allDeptOpt = document.createElement('option');
+          allDeptOpt.value = "TẤT CẢ";
+          allDeptOpt.innerText = "🏢 Tất cả ban DVKH";
+          if (currentSelectedDept === "TẤT CẢ") allDeptOpt.selected = true;
+          deptSelect.appendChild(allDeptOpt);
+
+          let depts = [];
+          if (globalInitData && globalInitData.departments) {
+            depts = [...globalInitData.departments];
+            depts.sort((a, b) => {
+              let aIsGDB = removeAccents(a).includes("giam doc") || removeAccents(a).includes("ban giam");
+              let bIsGDB = removeAccents(b).includes("giam doc") || removeAccents(b).includes("ban giam");
+              if (aIsGDB && !bIsGDB) return -1;
+              if (!aIsGDB && bIsGDB) return 1;
+
+              const cachedMgr = (globalInitData && globalInitData.managerDeptNames) ? globalInitData.managerDeptNames : [];
+              let aIsMgr = cachedMgr.some(cmd => isDeptEquivalent(cmd, a));
+              let bIsMgr = cachedMgr.some(cmd => isDeptEquivalent(cmd, b));
+              if (aIsMgr && !bIsMgr) return -1;
+              if (!aIsMgr && bIsMgr) return 1;
+
+              return a.localeCompare(b, 'vi');
+            });
+
+            depts.forEach(dept => {
+              const opt = document.createElement('option');
+              opt.value = dept;
+              opt.innerText = dept;
+              if (dept === currentSelectedDept) opt.selected = true;
+              deptSelect.appendChild(opt);
+            });
+          }
+
+          dashboardDeptListCache = depts;
+          renderDashboardDeptPicker(depts);
+          updateDashboardDeptPickerUI(currentSelectedDept || "TẤT CẢ");
+
+          populateStaffDropdown(currentSelectedDept);
+        }
+      } else {
+        if (container) container.classList.add('hidden');
+      }
+
+      if (isMgrOrAdmin) {
         if (btnAssign) btnAssign.classList.toggle('hidden', !canManageWorkAssignments(currentUser));
         if (btnUserManager) btnUserManager.classList.remove('hidden');
         if (btnDeptManager) btnDeptManager.classList.remove('hidden');
@@ -19709,50 +19813,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const _isSysAdmin = isSystemAdminUser(currentUser);
         if (btnLoginHistory) btnLoginHistory.classList.toggle('hidden', !_isSysAdmin);
         if (btnLoginTheme) btnLoginTheme.classList.toggle('hidden', !_isSysAdmin);
-
-        deptSelect.innerHTML = '';
-
-        const allDeptOpt = document.createElement('option');
-        allDeptOpt.value = "TẤT CẢ";
-        allDeptOpt.innerText = "🏢 Tất cả ban DVKH";
-        if (currentSelectedDept === "TẤT CẢ") allDeptOpt.selected = true;
-        deptSelect.appendChild(allDeptOpt);
-
-        let depts = [];
-        if (globalInitData && globalInitData.departments) {
-          depts = [...globalInitData.departments];
-          depts.sort((a, b) => {
-            let aIsGDB = removeAccents(a).includes("giam doc") || removeAccents(a).includes("ban giam");
-            let bIsGDB = removeAccents(b).includes("giam doc") || removeAccents(b).includes("ban giam");
-            if (aIsGDB && !bIsGDB) return -1;
-            if (!aIsGDB && bIsGDB) return 1;
-
-            const cachedMgr = (globalInitData && globalInitData.managerDeptNames) ? globalInitData.managerDeptNames : [];
-            let aIsMgr = cachedMgr.some(cmd => isDeptEquivalent(cmd, a));
-            let bIsMgr = cachedMgr.some(cmd => isDeptEquivalent(cmd, b));
-            if (aIsMgr && !bIsMgr) return -1;
-            if (!aIsMgr && bIsMgr) return 1;
-
-            return a.localeCompare(b, 'vi');
-          });
-
-          depts.forEach(dept => {
-            const opt = document.createElement('option');
-            opt.value = dept;
-            opt.innerText = dept;
-            if (dept === currentSelectedDept) opt.selected = true;
-            deptSelect.appendChild(opt);
-          });
-        }
-
-        dashboardDeptListCache = depts;
-        renderDashboardDeptPicker(depts);
-        updateDashboardDeptPickerUI(currentSelectedDept || "TẤT CẢ");
-
-        populateStaffDropdown(currentSelectedDept);
       } else {
-        container.classList.add('hidden');
-        btnAssign.classList.add('hidden');
+        if (btnAssign) btnAssign.classList.add('hidden');
         if (btnUserManager) btnUserManager.classList.add('hidden');
         if (btnDeptManager) btnDeptManager.classList.add('hidden');
         if (btnLoginHistory) btnLoginHistory.classList.add('hidden');
@@ -19937,7 +19999,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       updateDashboardDeptPickerUI(currentSelectedDept);
 
       const isLead = isDirectorOrAdmin(currentUser.role, currentUser.username);
-      if (isLead || currentSelectedDept === "TẤT CẢ") {
+      const isCoordinator = isMatrixCoordinatorRole(currentUser.role);
+      if (isLead || isCoordinator || currentSelectedDept === "TẤT CẢ") {
         currentSelectedStaff = "TẤT CẢ";
       } else {
         currentSelectedStaff = isDeptEquivalent(currentSelectedDept, currentUser.department) ? currentUser.fullName : "TẤT CẢ";
@@ -20286,6 +20349,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (rClean.includes('quanly') || rClean.includes('truongphong') || rClean.includes('phophong') || rClean.includes('manager') || rClean.includes('leader')) {
           return '<span class="px-1.5 py-0.5 rounded-md text-[9.5px] font-bold bg-blue-100 text-blue-800 border border-blue-200 shrink-0">Quản lý</span>';
         }
+        if (isMatrixCoordinatorRole(roleStr)) {
+          return '<span class="px-1.5 py-0.5 rounded-md text-[9.5px] font-bold bg-teal-50 text-teal-800 border border-teal-200 shrink-0">Tổng hợp báo cáo</span>';
+        }
         return `<span class="px-1.5 py-0.5 rounded-md text-[9.5px] font-medium bg-slate-100 text-slate-600 border border-slate-200 shrink-0">${escapeHtml(roleStr || 'Nhân viên')}</span>`;
       }
 
@@ -20458,14 +20524,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       }
 
-      // Điều khiển nút [Quay lại bảng của tôi] dành cho Quản lý khi đang xem bộ phận khác hoặc nhân sự khác
+      // Điều khiển nút [Quay lại bảng của tôi] dành cho Quản lý & Tổng hợp báo cáo khi đang xem phạm vi khác
       const returnBtn = document.getElementById('btnReturnToMyDept');
       if (returnBtn) {
-        const isManager = currentUser && isAdminOrManager(currentUser.role, currentUser.username) && !isBoardOfDirectors(currentUser);
+        const canMonitorNonBoard = currentUser && canAccessAllMatrixMonitoring(currentUser) && !isBoardOfDirectors(currentUser);
+        const isCoordinator = currentUser && isMatrixCoordinatorRole(currentUser.role);
         const myDept = (currentUser?.department || '').trim();
-        const isLookingAway = isManager && myDept && myDept !== "Chưa phân bổ" && myDept !== "TẤT CẢ" && (
+        const isLookingAway = canMonitorNonBoard && myDept && myDept !== "Chưa phân bổ" && myDept !== "TẤT CẢ" && (
           !isDeptEquivalent(currentSelectedDept, myDept) ||
-          (currentSelectedStaff !== "TẤT CẢ" && !isStaffMatchedInCell(currentUser.fullName, currentSelectedStaff))
+          (isCoordinator
+            ? !isStaffMatchedInCell(currentUser.fullName, currentSelectedStaff)
+            : (currentSelectedStaff !== "TẤT CẢ" && !isStaffMatchedInCell(currentUser.fullName, currentSelectedStaff)))
         );
         if (isLookingAway) {
           returnBtn.classList.remove('hidden');
@@ -20602,22 +20671,26 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function returnToMyManagerDept() {
       if (!currentUser || !currentUser.department) return;
       resetAnalyticsScopeState();
+      const isCoordinator = isMatrixCoordinatorRole(currentUser.role);
       currentSelectedDept = currentUser.department;
-      currentSelectedStaff = "TẤT CẢ";
+      currentSelectedStaff = isCoordinator ? currentUser.fullName : "TẤT CẢ";
       const deptSelect = document.getElementById('adminDeptSelect');
       if (deptSelect) deptSelect.value = currentSelectedDept;
 
       updateDashboardDeptPickerUI(currentSelectedDept);
       populateStaffDropdown(currentSelectedDept);
+      const staffSelect = document.getElementById('adminStaffSelect');
+      if (staffSelect) staffSelect.value = currentSelectedStaff;
       updateDashboardStaffPickerUI(currentSelectedStaff);
 
       const searchInp = document.getElementById('adminStaffSearchInput');
       if (searchInp) searchInp.value = '';
-      const clearBtn = document.getElementById('btnClearStaffSearch');
-      if (clearBtn) clearBtn.classList.add('hidden');
+      setClearStaffSearchBtnVisible(false);
 
       applyClientFilterAndRender();
-      showToast(`Đã quay lại bảng làm việc: ${currentUser.department}`);
+      showToast(isCoordinator
+        ? `Đã quay lại bảng công việc của bạn (${currentUser.fullName})`
+        : `Đã quay lại bảng làm việc: ${currentUser.department}`);
     }
 
     /**
@@ -22300,9 +22373,16 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const isShared = isSharedGroupDeptClient(dept);
         const isLead = isShared && isWarehouseLead(u, dept);
         const isPhuKho = isStaffUser && isShared && !isLead;
+        const isViewingOtherMonitorScope = Boolean(
+          u && canAccessAllMatrixMonitoring(u) && (
+            !dept ||
+            !isDeptEquivalent(currentSelectedDept, dept) ||
+            (currentSelectedStaff !== 'TẤT CẢ' && !isStaffMatchedInCell(u.fullName, currentSelectedStaff))
+          )
+        );
 
-        // Tài khoản nhân sự (Quản lý, Nhân viên, Thủ kho, Kho chính...): thông báo gọn, ẩn khung bảng ma trận
-        if (isStaffUser) {
+        // Tài khoản nhân sự (Quản lý, Tổng hợp báo cáo, Nhân viên...): chỉ hiển thị hộp "chưa phân công" khi đang xem chính phạm vi của mình
+        if (isStaffUser && !isViewingOtherMonitorScope) {
           renderMatrixStaffCompactEmpty({ u, dept, isPhuKho, isLead });
           return;
         }
@@ -22366,31 +22446,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             `;
           }
 
-          const isDir = isDirectorOrAdmin(currentUser.role, currentUser.username);
-          let canEditThisRow = false;
-
-          if (!isDir && !currentPeriodLocked) {
-            if (grp.isShared) {
-              if (grp.isPersonalInShared) {
-                // DÒNG CÔNG VIỆC CÁ NHÂN TRONG TỔ KHO: Chính thành viên đó được quyền sửa và báo cáo!
-                if (currentUser && (currentUser.id === grp.userId || isStaffMatchedInCell(currentUser.fullName, grp.staffName))) {
-                  canEditThisRow = true;
-                }
-              } else {
-                // DÒNG CÔNG VIỆC CHUNG CỦA TỔ KHO: Kho chính / Trưởng nhóm phụ trách
-                const myRole = removeAccents(currentUser.role || "");
-                const isLeadOfThisWarehouse = (myRole.includes("chinh") || myRole.includes("truong")) &&
-                  isDeptEquivalent(currentUser.department, grp.department);
-                if (isLeadOfThisWarehouse) {
-                  canEditThisRow = true;
-                }
-              }
-            } else {
-              if (isStaffMatchedInCell(currentUser.fullName, grp.staffName) || (t.assigned_user_id && t.assigned_user_id === currentUser.id)) {
-                canEditThisRow = true;
-              }
-            }
-          }
+          const canEditThisRow = !currentPeriodLocked && canCurrentUserEditMatrixRow(grp, t, currentUser);
 
           let dayCellsHtml = '';
           const isLastTaskOfStaff = (tIdx === grp.tasks.length - 1);
@@ -22935,8 +22991,18 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       const activeData = fullPeriodMatrixCache || currentMatrixData;
       let staffGrp = null;
+      let matchedTaskObj = null;
       if (activeData && activeData.staffGroups) {
         staffGrp = activeData.staffGroups.find(g => (g.tasks || []).some(t => t.taskId === taskId));
+        if (staffGrp) {
+          matchedTaskObj = (staffGrp.tasks || []).find(t => t.taskId === taskId) || null;
+        }
+      }
+      if (staffGrp) {
+        if (!canCurrentUserEditMatrixRow(staffGrp, matchedTaskObj, currentUser)) return;
+      } else {
+        if (!currentUser || isAccountLockedOrPaused(currentUser.status) || isDirectorOrAdmin(currentUser.role, currentUser.username)) return;
+        if (userId && currentUser.id != null && String(userId) !== String(currentUser.id)) return;
       }
       const effectiveUserId = Number(userId) || (staffGrp && Number(staffGrp.userId)) || (currentUser ? Number(currentUser.id) : null);
       const mFormatted = (currentSelectedMonth < 10 ? '0' : '') + currentSelectedMonth;
@@ -23078,6 +23144,20 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (staffGrp) {
           matchedTaskObj = (staffGrp.tasks || []).find(t => t.taskId === taskId) || null;
         }
+      }
+      const canEditSaveTarget = staffGrp
+        ? canCurrentUserEditMatrixRow(staffGrp, matchedTaskObj, currentUser)
+        : Boolean(
+          currentUser &&
+          !isAccountLockedOrPaused(currentUser.status) &&
+          !isDirectorOrAdmin(currentUser.role, currentUser.username) &&
+          (!userId || currentUser.id == null || String(userId) === String(currentUser.id))
+        );
+      if (!canEditSaveTarget) {
+        inputElem.classList.remove('cell-saving');
+        inputElem.value = inputElem.dataset.oldValue || '';
+        showToast("Bạn chỉ được chỉnh sửa đầu việc của chính mình!", true);
+        return;
       }
 
       const taskCtx = (staffGrp || matchedTaskObj)
@@ -23585,6 +23665,80 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           forceSecurityLogout("PASSWORD_CHANGED", "Mật khẩu tài khoản đã được thay đổi từ một thiết bị khác. Vui lòng đăng nhập lại bằng mật khẩu mới!");
           return;
         }
+
+        // 3. Đồng bộ ngay thay đổi chức danh / trạng thái tài khoản trong phiên đang mở
+        const roleChanged = Boolean(updatedUser.role && String(updatedUser.role).trim() !== String(currentUser.role || '').trim());
+        const statusChanged = Boolean(updatedUser.status && String(updatedUser.status).trim() !== String(currentUser.status || '').trim());
+        if (roleChanged || statusChanged) {
+          syncCurrentUserRoleChange(updatedUser.role || currentUser.role, updatedUser.status || currentUser.status);
+        }
+      }
+    }
+
+    function syncCurrentUserRoleChange(nextRole, nextStatus = null) {
+      if (!currentUser) return;
+      const cleanNextRole = String(nextRole || currentUser.role || '').trim();
+      const cleanNextStatus = String(nextStatus != null ? nextStatus : (currentUser.status || 'Hoạt động')).trim();
+      const roleChanged = Boolean(cleanNextRole && cleanNextRole !== String(currentUser.role || '').trim());
+      const statusChanged = Boolean(cleanNextStatus && cleanNextStatus !== String(currentUser.status || '').trim());
+      if (!roleChanged && !statusChanged) return;
+
+      const prevCanMonitor = canAccessAllMatrixMonitoring(currentUser);
+      currentUser = Object.freeze({
+        ...currentUser,
+        role: cleanNextRole || currentUser.role,
+        status: cleanNextStatus || currentUser.status
+      });
+      try {
+        localStorage.setItem('ops_portal_session_final_v48', JSON.stringify(currentUser));
+      } catch (e) { }
+
+      if (typeof applyHeaderUserIdentity === 'function') {
+        applyHeaderUserIdentity(currentUser);
+      }
+
+      if (typeof closeCommandPalette === 'function') closeCommandPalette();
+
+      const nextCanMonitor = canAccessAllMatrixMonitoring(currentUser);
+      const headerSearchBtnText = document.getElementById('headerSearchBtnText');
+      if (headerSearchBtnText) headerSearchBtnText.innerText = nextCanMonitor ? "Tìm nhanh" : "Chức năng";
+      const mobileNavSearchLabel = document.getElementById('mobileBottomNavSearchLabel');
+      if (mobileNavSearchLabel) mobileNavSearchLabel.innerText = nextCanMonitor ? "Tìm kiếm" : "Chức năng";
+
+      if (prevCanMonitor && !nextCanMonitor) {
+        resetAnalyticsScopeState();
+        isDirectorDashboardInitial = false;
+        currentSelectedDept = currentUser.department || 'TẤT CẢ';
+        currentSelectedStaff = currentUser.fullName || 'TẤT CẢ';
+      }
+
+      if (!isAdminOrManager(currentUser.role, currentUser.username)) {
+        adminManageUsersCache = null;
+      }
+
+      if (!canManageWorkAssignments(currentUser)) {
+        ['userManagerModal', 'assignModal', 'deptManagerModal', 'periodLockModal', 'addUserModal', 'accountEditModal', 'transferUserModal', 'transferAdminModal'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.classList.add('hidden');
+        });
+      }
+
+      if (!isSystemAdminUser(currentUser)) {
+        ['loginHistoryModal', 'loginThemeConfigModal'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.classList.add('hidden');
+        });
+      }
+
+      if (typeof setupRoleControls === 'function') setupRoleControls();
+      if (fullPeriodMatrixCache && typeof applyClientFilterAndRender === 'function') {
+        applyClientFilterAndRender();
+      }
+      if (typeof showToast === 'function') {
+        const msg = roleChanged
+          ? `Phân quyền tài khoản của bạn đã được cập nhật: ${currentUser.role}`
+          : `Trạng thái tài khoản của bạn đã được cập nhật: ${currentUser.status}`;
+        showToast(msg);
       }
     }
 
@@ -23620,7 +23774,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         try {
           const { data: dbUsers, error } = await supabase
             .from('users')
-            .select('id, username, password_hash, status')
+            .select('id, username, password_hash, status, role')
             .eq('id', currentUser.id)
             .limit(1);
 
@@ -23633,6 +23787,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             if (currentUser.password_hash && u.password_hash && u.password_hash !== currentUser.password_hash) {
               forceSecurityLogout("PASSWORD_CHANGED", "Mật khẩu tài khoản đã được thay đổi từ một thiết bị khác. Vui lòng đăng nhập lại bằng mật khẩu mới!");
               return false;
+            }
+            const hbRoleChanged = Boolean(u.role && String(u.role).trim() !== String(currentUser.role || '').trim());
+            const hbStatusChanged = Boolean(u.status && String(u.status).trim() !== String(currentUser.status || '').trim());
+            if (hbRoleChanged || hbStatusChanged) {
+              syncCurrentUserRoleChange(u.role || currentUser.role, u.status || currentUser.status);
             }
           }
         } catch (e) {
@@ -23745,7 +23904,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function canManagerSeeSenderLiveNotification(senderIdentifier, senderRole = '') {
-      if (!currentUser) return false;
+      if (!currentUser || isAccountLockedOrPaused(currentUser.status)) return false;
+      if (isMatrixCoordinatorRole(currentUser.role)) {
+        const senderLevel = resolveSenderRoleLevel(senderIdentifier, senderRole);
+        return senderLevel > 0;
+      }
       const actorLevel = (typeof getWorkRoleLevel === 'function')
         ? getWorkRoleLevel(currentUser)
         : (canUserSeeLiveSyncNotification(currentUser) ? 3 : 1);
@@ -23992,14 +24155,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     // KIỂM TRA PHÂN QUYỀN THÔNG BÁO REALTIME:
-    // Chỉ Ban Giám Đốc, Quản lý và Admin mới thấy thông báo nháy sáng; Nhân viên không thấy.
+    // Ban Giám Đốc, Quản lý, Admin và Tổng hợp báo cáo nhận thông báo nháy sáng; Nhân viên thường không thấy.
     function canUserSeeLiveSyncNotification(user = currentUser) {
       if (!user) return false;
+      if (canAccessAllMatrixMonitoring(user)) return true;
       const role = user.role || '';
       const username = user.username || '';
-      return isAdminOrManager(role, username) ||
-        isDirectorOrAdmin(role, username) ||
-        isBoardOfDirectors(user) ||
+      return isBoardOfDirectors(user) ||
         isSystemAdmin(role, username) ||
         (typeof isSystemAdminUser === 'function' && isSystemAdminUser(user));
     }
@@ -24692,10 +24854,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     // ================= PHÂN QUYỀN DỮ LIỆU BÁO CÁO & PHÂN TÍCH =================
     function isCurrentUserExecutiveOrManager() {
-      if (!currentUser) return false;
-      return isAdminOrManager(currentUser.role, currentUser.username) ||
-        isDirectorOrAdmin(currentUser.role, currentUser.username) ||
-        isDeputyDirector(currentUser.role, currentUser.username);
+      return canAccessAllMatrixMonitoring(currentUser);
     }
 
     /**
@@ -25312,7 +25471,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       );
       const { targetDateLabel, targetDayNum, totalDaysToEval, pendingList, completedList, currentDayNum, isCurrentPeriod } = progressData;
 
-      const isManagerOrAdmin = currentUser ? isAdminOrManager(currentUser.role, currentUser.username) : false;
+      const isManagerOrAdmin = canAccessAllMatrixMonitoring(currentUser);
       const activePendingList = isManagerOrAdmin ? pendingList : pendingList.filter(it => isFollowUpItemBelongToUser(it, currentUser));
       const activeCompletedList = isManagerOrAdmin ? completedList : completedList.filter(it => isFollowUpItemBelongToUser(it, currentUser));
       const rawEntities = Array.isArray(progressData.entitiesList) ? progressData.entitiesList : [...pendingList, ...completedList];
@@ -26971,7 +27130,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!progressData) return;
       const { targetDateLabel, pendingList, completedList, totalDaysToEval, isCurrentPeriod, todayDateLabel } = progressData;
 
-      const isManagerOrAdmin = currentUser ? isAdminOrManager(currentUser.role, currentUser.username) : false;
+      const isManagerOrAdmin = canAccessAllMatrixMonitoring(currentUser);
       const activePendingList = isManagerOrAdmin ? pendingList : pendingList.filter(it => isFollowUpItemBelongToUser(it, currentUser));
       const activeCompletedList = isManagerOrAdmin ? completedList : completedList.filter(it => isFollowUpItemBelongToUser(it, currentUser));
       const scopeItems = Array.isArray(progressData.entitiesList) ? progressData.entitiesList : [...pendingList, ...completedList];
@@ -27255,7 +27414,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const rawEntities = Array.isArray(progressData.entitiesList)
         ? progressData.entitiesList
         : [...progressData.pendingList, ...progressData.completedList];
-      const allowed = (currentUser && isAdminOrManager(currentUser.role, currentUser.username))
+      const allowed = canAccessAllMatrixMonitoring(currentUser)
         ? rawEntities
         : rawEntities.filter(it => isFollowUpItemBelongToUser(it, currentUser));
       const selected = resolveFocusedFollowUpEntity(allowed, {
@@ -27385,8 +27544,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function filterDashboardFromLeaderboard(deptName) {
-      const isDirOrMgr = currentUser ? isAdminOrManager(currentUser.role, currentUser.username) : false;
-      if (!isDirOrMgr) {
+      const canMonitorMatrix = canAccessAllMatrixMonitoring(currentUser);
+      if (!canMonitorMatrix) {
         showToast("Bạn đang xem số liệu thuộc bộ phận của mình!");
         scrollToElement('matrixCard');
         return;
@@ -27452,7 +27611,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     async function exportToExcel() {
-      if (!currentMatrixData || !currentMatrixData.staffGroups || currentMatrixData.staffGroups.length === 0) {
+      const exportMatrix = currentMatrixData;
+      if (!exportMatrix || !exportMatrix.staffGroups || exportMatrix.staffGroups.length === 0) {
         showToast("Chưa có dữ liệu để xuất Excel!", true);
         return;
       }
@@ -27462,11 +27622,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         workbook.creator = "Hệ thống Báo cáo Công việc - Công ty CP Nhựa Thiếu niên Tiền Phong";
         workbook.created = new Date();
 
-        const deptTitle = (currentMatrixData.queryDept === "TẤT CẢ") ? "Ban Dịch vụ Khách hàng" : (currentMatrixData.queryDept || (currentUser ? currentUser.department : "Ban DVKH"));
-        const exportStaff = (currentMatrixData && currentMatrixData.queryStaff) ? currentMatrixData.queryStaff : currentSelectedStaff;
-        let staffTitle = (exportStaff === "TẤT CẢ") ? "Toàn thể cán bộ nhân viên" : exportStaff;
-        if (staffTitle && staffTitle !== "Toàn thể cán bộ nhân viên" && !staffTitle.startsWith("SEARCH_")) {
-          const isSharedDept = isSharedGroupDeptClient(currentMatrixData.queryDept);
+        const deptTitle = (exportMatrix.queryDept === "TẤT CẢ") ? "Ban Dịch vụ Khách hàng" : (exportMatrix.queryDept || (currentUser ? currentUser.department : "Ban DVKH"));
+        const exportStaff = (exportMatrix && exportMatrix.queryStaff) ? exportMatrix.queryStaff : currentSelectedStaff;
+        let staffTitle = (exportStaff === "TẤT CẢ")
+          ? "Toàn thể cán bộ nhân viên"
+          : (String(exportStaff || '').startsWith("SEARCH_") ? "Kết quả lọc tìm kiếm" : exportStaff);
+        if (staffTitle && staffTitle !== "Toàn thể cán bộ nhân viên" && staffTitle !== "Kết quả lọc tìm kiếm") {
+          const isSharedDept = isSharedGroupDeptClient(exportMatrix.queryDept);
           if (!isSharedDept) {
             staffTitle = staffTitle.replace(/\s*\([^\)]*\)\s*$/, '').trim();
           }
@@ -27494,7 +27656,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           oddFooter: `&LBáo cáo tiến độ & kết quả công việc - Tháng ${mStr}/${currentYear}&RTrang &P / &N`
         };
 
-        const dayCols = currentMatrixData.dayCols;
+        const dayCols = exportMatrix.dayCols;
         const totalColumns = 3 + dayCols.length + 1;
         const rightColStart = Math.max(4, totalColumns - 9);
 
@@ -27655,7 +27817,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         let currentRowNum = 10;
         const firstDataRow = currentRowNum;
         const deptGroups = {};
-        currentMatrixData.staffGroups.forEach(grp => {
+        exportMatrix.staffGroups.forEach(grp => {
           const dName = grp.department ? grp.department.trim() : (deptTitle || "Chưa phân bộ phận");
           if (!deptGroups[dName]) deptGroups[dName] = [];
           deptGroups[dName].push(grp);
@@ -28569,7 +28731,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           hasPersonalTasksInShared = activeData.staffGroups.some(grp =>
             isDeptEquivalent(grp.department, currentUser.department) &&
             grp.isPersonalInShared &&
-            (grp.userId === currentUser.id || isStaffMatchedInCell(currentUser.fullName, grp.staffName)) &&
+            ((grp.userId != null && currentUser.id != null)
+              ? String(grp.userId) === String(currentUser.id)
+              : isStaffMatchedInCell(currentUser.fullName, grp.staffName)) &&
             grp.tasks && grp.tasks.length > 0
           );
         }
@@ -28605,7 +28769,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             if (isDeptEquivalent(grp.department, currentUser.department)) {
               if (hasPersonalTasksInShared) {
                 if (grp.isPersonalInShared) {
-                  if (grp.userId === currentUser.id || isStaffMatchedInCell(currentUser.fullName, grp.staffName)) {
+                  if ((grp.userId != null && currentUser.id != null)
+                    ? String(grp.userId) === String(currentUser.id)
+                    : isStaffMatchedInCell(currentUser.fullName, grp.staffName)) {
                     isMatch = true;
                   }
                 } else if (isLead) {
@@ -28618,8 +28784,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               }
             }
           } else {
-            // Khớp theo ID người dùng HOẶC Họ tên (Đảm bảo luôn tìm thấy công việc của mình)
-            if (grp.userId === currentUser.id || isStaffMatchedInCell(targetStaff, grp.staffName)) {
+            // Ưu tiên khớp đích danh theo ID người dùng để tránh trùng họ tên khi xem toàn ban
+            if ((grp.userId != null && currentUser.id != null)
+              ? String(grp.userId) === String(currentUser.id)
+              : isStaffMatchedInCell(targetStaff, grp.staffName)) {
               isMatch = true;
             }
           }
@@ -28768,7 +28936,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           hasPersonalTasksInSharedMode = activeData.staffGroups.some(grp =>
             isDeptEquivalent(grp.department, currentUser.department) &&
             grp.isPersonalInShared &&
-            (grp.userId === currentUser.id || isStaffMatchedInCell(currentUser.fullName, grp.staffName)) &&
+            ((grp.userId != null && currentUser.id != null)
+              ? String(grp.userId) === String(currentUser.id)
+              : isStaffMatchedInCell(currentUser.fullName, grp.staffName)) &&
             grp.tasks && grp.tasks.length > 0
           );
         }
@@ -28780,7 +28950,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             if (isDeptEquivalent(grp.department, currentUser.department)) {
               if (hasPersonalTasksInSharedMode) {
                 if (grp.isPersonalInShared) {
-                  if (grp.userId === currentUser.id || isStaffMatchedInCell(currentUser.fullName, grp.staffName)) {
+                  if ((grp.userId != null && currentUser.id != null)
+                    ? String(grp.userId) === String(currentUser.id)
+                    : isStaffMatchedInCell(currentUser.fullName, grp.staffName)) {
                     isMatch = true;
                   }
                 } else if (isLeadTaskMode) {
@@ -28793,8 +28965,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               }
             }
           } else {
-            // Khớp theo ID người dùng HOẶC Họ tên (Đảm bảo luôn tìm thấy công việc của mình)
-            if (grp.userId === currentUser.id || isStaffMatchedInCell(targetStaff, grp.staffName)) {
+            // Ưu tiên khớp đích danh theo ID người dùng để tránh trùng họ tên khi xem toàn ban
+            if ((grp.userId != null && currentUser.id != null)
+              ? String(grp.userId) === String(currentUser.id)
+              : isStaffMatchedInCell(targetStaff, grp.staffName)) {
               isMatch = true;
             }
           }
@@ -29403,6 +29577,23 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (checkPeriodLockedState(targetMonth, targetYear)) {
         showToast("Kỳ báo cáo này đã khóa sổ. Số liệu đã được bảo lưu nguyên vẹn, không thể chỉnh sửa!", true);
         return;
+      }
+
+      if (currentUser && currentUser.id != null) {
+        if (currentReportInputMode === 'day') {
+          const hasForeignTask = currentDayEntryTasks.some(t =>
+            (!t.isShared || t.isPersonalInShared) &&
+            t.userId != null && String(t.userId) !== String(currentUser.id)
+          );
+          if (hasForeignTask) {
+            showToast("Bạn chỉ được báo cáo đầu việc của chính mình!", true);
+            return;
+          }
+        } else if (currentTaskEntryMeta && (!currentTaskEntryMeta.isShared || currentTaskEntryMeta.isPersonalInShared) &&
+          currentTaskEntryMeta.userId != null && String(currentTaskEntryMeta.userId) !== String(currentUser.id)) {
+          showToast("Bạn chỉ được báo cáo đầu việc của chính mình!", true);
+          return;
+        }
       }
 
       let updates = [];
@@ -31902,7 +32093,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function filterPersonnelRoleOptions(select, selectedRole = '') {
       if (!select) return;
-      const roles = ['Nhân viên', 'Thủ kho', 'Kho chính', 'Tổ trưởng', 'Trưởng nhóm', 'Quản lý', 'Phó Giám Đốc'];
+      const roles = ['Nhân viên', 'Tổng hợp báo cáo', 'Thủ kho', 'Kho chính', 'Tổ trưởng', 'Trưởng nhóm', 'Quản lý', 'Phó Giám Đốc'];
       if (selectedRole && !roles.includes(selectedRole)) roles.push(selectedRole);
       select.innerHTML = '';
       roles.forEach(role => {
@@ -32364,6 +32555,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           roleBadge = `<span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-indigo-50 text-indigo-900 border border-indigo-200 shadow-2xs inline-flex items-center gap-1"><i class="fa-solid fa-user-shield text-[9px] text-indigo-600"></i>Phó Giám Đốc</span>`;
         } else if (isMgr) {
           roleBadge = `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">${escapeHtml(u.role)}</span>`;
+        } else if (isMatrixCoordinatorRole(u.role)) {
+          roleBadge = `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200 shadow-2xs inline-flex items-center gap-1"><i class="fa-solid fa-table-cells text-[9px] text-teal-600"></i>Tổng hợp báo cáo</span>`;
         }
 
         const isTargetAdmin = isTargetDir || isTargetSysAdmin;
@@ -34289,14 +34482,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       input.value = '';
       currentCmdFilter = 'all';
 
-      const isDirOrMgr = currentUser ? isAdminOrManager(currentUser.role, currentUser.username) : false;
+      const canMonitorMatrix = canAccessAllMatrixMonitoring(currentUser);
+      const isMgrOrAdmin = currentUser ? isAdminOrManager(currentUser.role, currentUser.username) : false;
       const btnStaff = document.getElementById('cmdFilterStaff');
       const btnDept = document.getElementById('cmdFilterDept');
       const btnTask = document.getElementById('cmdFilterTask');
       const btnAction = document.getElementById('cmdFilterAction');
       const searchRoleBadge = document.getElementById('cmdSearchRoleBadge');
 
-      if (!isDirOrMgr) {
+      if (!canMonitorMatrix) {
         input.placeholder = "Tìm nhanh chức năng hoặc đầu việc của bạn... (ESC để đóng)";
         if (btnStaff) btnStaff.classList.add('hidden');
         if (btnDept) btnDept.classList.add('hidden');
@@ -34309,7 +34503,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (btnDept) btnDept.classList.remove('hidden');
         if (btnTask) btnTask.innerText = "Đầu việc";
         if (btnAction) btnAction.innerText = "Hành động";
-        if (searchRoleBadge) searchRoleBadge.innerHTML = '<i class="fa-solid fa-bolt text-[10px] mr-1"></i>Điều hành trung tâm';
+        if (searchRoleBadge) {
+          searchRoleBadge.innerHTML = isMgrOrAdmin
+            ? '<i class="fa-solid fa-bolt text-[10px] mr-1"></i>Điều hành trung tâm'
+            : '<i class="fa-solid fa-table-cells text-[10px] mr-1"></i>Tổng hợp ma trận';
+        }
       }
 
       updateCommandPaletteFilterPills();
@@ -34323,21 +34521,24 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function setCommandPaletteFilter(filterType) {
-      currentCmdFilter = filterType;
+      const canMonitorMatrix = canAccessAllMatrixMonitoring(currentUser);
+      currentCmdFilter = (!canMonitorMatrix && (filterType === 'staff' || filterType === 'dept')) ? 'all' : filterType;
       updateCommandPaletteFilterPills();
       const input = document.getElementById('commandPaletteInput');
       buildAndRenderCommandPaletteResults(input ? input.value : '');
     }
 
     function updateCommandPaletteFilterPills() {
+      const canMonitorMatrix = canAccessAllMatrixMonitoring(currentUser);
       const filters = ['all', 'staff', 'dept', 'task', 'action'];
       filters.forEach(f => {
         const btn = document.querySelector(`.cmd-filter-btn[data-filter="${f}"]`);
         if (btn) {
+          const hideCls = (!canMonitorMatrix && (f === 'staff' || f === 'dept')) ? ' hidden' : '';
           if (f === currentCmdFilter) {
-            btn.className = "cmd-filter-btn px-2.5 py-1 rounded-lg font-bold bg-white text-emerald-800 shadow-2xs border border-emerald-200 cursor-pointer";
+            btn.className = "cmd-filter-btn px-2.5 py-1 rounded-lg font-bold bg-white text-emerald-800 shadow-2xs border border-emerald-200 cursor-pointer" + hideCls;
           } else {
-            btn.className = "cmd-filter-btn px-2.5 py-1 rounded-lg font-semibold text-slate-600 hover:bg-white border border-transparent cursor-pointer";
+            btn.className = "cmd-filter-btn px-2.5 py-1 rounded-lg font-semibold text-slate-600 hover:bg-white border border-transparent cursor-pointer" + hideCls;
           }
         }
       });
@@ -34351,11 +34552,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const kw = removeAccents((rawKeyword || '').trim()).toLowerCase();
       const items = [];
 
-      const isDirOrMgr = currentUser ? isAdminOrManager(currentUser.role, currentUser.username) : false;
+      const canMonitorMatrix = canAccessAllMatrixMonitoring(currentUser);
+      const isMgrOrAdmin = currentUser ? isAdminOrManager(currentUser.role, currentUser.username) : false;
 
       // 1. CHỨC NĂNG / ACTIONS
       if (currentCmdFilter === 'all' || currentCmdFilter === 'action') {
-        if (!isDirOrMgr) {
+        if (!canMonitorMatrix) {
           // ================= DANH MỤC CHỨC NĂNG DÀNH RIÊNG CHO NHÂN VIÊN =================
           const myActions = [
             {
@@ -34483,6 +34685,148 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           ];
 
           myActions.forEach(a => {
+            if (!kw || removeAccents(a.title).toLowerCase().includes(kw) || removeAccents(a.subtitle).toLowerCase().includes(kw) || a.tags.includes(kw)) {
+              items.push(a);
+            }
+          });
+        } else if (!isMgrOrAdmin) {
+          // ================= DANH MỤC HÀNH ĐỘNG DÀNH CHO TỔNG HỢP BÁO CÁO (THEO DÕI MA TRẬN TOÀN BAN, KHÔNG QUẢN TRỊ) =================
+          const coordinatorActions = [
+            {
+              type: 'action',
+              title: 'Chủ điểm Xuân Đinh Mùi 2027: Lịch Xuân Khai Nhịp',
+              subtitle: 'Đón Tết Đinh Mùi 06/02/2027 • Chào năm thứ 67 Nhựa Tiền Phong',
+              icon: 'fa-solid fa-calendar-day text-[#9C352C] bg-[#F7EAE6]',
+              badge: 'Xuân 2027',
+              handler: () => { closeCommandPalette(); openNovemberThematicModal(); },
+              tags: 'chu diem xuan dinh mui tet 2027 lich xuan khai xuan tien phong 67 nam 06/02'
+            },
+            {
+              type: 'action',
+              title: 'Sổ tay công việc & Kế hoạch cá nhân',
+              subtitle: 'Theo dõi việc phát sinh, lịch làm việc, đề xuất & đẩy báo cáo',
+              icon: 'fa-solid fa-calendar-check text-amber-600 bg-amber-50',
+              badge: 'Sổ tay',
+              handler: () => { closeCommandPalette(); openPersonalWorkspaceModal(); },
+              tags: 'so tay viec rieng ke hoach ca nhan de xuat phan anh bao cao lich lam viec'
+            },
+            {
+              type: 'action',
+              title: 'Điền báo cáo công việc của tôi',
+              subtitle: currentPeriodLocked ? 'Kỳ báo cáo này đã khóa sổ — không thể nhập liệu' : 'Ghi nhận sản lượng & công việc hoàn thành hôm nay của bạn',
+              icon: currentPeriodLocked ? 'fa-solid fa-lock text-slate-500 bg-slate-100' : 'fa-solid fa-pen-to-square text-emerald-600 bg-emerald-50',
+              badge: currentPeriodLocked ? 'Đã khóa sổ' : 'Báo cáo',
+              handler: () => {
+                if (currentPeriodLocked) {
+                  showToast("Kỳ báo cáo này đã khóa sổ, không thể điền báo cáo!", true);
+                  return;
+                }
+                closeCommandPalette();
+                openDayEntryModal();
+              },
+              tags: 'bao cao nhap lieu ngay cong san luong tien do nhap bao cao'
+            },
+            {
+              type: 'action',
+              title: 'Xem bảng ma trận toàn ban DVKH',
+              subtitle: 'Mở toàn bộ danh mục đầu việc & tiến độ của tất cả bộ phận',
+              icon: 'fa-solid fa-building text-emerald-700 bg-emerald-50',
+              badge: 'Toàn ban',
+              handler: () => {
+                closeCommandPalette();
+                selectViewAllCompanyStaff();
+                scrollToElement('matrixCard');
+              },
+              tags: 'toan ban dvkh tat ca ma tran tong hop bao cao'
+            },
+            {
+              type: 'action',
+              title: 'Quay lại bảng ma trận công việc của tôi',
+              subtitle: `Tập trung hiển thị đầu việc cá nhân của ${currentUser.fullName}`,
+              icon: 'fa-solid fa-table-cells text-teal-600 bg-teal-50',
+              badge: 'Của tôi',
+              handler: () => {
+                closeCommandPalette();
+                returnToMyManagerDept();
+                scrollToElement('matrixCard');
+              },
+              tags: 'ma tran cong viec cua toi quay lai bang cua toi'
+            },
+            {
+              type: 'action',
+              title: 'Xem biểu đồ nhịp độ công việc',
+              subtitle: 'Theo dõi tần suất phát sinh việc theo ngày',
+              icon: 'fa-solid fa-chart-simple text-sky-600 bg-sky-50',
+              badge: 'Báo cáo',
+              handler: () => { closeCommandPalette(); scrollToElement('activityRhythmCard'); },
+              tags: 'bieu do nhip do bieu do cot phan tich'
+            },
+            {
+              type: 'action',
+              title: 'Bảng đôn đốc bám sát tiến độ toàn ban',
+              subtitle: 'Theo dõi nhân sự & nhóm gộp chưa báo cáo trong ban DVKH',
+              icon: 'fa-solid fa-bell text-amber-600 bg-amber-50',
+              badge: 'Đôn đốc',
+              handler: () => { closeCommandPalette(); scrollToElement('deptLeaderboardCard'); },
+              tags: 'don doc bam sat tien do chua bao cao thi dua'
+            },
+            {
+              type: 'action',
+              title: 'Xuất báo cáo sang Excel (.xlsx)',
+              subtitle: 'Tải file Excel định dạng chuẩn theo phạm vi đang hiển thị',
+              icon: 'fa-solid fa-file-excel text-emerald-700 bg-emerald-50',
+              badge: 'Xuất file',
+              handler: () => { closeCommandPalette(); exportToExcel(); },
+              tags: 'xuat excel download tai ve bao cao'
+            },
+            {
+              type: 'action',
+              title: 'Xem hồ sơ tài khoản cá nhân',
+              subtitle: `Tài khoản: ${currentUser.username} • Bộ phận: ${currentUser.department}`,
+              icon: 'fa-solid fa-id-badge text-indigo-600 bg-indigo-50',
+              badge: 'Tài khoản',
+              handler: () => { closeCommandPalette(); openUserProfileModal(); },
+              tags: 'ho so tai khoan ca nhan thong tin user profile'
+            },
+            {
+              type: 'action',
+              title: 'Cài đặt ứng dụng lên máy (PWA App)',
+              subtitle: 'Thêm vào màn hình chính PC, iPhone hoặc Android',
+              icon: 'fa-solid fa-download text-emerald-600 bg-emerald-50',
+              badge: 'Cài đặt',
+              handler: () => { closeCommandPalette(); handlePWAInstallClick(); },
+              tags: 'cai dat ung dung app pwa download man hinh chinh desktop mobile'
+            },
+            {
+              type: 'action',
+              title: 'Đổi mật khẩu bảo mật',
+              subtitle: 'Cập nhật mật khẩu đăng nhập an toàn',
+              icon: 'fa-solid fa-key text-amber-600 bg-amber-50',
+              badge: 'Bảo mật',
+              handler: () => { closeCommandPalette(); openChangePasswordModal(); },
+              tags: 'doi mat khau password bao mat'
+            },
+            {
+              type: 'action',
+              title: 'Làm mới & Đồng bộ dữ liệu',
+              subtitle: 'Cập nhật số liệu mới nhất từ máy chủ',
+              icon: 'fa-solid fa-arrows-rotate text-blue-600 bg-blue-50',
+              badge: 'Đồng bộ',
+              handler: () => { closeCommandPalette(); loadMatrixData(true); },
+              tags: 'lam moi refresh dong bo reload'
+            },
+            {
+              type: 'action',
+              title: 'Đăng xuất hệ thống',
+              subtitle: 'Thoát phiên làm việc an toàn',
+              icon: 'fa-solid fa-power-off text-rose-600 bg-rose-50',
+              badge: 'Đăng xuất',
+              handler: () => { closeCommandPalette(); handleLogout(); },
+              tags: 'dang xuat logout thoat'
+            }
+          ];
+
+          coordinatorActions.forEach(a => {
             if (!kw || removeAccents(a.title).toLowerCase().includes(kw) || removeAccents(a.subtitle).toLowerCase().includes(kw) || a.tags.includes(kw)) {
               items.push(a);
             }
@@ -34664,8 +35008,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       }
 
-      // 2. BỘ PHẬN - CHỈ DÀNH CHO ADMIN VÀ QUẢN LÝ
-      if (isDirOrMgr && (currentCmdFilter === 'all' || currentCmdFilter === 'dept')) {
+      // 2. BỘ PHẬN - DÀNH CHO ADMIN, QUẢN LÝ VÀ TỔNG HỢP BÁO CÁO
+      if (canMonitorMatrix && (currentCmdFilter === 'all' || currentCmdFilter === 'dept')) {
         const depts = (globalInitData && globalInitData.departments) ? globalInitData.departments : [];
         depts.forEach(d => {
           const dName = typeof d === 'string' ? d : d.name;
@@ -34686,17 +35030,20 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         });
       }
 
-      // 3. NHÂN SỰ - CHỈ DÀNH CHO ADMIN VÀ QUẢN LÝ
-      if (isDirOrMgr && (currentCmdFilter === 'all' || currentCmdFilter === 'staff')) {
-        const users = (adminManageUsersCache && adminManageUsersCache.users)
+      // 3. NHÂN SỰ - DÀNH CHO ADMIN, QUẢN LÝ VÀ TỔNG HỢP BÁO CÁO
+      if (canMonitorMatrix && (currentCmdFilter === 'all' || currentCmdFilter === 'staff')) {
+        const users = (adminManageUsersCache && adminManageUsersCache.users && adminManageUsersCache.users.length > 0)
           ? adminManageUsersCache.users
-          : (globalInitData && globalInitData.users ? globalInitData.users : []);
+          : (typeof getAllStaffCandidatesForSearch === 'function'
+            ? getAllStaffCandidatesForSearch()
+            : (globalInitData && globalInitData.allUsers ? globalInitData.allUsers : []));
 
         users.forEach(u => {
           const fName = u.fullName || u.full_name || '';
           const uName = u.username || '';
           const dName = u.dept || (u.departments ? u.departments.name : '');
           if (!fName || uName.startsWith('group_')) return;
+          if (!isMgrOrAdmin && isAccountLockedOrPaused(u.status)) return;
 
           const combined = `${removeAccents(fName)} ${uName} ${removeAccents(dName)}`.toLowerCase();
           if (!kw || combined.includes(kw)) {
@@ -34717,15 +35064,16 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       // 4. ĐẦU VIỆC (TASKS)
       if (currentCmdFilter === 'all' || currentCmdFilter === 'task') {
-        if (currentMatrixData && currentMatrixData.staffGroups) {
+        const taskMatrixSource = canMonitorMatrix ? (fullPeriodMatrixCache || currentMatrixData) : currentMatrixData;
+        if (taskMatrixSource && taskMatrixSource.staffGroups) {
           const seenTasks = new Set();
 
-          if (!isDirOrMgr) {
+          if (!canMonitorMatrix) {
             // NHÂN VIÊN: CHỈ TÌM KIẾM VÀ HIỂN THỊ ĐẦU VIỆC CỦA CHÍNH MÌNH
-            currentMatrixData.staffGroups.forEach(grp => {
-              const isMyGroup = (grp.userId && grp.userId === currentUser.id) ||
-                isStaffMatchedInCell(currentUser.fullName, grp.staffName) ||
-                (isSharedGroupDeptClient(currentUser.department) && isDeptEquivalent(grp.department, currentUser.department));
+            taskMatrixSource.staffGroups.forEach(grp => {
+              const isMyGroup = (grp.userId != null && currentUser.id != null && String(grp.userId) === String(currentUser.id)) ||
+                (grp.userId == null && isStaffMatchedInCell(currentUser.fullName, grp.staffName)) ||
+                (isSharedGroupDeptClient(currentUser.department) && isDeptEquivalent(grp.department, currentUser.department) && !grp.isPersonalInShared);
 
               if (isMyGroup) {
                 grp.tasks.forEach(t => {
@@ -34751,22 +35099,31 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               }
             });
           } else {
-            // QUẢN LÝ / ADMIN: TÌM KIẾM TẤT CẢ ĐẦU VIỆC TOÀN CÔNG TY
-            currentMatrixData.staffGroups.forEach(grp => {
+            // QUẢN LÝ / ADMIN / TỔNG HỢP BÁO CÁO: TÌM KIẾM TẤT CẢ ĐẦU VIỆC TOÀN BAN DVKH
+            taskMatrixSource.staffGroups.forEach(grp => {
               grp.tasks.forEach(t => {
                 const tName = (t.taskName || '').trim();
                 if (tName && !seenTasks.has(tName)) {
                   seenTasks.add(tName);
                   if (!kw || removeAccents(tName).toLowerCase().includes(kw)) {
+                    const taskDept = grp.department || '';
                     items.push({
                       type: 'task',
                       title: tName,
-                      subtitle: `Đầu việc thuộc: ${grp.department || 'Ban DVKH'}`,
+                      subtitle: `Đầu việc thuộc: ${taskDept || 'Ban DVKH'}`,
                       icon: 'fa-solid fa-list-check text-sky-700 bg-sky-50',
                       badge: t.isTextMode ? 'Ký hiệu' : 'Định lượng',
                       handler: () => {
                         closeCommandPalette();
-                        scrollToElement('matrixCard');
+                        const visibleHasTask = Boolean(
+                          currentMatrixData && currentMatrixData.staffGroups &&
+                          currentMatrixData.staffGroups.some(vg => (vg.tasks || []).some(vt => (vt.taskName || '').trim() === tName))
+                        );
+                        if (!visibleHasTask && taskDept) {
+                          filterDashboardFromLeaderboard(taskDept);
+                        } else {
+                          scrollToElement('matrixCard');
+                        }
                         showToast(`Đã tìm đầu việc: ${tName}`);
                       }
                     });
@@ -34788,12 +35145,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!container) return;
 
       if (currentCmdItems.length === 0) {
-        const isDirOrMgr = currentUser ? isAdminOrManager(currentUser.role, currentUser.username) : false;
+        const canMonitorMatrix = canAccessAllMatrixMonitoring(currentUser);
         container.innerHTML = `
           <div class="py-12 text-center text-slate-400">
             <i class="fa-solid fa-magnifying-glass text-2xl mb-2 text-slate-300"></i>
             <p class="text-xs font-semibold">Không tìm thấy kết quả phù hợp</p>
-            <p class="text-[11px] text-slate-400 mt-0.5">${isDirOrMgr
+            <p class="text-[11px] text-slate-400 mt-0.5">${canMonitorMatrix
             ? "Hãy thử tìm theo tên nhân sự, tên bộ phận, hoặc từ khóa chức năng."
             : "Chỉ hiển thị các chức năng và đầu việc trong phạm vi tài khoản của bạn."
           }</p>
