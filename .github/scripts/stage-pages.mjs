@@ -59,6 +59,7 @@ const ASSETS_ALLOWLIST = [
   'assets/noel-window/v284/noel-window.js',
 
   // Default 365-day theme (Sac Nuoc Ban Mai) plates & preview
+  'assets/tailwind.generated.css',
   'assets/plates/brand-logo.png',
   'assets/plates/water-caustic-right.png',
   'assets/plates/water-ribbon-left.png',
