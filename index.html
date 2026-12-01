@@ -15244,8 +15244,24 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     /**
      * KIỂM TRA NHÓM NHÂN SỰ CÓ THUỘC TÀI KHOẢN BỊ KHÓA / TẠM KHÓA KHÔNG:
      */
+    /**
+     * KỲ BÁO CÁO QUÁ KHỨ (V308): kỳ nhỏ hơn tháng hiện tại theo giờ Việt Nam.
+     * Nhân sự bị Tạm khóa/Khóa chỉ bị ẩn khỏi đôn đốc, thống kê, thi đua, Excel ở kỳ hiện tại & tương lai;
+     * ở kỳ quá khứ phải giữ nguyên toàn bộ đầu việc & số liệu lịch sử (khớp với bộ dựng ma trận).
+     */
+    function isPastReportingPeriod(year = currentSelectedYear, month = currentSelectedMonth) {
+      const vn = (typeof getVietnamDateParts === 'function')
+        ? getVietnamDateParts()
+        : (() => { const d = new Date(); return { year: d.getFullYear(), month: d.getMonth() + 1 }; })();
+      const y = Number(year);
+      const m = Number(month);
+      if (!y || !m) return false;
+      return (y < vn.year) || (y === vn.year && m < vn.month);
+    }
+
     function isStaffGroupLockedOrPaused(grp) {
       if (!grp) return false;
+      if (isPastReportingPeriod(currentSelectedYear, currentSelectedMonth)) return false;
       if (grp.isLocked === true) return true;
       if (grp.userStatus && isAccountLockedOrPaused(grp.userStatus)) return true;
 
@@ -18790,6 +18806,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       currentSelectedMonth = parseInt(parts[0], 10);
       currentSelectedYear = parseInt(parts[1], 10);
 
+      try {
+        if (currentUser && canAccessAllMatrixMonitoring(currentUser) && document.getElementById('adminStaffSelect')) {
+          populateStaffDropdown(currentSelectedDept);
+        }
+      } catch (e) { }
+
       if (typeof _matrixCrossMonthAnchor !== 'undefined') {
         _matrixCrossMonthAnchor = (navTarget && navTarget.crossMonthAnchor) ? navTarget.crossMonthAnchor : null;
       }
@@ -19860,7 +19882,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           for (let d in globalInitData.deptMap) {
             const isSharedDept = isSharedGroupDeptClient(d);
             globalInitData.deptMap[d].forEach(st => {
-              if (isAccountLockedOrPaused(st.status)) return;
+              if (isAccountLockedOrPaused(st.status) && !isPastReportingPeriod()) return;
               const opt = document.createElement('option');
               opt.value = st.fullName;
               // Bỏ thông tin vai trò cạnh họ tên đối với nhóm thường, nhóm gộp giữ nguyên vai trò
@@ -19951,7 +19973,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           deptStaff.forEach(st => {
             if (isSystemAdmin(st.role, st.username) || st.username === 'admin') return;
             if (isSelfInShared && st.fullName === currentUser?.fullName) return;
-            if (isAccountLockedOrPaused(st.status)) return;
+            if (isAccountLockedOrPaused(st.status) && !isPastReportingPeriod()) return;
 
             const opt = document.createElement('option');
             opt.value = st.fullName;
@@ -35043,7 +35065,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           const uName = u.username || '';
           const dName = u.dept || (u.departments ? u.departments.name : '');
           if (!fName || uName.startsWith('group_')) return;
-          if (!isMgrOrAdmin && isAccountLockedOrPaused(u.status)) return;
+          if (!isMgrOrAdmin && isAccountLockedOrPaused(u.status) && !isPastReportingPeriod()) return;
 
           const combined = `${removeAccents(fName)} ${uName} ${removeAccents(dName)}`.toLowerCase();
           if (!kw || combined.includes(kw)) {
