@@ -15205,9 +15205,18 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function getSystemUserStatus(userId, staffName) {
       const userPool = (globalInitData?.allUsers && Array.isArray(globalInitData.allUsers)) ? globalInitData.allUsers :
         (adminManageUsersCache?.users && Array.isArray(adminManageUsersCache.users)) ? adminManageUsersCache.users : [];
-      if (userId) {
-        const u = userPool.find(x => x.id === userId);
-        if (u && u.status) return u.status;
+      const hasUid = (userId !== undefined && userId !== null && userId !== '');
+      if (hasUid) {
+        const uidStr = String(userId);
+        const u = userPool.find(x => x && x.id != null && String(x.id) === uidStr);
+        if (u) return u.status || 'Hoạt động';
+        if (globalInitData?.deptMap) {
+          for (const d in globalInitData.deptMap) {
+            const list = globalInitData.deptMap[d] || [];
+            const du = list.find(x => x && x.id != null && String(x.id) === uidStr);
+            if (du) return du.status || 'Hoạt động';
+          }
+        }
       }
       if (staffName) {
         const cleanTarget = removeAccents(String(staffName).replace(/\s*[-–].*/, '')).toLowerCase().trim();
@@ -15217,23 +15226,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             return uName === cleanTarget;
           });
           if (u && u.status) return u.status;
-        }
-      }
-      if (globalInitData?.deptMap) {
-        for (const d in globalInitData.deptMap) {
-          const list = globalInitData.deptMap[d] || [];
-          if (userId) {
-            const u = list.find(x => x.id === userId);
-            if (u && u.status) return u.status;
-          }
-          if (staffName) {
-            const cleanTarget = removeAccents(String(staffName).replace(/\s*[-–].*/, '')).toLowerCase().trim();
-            if (cleanTarget) {
-              const u = list.find(x => {
+          if (globalInitData?.deptMap) {
+            for (const d in globalInitData.deptMap) {
+              const list = globalInitData.deptMap[d] || [];
+              const du = list.find(x => {
                 const uName = removeAccents(x.full_name || x.fullName || "").toLowerCase().trim();
                 return uName === cleanTarget;
               });
-              if (u && u.status) return u.status;
+              if (du && du.status) return du.status;
             }
           }
         }
@@ -15241,13 +15241,37 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return null;
     }
 
+    function isMeaningfulMatrixValue(raw) {
+      if (raw === undefined || raw === null) return false;
+      const str = String(raw).trim();
+      return str !== '' && str !== '-' && str !== '·' && str !== '0';
+    }
+
+    function hasGroupAnyReportedData(grp) {
+      if (!grp || !Array.isArray(grp.tasks)) return false;
+      return grp.tasks.some(t => {
+        if (!t || !t.dailyValues) return false;
+        return Object.values(t.dailyValues).some(isMeaningfulMatrixValue);
+      });
+    }
+
+    function clearLocalMatrixActiveCaches() {
+      try {
+        if (typeof localStorage === 'undefined') return;
+        const keysToRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('ops_matrix_active_cache_')) keysToRemove.push(k);
+        }
+        keysToRemove.forEach(k => localStorage.removeItem(k));
+      } catch (e) { }
+    }
+
     /**
-     * KIỂM TRA NHÓM NHÂN SỰ CÓ THUỘC TÀI KHOẢN BỊ KHÓA / TẠM KHÓA KHÔNG:
-     */
-    /**
-     * KỲ BÁO CÁO QUÁ KHỨ (V308): kỳ nhỏ hơn tháng hiện tại theo giờ Việt Nam.
-     * Nhân sự bị Tạm khóa/Khóa chỉ bị ẩn khỏi đôn đốc, thống kê, thi đua, Excel ở kỳ hiện tại & tương lai;
-     * ở kỳ quá khứ phải giữ nguyên toàn bộ đầu việc & số liệu lịch sử (khớp với bộ dựng ma trận).
+     * KỲ BÁO CÁO QUÁ KHỨ (V309): kỳ nhỏ hơn tháng hiện tại theo giờ Việt Nam.
+     * - Kỳ hiện tại & tương lai: ẩn tuyệt đối nhân sự Tạm khóa / Khóa ở Ma trận, Đôn đốc, Thi đua, Thống kê & Excel.
+     * - Kỳ quá khứ: GIỮ NGUYÊN toàn bộ đầu việc của nhân sự Tạm khóa / Khóa NẾU họ có phát sinh báo cáo thực tế trong kỳ đó;
+     *   LOẠI BỎ nhân sự đã khóa từ các tháng trước nữa (0 báo cáo trong cả kỳ) để không làm sai lệch đôn đốc & Excel.
      */
     function isPastReportingPeriod(year = currentSelectedYear, month = currentSelectedMonth) {
       const vn = (typeof getVietnamDateParts === 'function')
@@ -15259,34 +15283,71 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return (y < vn.year) || (y === vn.year && m < vn.month);
     }
 
-    function isStaffGroupLockedOrPaused(grp) {
+    function isStaffGroupLockedOrPaused(grp, periodData = null) {
       if (!grp) return false;
-      if (isPastReportingPeriod(currentSelectedYear, currentSelectedMonth)) return false;
-      if (grp.isLocked === true) return true;
-      if (grp.userStatus && isAccountLockedOrPaused(grp.userStatus)) return true;
 
       const isGroupDept = (grp.isShared === true) || isSharedGroupDeptClient(grp.department);
       const isPersonalInShared = !!grp.isPersonalInShared;
       const isSharedGroup = isGroupDept && !isPersonalInShared;
 
-      if (!isSharedGroup) {
+      let accountLocked = false;
+      if (grp.isLocked === true) {
+        accountLocked = true;
+      } else if (grp.userStatus && isAccountLockedOrPaused(grp.userStatus)) {
+        accountLocked = true;
+      } else if (!isSharedGroup) {
         const st = getSystemUserStatus(grp.userId, grp.staffName);
-        if (st && isAccountLockedOrPaused(st)) return true;
+        if (st && isAccountLockedOrPaused(st)) accountLocked = true;
       } else {
         const userPool = (globalInitData?.allUsers && Array.isArray(globalInitData.allUsers)) ? globalInitData.allUsers :
           (adminManageUsersCache?.users && Array.isArray(adminManageUsersCache.users)) ? adminManageUsersCache.users : [];
         if (grp.department && userPool.length > 0) {
           const deptMembers = userPool.filter(u => {
             if (isDirectorOrAdmin(u.role, u.username)) return false;
-            if (grp.departmentId && u.department_id && u.department_id === grp.departmentId) return true;
+            if (grp.departmentId && u.department_id && String(u.department_id) === String(grp.departmentId)) return true;
             return isDeptEquivalent(u.dept || (u.departments ? u.departments.name : ""), grp.department);
           });
           if (deptMembers.length > 0 && deptMembers.every(u => isAccountLockedOrPaused(u.status))) {
-            return true;
+            accountLocked = true;
           }
         }
       }
-      return false;
+
+      if (!accountLocked) return false;
+
+      const qYear = (periodData && periodData.queryYear) ? periodData.queryYear : currentSelectedYear;
+      const qMonth = (periodData && periodData.queryMonth) ? periodData.queryMonth : currentSelectedMonth;
+      if (isPastReportingPeriod(qYear, qMonth) && hasGroupAnyReportedData(grp)) {
+        return false;
+      }
+      return true;
+    }
+
+    function filterPeriodVisibleStaffGroups(data) {
+      if (!data || !Array.isArray(data.staffGroups)) return data;
+      const visibleGroups = data.staffGroups.filter(grp => !isStaffGroupLockedOrPaused(grp, data));
+      return Object.assign({}, data, { staffGroups: visibleGroups });
+    }
+
+    function isLockedStaffVisibleInCurrentPeriod(st) {
+      if (!st || !isAccountLockedOrPaused(st.status)) return true;
+      if (!isPastReportingPeriod(currentSelectedYear, currentSelectedMonth)) return false;
+
+      const cacheMatchesPeriod = Boolean(
+        fullPeriodMatrixCache &&
+        Array.isArray(fullPeriodMatrixCache.staffGroups) &&
+        Number(fullPeriodMatrixCache.queryYear) === Number(currentSelectedYear) &&
+        Number(fullPeriodMatrixCache.queryMonth) === Number(currentSelectedMonth)
+      );
+      if (!cacheMatchesPeriod) return true;
+
+      const stId = (st.id !== undefined && st.id !== null && st.id !== '') ? String(st.id) : '';
+      const stName = st.fullName || st.full_name || '';
+      return fullPeriodMatrixCache.staffGroups.some(grp => {
+        if (isStaffGroupLockedOrPaused(grp, fullPeriodMatrixCache)) return false;
+        if (stId && grp.userId != null && String(grp.userId) === stId) return true;
+        return Boolean(stName && isStaffMatchedInCell(stName, grp.staffName));
+      });
     }
 
     /**
@@ -15555,7 +15616,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       let count = 0;
       matrixData.staffGroups.forEach(grp => {
-        if (isStaffGroupLockedOrPaused(grp)) return;
+        if (isStaffGroupLockedOrPaused(grp, matrixData)) return;
 
         const isGrpShared = (grp.isShared !== undefined) ? grp.isShared : isSharedGroupDeptClient(grp.department);
 
@@ -18807,6 +18868,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       currentSelectedYear = parseInt(parts[1], 10);
 
       try {
+        if (!isPastReportingPeriod(currentSelectedYear, currentSelectedMonth) &&
+          currentSelectedStaff && currentSelectedStaff !== 'TẤT CẢ' && !String(currentSelectedStaff).startsWith('SEARCH_')) {
+          const selStatus = getSystemUserStatus(null, currentSelectedStaff);
+          if (selStatus && isAccountLockedOrPaused(selStatus)) {
+            currentSelectedStaff = (currentUser && canAccessAllMatrixMonitoring(currentUser))
+              ? 'TẤT CẢ'
+              : (currentUser?.fullName || 'TẤT CẢ');
+          }
+        }
         if (currentUser && canAccessAllMatrixMonitoring(currentUser) && document.getElementById('adminStaffSelect')) {
           populateStaffDropdown(currentSelectedDept);
         }
@@ -19882,12 +19952,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           for (let d in globalInitData.deptMap) {
             const isSharedDept = isSharedGroupDeptClient(d);
             globalInitData.deptMap[d].forEach(st => {
-              if (isAccountLockedOrPaused(st.status) && !isPastReportingPeriod()) return;
+              if (!isLockedStaffVisibleInCurrentPeriod(st)) return;
               const opt = document.createElement('option');
               opt.value = st.fullName;
               // Bỏ thông tin vai trò cạnh họ tên đối với nhóm thường, nhóm gộp giữ nguyên vai trò
               const rolePart = (isSharedDept && st.role) ? ` — (${st.role})` : '';
-              opt.innerText = `${st.fullName}${rolePart} (${d})`;
+              const statusPart = isAccountLockedOrPaused(st.status) ? ` [${st.status}]` : '';
+              opt.innerText = `${st.fullName}${rolePart}${statusPart} (${d})`;
               if (st.fullName === currentSelectedStaff) opt.selected = true;
               staffSelect.appendChild(opt);
 
@@ -19973,7 +20044,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           deptStaff.forEach(st => {
             if (isSystemAdmin(st.role, st.username) || st.username === 'admin') return;
             if (isSelfInShared && st.fullName === currentUser?.fullName) return;
-            if (isAccountLockedOrPaused(st.status) && !isPastReportingPeriod()) return;
+            if (!isLockedStaffVisibleInCurrentPeriod(st)) return;
 
             const opt = document.createElement('option');
             opt.value = st.fullName;
@@ -19985,8 +20056,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             } else if (isSharedDept && st.role) {
               rolePart = ` — (${st.role})`;
             }
+            const statusPart = isAccountLockedOrPaused(st.status) ? ` [${st.status}]` : '';
 
-            opt.innerText = `${st.fullName}${rolePart}`;
+            opt.innerText = `${st.fullName}${rolePart}${statusPart}`;
             if (st.fullName === currentSelectedStaff) opt.selected = true;
             staffSelect.appendChild(opt);
 
@@ -20317,6 +20389,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const candidates = getAllStaffCandidatesForSearch();
 
       const matched = candidates.filter(st => {
+        if (!isLockedStaffVisibleInCurrentPeriod(st)) return false;
         return qTokens.every(tok =>
           st.nameNorm.includes(tok) ||
           st.userNorm.includes(tok) ||
@@ -20382,6 +20455,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const av = getStaffStyle(st.fullName, idx);
         const bAccent = borderAccents[idx % borderAccents.length];
         const rBadge = getRoleBadge(st.role, st.username);
+        const stBadge = isAccountLockedOrPaused(st.status)
+          ? `<span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">${escapeHtml(st.status)}</span>`
+          : '';
 
         html += `
           <div data-suggest-idx="${idx}" onclick="selectStaffFromSearchResult('${escapeHtml(st.username)}', '${escapeHtml(st.fullName)}', '${escapeHtml(st.dept)}')"
@@ -20393,7 +20469,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="text-xs font-bold text-slate-800 group-hover:text-emerald-950 truncate">${escapeHtml(st.fullName)}</span>
-                  ${rBadge}
+                  ${rBadge}${stBadge}
                 </div>
                 <span class="text-[10px] text-slate-500 font-medium truncate flex items-center gap-1 mt-0.5">
                   <i class="fa-solid fa-building text-[8.5px] text-slate-400"></i>
@@ -20515,9 +20591,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (dotEl) dotEl.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 flex-shrink-0";
         clearFollowUpCardActiveState();
 
-        currentMatrixData = getDashboardAnalyticsData(fullPeriodMatrixCache);
-        renderMatrixDirectorEmptyState(fullPeriodMatrixCache);
-        renderAnalyticsSection(fullPeriodMatrixCache);
+        const visibleDirectorCache = filterPeriodVisibleStaffGroups(fullPeriodMatrixCache);
+        currentMatrixData = getDashboardAnalyticsData(visibleDirectorCache);
+        renderMatrixDirectorEmptyState(visibleDirectorCache);
+        renderAnalyticsSection(visibleDirectorCache);
         updateDirectorOverviewButtonUI();
         return;
       }
@@ -20568,7 +20645,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (dotEl) dotEl.className = _analyticsMatrixFocus ? "w-2.5 h-2.5 rounded-full bg-amber-500 flex-shrink-0" : "w-2.5 h-2.5 rounded-full bg-emerald-500 flex-shrink-0";
       clearFollowUpCardActiveState();
 
-      const filteredViewData = getDashboardAnalyticsData(fullPeriodMatrixCache);
+      const _periodDropdownSig = `${Number(fullPeriodMatrixCache.queryYear || currentSelectedYear)}_${Number(fullPeriodMatrixCache.queryMonth || currentSelectedMonth)}_${(fullPeriodMatrixCache.staffGroups || []).length}`;
+      if (typeof window !== 'undefined' && window._lastStaffDropdownPeriodSig !== _periodDropdownSig) {
+        window._lastStaffDropdownPeriodSig = _periodDropdownSig;
+        if (currentUser && canAccessAllMatrixMonitoring(currentUser) && document.getElementById('adminStaffSelect')) {
+          populateStaffDropdown(currentSelectedDept);
+        }
+      }
+
+      const filteredViewData = filterPeriodVisibleStaffGroups(getDashboardAnalyticsData(fullPeriodMatrixCache));
       currentMatrixData = getAnalyticsMatrixView(filteredViewData);
 
       // Khôi phục hiển thị khối bảng ma trận (#matrixCard) khi người dùng chọn lọc dữ liệu
@@ -21452,22 +21537,34 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const staffGroupsMap = {};
       const sharedDeptCache = new Map();
 
-      // TẬP HỢP CÁC USER THỰC TẾ CÓ BÁO CÁO TRONG TỪNG PHÒNG BAN Ở KỲ ĐANG TRUY VẤN ĐỂ BẢO TOÀN LỊCH SỬ KỲ CŨ
+      // LẬP CHỈ MỤC O(1) CHO TASKS VÀ TẬP HỢP CÁC USER/TASK THỰC SỰ CÓ SỐ LIỆU BÁO CÁO TRONG KỲ
+      const taskByIdMap = new Map();
+      (tasks || []).forEach(t => taskByIdMap.set(String(t.id), t));
+
       const deptReportUsersMap = new Map();
-      if (reports) {
-        reports.forEach(r => {
-          if (!r.user_id) return;
-          const tObj = tasks.find(x => x.id === r.task_id);
-          if (tObj) {
-            const dId = tObj.department_id || (tObj.departments ? tObj.departments.id : null);
-            if (dId) {
-              let uSet = deptReportUsersMap.get(dId);
-              if (!uSet) { uSet = new Set(); deptReportUsersMap.set(dId, uSet); }
-              uSet.add(r.user_id);
-            }
+      const reportedUserIdsInMonth = new Set();
+      Object.keys(reportLookup).forEach(cellKey => {
+        const val = reportLookup[cellKey];
+        if (!isMeaningfulMatrixValue(val)) return;
+        const sepIdx = cellKey.lastIndexOf('_');
+        if (sepIdx <= 0) return;
+        const tidStr = cellKey.slice(0, sepIdx);
+        const tObj = taskByIdMap.get(tidStr);
+        const meta = reportMetaLookup[cellKey];
+        const reporterUid = meta && meta.userId != null ? String(meta.userId) : '';
+        const ownerUid = tObj && tObj.assigned_user_id != null ? String(tObj.assigned_user_id) : '';
+        if (reporterUid) reportedUserIdsInMonth.add(reporterUid);
+        if (ownerUid) reportedUserIdsInMonth.add(ownerUid);
+        if (tObj) {
+          const dId = tObj.department_id || (tObj.departments ? tObj.departments.id : null);
+          if (dId) {
+            let uSet = deptReportUsersMap.get(dId);
+            if (!uSet) { uSet = new Set(); deptReportUsersMap.set(dId, uSet); }
+            if (reporterUid) uSet.add(reporterUid);
+            if (ownerUid) uSet.add(ownerUid);
           }
-        });
-      }
+        }
+      });
 
       tasks.forEach(t => {
         const taskReportsInMonth = reportsByTaskId.get(t.id) || [];
@@ -21535,11 +21632,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
 
         // 2. XỬ LÝ TRẠNG THÁI NHÂN SỰ:
-        // Ở kỳ hiện tại/tương lai: Nếu nhân sự bị Tạm khóa hoặc Khóa thì ẩn đi.
-        // Ở kỳ quá khứ: KHÔNG ẩn nhân sự để bảo toàn báo cáo và lịch sử của họ!
+        // - Kỳ hiện tại/tương lai: ẩn hoàn toàn nhân sự bị Tạm khóa / Khóa.
+        // - Kỳ quá khứ: GIỮ NGUYÊN toàn bộ đầu việc của nhân sự bị Tạm khóa / Khóa NẾU họ thực sự có phát sinh báo cáo trong kỳ đó;
+        //   LOẠI BỎ nếu 0 báo cáo cả kỳ (tránh người đã khóa từ nhiều tháng trước xuất hiện rỗng ở tháng này).
         if (!isShared && assignedUser) {
           if (isAccountLockedOrPaused(assignedUser.status)) {
-            if (!isPastPeriod) {
+            if (!isPastPeriod || !reportedUserIdsInMonth.has(String(effectiveUserId))) {
               return;
             }
           }
@@ -21569,14 +21667,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               if (isDirectorOrAdmin(u.role, u.username)) return false;
 
               if (isPastPeriod) {
+                const uIdStr = String(u.id);
                 // Kỳ quá khứ:
                 // 1. Nếu nhân sự thực tế đã báo cáo ở kho này trong kỳ -> Luôn giữ lại (bất kể hiện tại đã chuyển kho hay bị khóa)
-                if (usersWithReportsHere.has(u.id)) return true;
-                // 2. Nếu nhân sự hiện tại thuộc kho này, kiểm tra xem kỳ cũ có báo cáo ở phòng ban khác hay không
+                if (usersWithReportsHere.has(uIdStr)) return true;
+                // 2. Nhân sự hiện đang Tạm khóa / Khóa và KHÔNG có báo cáo ở kho này trong kỳ -> Không đưa vào danh sách tổ kho kỳ cũ
+                if (isAccountLockedOrPaused(u.status)) return false;
+                // 3. Nếu nhân sự đang hoạt động thuộc kho này, kiểm tra xem kỳ cũ có báo cáo ở phòng ban khác hay không
                 if (deptId && u.department_id && u.department_id === deptId) {
                   let reportedOtherDept = false;
                   deptReportUsersMap.forEach((uSet, otherDId) => {
-                    if (otherDId !== deptId && uSet.has(u.id)) reportedOtherDept = true;
+                    if (otherDId !== deptId && uSet.has(uIdStr)) reportedOtherDept = true;
                   });
                   return !reportedOtherDept;
                 }
@@ -21643,8 +21744,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (isPersonalTaskInShared) {
             isPersonalInShared = true;
             const u = userMap.get(effectiveUserId) || assignedUser;
-            if (!isPastPeriod && isAccountLockedOrPaused(u?.status)) {
-              return;
+            if (isAccountLockedOrPaused(u?.status)) {
+              if (!isPastPeriod || !reportedUserIdsInMonth.has(String(effectiveUserId))) {
+                return;
+              }
             }
             let cleanName = (u?.full_name || "").replace(/\s*[-–]\s*(KhoChinh|Truongnhom|NhanVien|Kho chính|Phụ kho|Trưởng nhóm|Nhân viên|Leader).*/i, '').trim();
             displayStaffName = cleanName || `Nhân sự #${effectiveUserId}`;
@@ -24887,8 +24990,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function getScopedDataForCurrentUser(data) {
       if (!data || !data.staffGroups) return data;
 
-      // LOẠI TRỪ TUYỆT ĐỐI CÁC TÀI KHOẢN BỊ KHÓA HOẶC TẠM KHÓA KHỎI TOÀN BỘ KHU VỰC THEO DÕI, ĐÔN ĐỐC & THI ĐUA
-      const activeGroups = (data.staffGroups || []).filter(grp => !isStaffGroupLockedOrPaused(grp));
+      // LOẠI TRỪ TÀI KHOẢN BỊ KHÓA / TẠM KHÓA THEO ĐÚNG KỲ (KỲ QUÁ KHỨ GIỮ NGUYÊN NHÂN SỰ CÓ BÁO CÁO)
+      const activeGroups = (data.staffGroups || []).filter(grp => !isStaffGroupLockedOrPaused(grp, data));
 
       if (isCurrentUserExecutiveOrManager()) {
         return Object.assign({}, data, { staffGroups: activeGroups });
@@ -25370,7 +25473,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const dayCols = Array.isArray(data.dayCols) ? data.dayCols : [];
 
       data.staffGroups.forEach((grp, gIdx) => {
-        if (isStaffGroupLockedOrPaused(grp)) return;
+        if (isStaffGroupLockedOrPaused(grp, data)) return;
         const isGroupDept = (grp.isShared === true) || isSharedGroupDeptClient(grp.department);
         const isPersonalInShared = !!grp.isPersonalInShared;
         const isGroup = isGroupDept && !isPersonalInShared;
@@ -25952,7 +26055,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       if (data && data.staffGroups) {
         data.staffGroups.forEach(grp => {
-          if (isStaffGroupLockedOrPaused(grp)) return;
+          if (isStaffGroupLockedOrPaused(grp, data)) return;
           (grp.tasks || []).forEach(t => {
             dayCols.forEach(dc => {
               const raw = t.dailyValues ? t.dailyValues[dc.colIndex] : undefined;
@@ -25989,7 +26092,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const allTasks = [];
       if (data && data.staffGroups) {
         data.staffGroups.forEach((grp, gIdx) => {
-          if (isStaffGroupLockedOrPaused(grp)) return;
+          if (isStaffGroupLockedOrPaused(grp, data)) return;
           const isGroupDept = (grp.isShared === true) || isSharedGroupDeptClient(grp.department);
           const isPersonalInShared = !!grp.isPersonalInShared;
           const isGroup = isGroupDept && !isPersonalInShared;
@@ -26699,7 +26802,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const memberGroupMap = new Map();
 
       data.staffGroups.forEach(grp => {
-        if (isStaffGroupLockedOrPaused(grp)) return;
+        if (isStaffGroupLockedOrPaused(grp, data)) return;
 
         const isGroupDept = (grp.isShared === true) || isSharedGroupDeptClient(grp.department);
         const isPersonalInShared = !!grp.isPersonalInShared;
@@ -32956,6 +33059,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
           cachedPreloadMatrix = null;
           fullPeriodMatrixCache = null;
+          clearLocalMatrixActiveCaches();
 
           loadAllUsersManagementData();
           loadInitialData(() => {
@@ -34127,6 +34231,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
           cachedPreloadMatrix = null;
           fullPeriodMatrixCache = null;
+          clearLocalMatrixActiveCaches();
 
           loadAllUsersManagementData();
           loadInitialData(() => {
@@ -35065,7 +35170,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           const uName = u.username || '';
           const dName = u.dept || (u.departments ? u.departments.name : '');
           if (!fName || uName.startsWith('group_')) return;
-          if (!isMgrOrAdmin && isAccountLockedOrPaused(u.status) && !isPastReportingPeriod()) return;
+          if (!isMgrOrAdmin && !isLockedStaffVisibleInCurrentPeriod(u)) return;
 
           const combined = `${removeAccents(fName)} ${uName} ${removeAccents(dName)}`.toLowerCase();
           if (!kw || combined.includes(kw)) {
