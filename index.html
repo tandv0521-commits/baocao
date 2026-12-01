@@ -13251,12 +13251,29 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               hide();
               return;
             }
-            if (!target.hasAttribute('data-tooltip')) {
-              target.setAttribute('data-tooltip', normTitle);
-            }
+            target.setAttribute('data-tooltip', normTitle);
             target.removeAttribute('title');
           }
           text = (target.getAttribute('data-tooltip') || '').trim();
+        }
+
+        if (target.classList && target.classList.contains('matrix-input-cell') && typeof resolveReportingCell === 'function') {
+          const liveCtx = (typeof findTaskContextForMatrixInput === 'function') ? findTaskContextForMatrixInput(target) : null;
+          const liveRes = resolveReportingCell(target.value, liveCtx);
+          if (!liveRes || !liveRes.symInfo) {
+            target.removeAttribute('title');
+            target.removeAttribute('data-tooltip');
+            hide();
+            return;
+          }
+          const expectedTip = String(liveRes.symInfo.tooltip || '').trim();
+          if (expectedTip) {
+            const keepMergedSuffix = target.dataset && target.dataset.isLeaveMerged === 'true' && text.startsWith(expectedTip);
+            if (!keepMergedSuffix) {
+              text = expectedTip;
+              target.setAttribute('data-tooltip', expectedTip);
+            }
+          }
         }
 
         if (!text) {
@@ -13379,6 +13396,23 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') hide();
       }, true);
+
+      window.hideGlobalLightTooltip = hide;
+      window.syncElementTooltip = function (el, tooltipText) {
+        if (!el) return;
+        const clean = String(tooltipText || '').replace(/\s+/g, ' ').trim();
+        if (el.hasAttribute && el.hasAttribute('title')) el.removeAttribute('title');
+        if (clean) {
+          if (el.setAttribute) el.setAttribute('data-tooltip', clean);
+          if (activeTarget === el && tip.classList.contains('is-visible')) {
+            show(el);
+          }
+        } else {
+          if (el.removeAttribute) el.removeAttribute('data-tooltip');
+          if (pendingHoverTarget === el) cancelPendingHover();
+          if (activeTarget === el) hide();
+        }
+      };
     }
 
     // ================= SCALE ĐỒNG DẠNG MÀN HÌNH ĐĂNG NHẬP CHUẨN 1536px (TO RÕ, CÂN ĐỐI TRÊN MỌI MÀN HÌNH) =================
@@ -16823,6 +16857,18 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function applyMatrixCellInputVisual(inputElem, symInfo) {
       if (!inputElem) return;
+      const setTip = (txt) => {
+        const clean = String(txt || '').trim();
+        if (typeof window !== 'undefined' && typeof window.syncElementTooltip === 'function') {
+          window.syncElementTooltip(inputElem, clean);
+        } else {
+          inputElem.title = clean;
+          if (inputElem.removeAttribute) {
+            if (clean && inputElem.setAttribute) inputElem.setAttribute('data-tooltip', clean);
+            else inputElem.removeAttribute('data-tooltip');
+          }
+        }
+      };
       const tdElem = inputElem.closest ? inputElem.closest('td') : null;
       if (symInfo && symInfo.isLeave) {
         inputElem.style.setProperty('background-color', 'transparent', 'important');
@@ -16831,7 +16877,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         inputElem.style.setProperty('box-shadow', 'none', 'important');
         inputElem.style.setProperty('font-weight', '500', 'important');
         inputElem.style.setProperty('font-size', '10.5px', 'important');
-        inputElem.title = symInfo.tooltip || '';
+        setTip(symInfo.tooltip || '');
         inputElem.classList.add('matrix-badge-cell', 'matrix-leave-badge');
         if (tdElem) tdElem.style.setProperty('background-color', symInfo.bg, 'important');
       } else if (symInfo) {
@@ -16841,7 +16887,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         inputElem.style.setProperty('color', symInfo.text, 'important');
         inputElem.style.setProperty('border', `1px solid ${symInfo.border}`, 'important');
         inputElem.style.setProperty('font-weight', '900', 'important');
-        inputElem.title = symInfo.tooltip || '';
+        setTip(symInfo.tooltip || '');
         inputElem.classList.add('matrix-badge-cell');
         if (tdElem) tdElem.style.removeProperty('background-color');
       } else {
@@ -16852,7 +16898,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         inputElem.style.color = '';
         inputElem.style.border = '';
         inputElem.style.fontWeight = '';
-        inputElem.title = '';
+        setTip('');
         if (tdElem) tdElem.style.removeProperty('background-color');
       }
     }
@@ -16992,6 +17038,20 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             input.value = '';
           } else {
             input.value = num.toLocaleString('en-US');
+          }
+        }
+      }
+      if (input.classList && input.classList.contains('matrix-input-cell')) {
+        if (liveSym && liveSym.tooltip) {
+          if (typeof window !== 'undefined' && typeof window.syncElementTooltip === 'function') {
+            window.syncElementTooltip(input, liveSym.tooltip);
+          }
+        } else if (!liveSym) {
+          if (typeof window !== 'undefined' && typeof window.syncElementTooltip === 'function') {
+            window.syncElementTooltip(input, '');
+          } else {
+            input.title = '';
+            if (input.removeAttribute) input.removeAttribute('data-tooltip');
           }
         }
       }
@@ -30203,6 +30263,18 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function updateDayInputCellStatusLive(input) {
       if (!input) return;
+      const setModalTip = (txt) => {
+        const clean = String(txt || '').trim();
+        if (typeof window !== 'undefined' && typeof window.syncElementTooltip === 'function') {
+          window.syncElementTooltip(input, clean);
+        } else {
+          input.title = clean;
+          if (input.removeAttribute) {
+            if (clean && input.setAttribute) input.setAttribute('data-tooltip', clean);
+            else input.removeAttribute('data-tooltip');
+          }
+        }
+      };
       const val = (input.value || '').trim();
       const isWhVehicle = !!(input.dataset && input.dataset.isWarehouseVehicleTask === 'true');
       const resolved = resolveReportingCell(val, isWhVehicle ? { isWarehousePersonalVehicleTask: true } : null);
@@ -30218,7 +30290,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         input.style.color = symInfo.text;
         input.style.borderColor = symInfo.border;
         input.style.paddingLeft = '1.75rem';
-        input.title = symInfo.tooltip || '';
+        setModalTip(symInfo.tooltip || '');
         if (!checkIcon && container) {
           checkIcon = document.createElement('span');
           checkIcon.className = 'day-input-check-icon absolute left-2.5 top-1/2 -translate-y-1/2 font-black text-xs pointer-events-none z-10';
@@ -30236,7 +30308,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         input.style.color = '';
         input.style.borderColor = '#10b981';
         input.style.paddingLeft = '1.75rem';
-        input.title = symInfo ? (symInfo.tooltip || '') : '';
+        setModalTip(symInfo ? (symInfo.tooltip || '') : '');
         if (!checkIcon && container) {
           checkIcon = document.createElement('span');
           checkIcon.className = 'day-input-check-icon absolute left-2.5 top-1/2 -translate-y-1/2 text-emerald-600 font-black text-xs pointer-events-none z-10';
@@ -30253,7 +30325,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         input.style.color = '';
         input.style.borderColor = '';
         input.style.paddingLeft = '';
-        input.title = '';
+        setModalTip('');
         if (checkIcon) {
           checkIcon.style.color = '';
           checkIcon.classList.add('hidden');
