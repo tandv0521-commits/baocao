@@ -16489,7 +16489,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         text.className = "text-[11px] sm:text-xs font-semibold text-rose-900 whitespace-normal break-words min-w-0";
       } else if (isLiveSync) {
         // Tách bỏ emoji ⚡ ở đầu text để chỉ hiển thị duy nhất 1 tia sét ở icon tròn
-        displayMsg = msg.replace(/^⚡s*/, '');
+        displayMsg = msg.replace(/^⚡\s*/, '');
         box.className = "bg-white border border-amber-600 text-slate-900 px-3.5 py-1 rounded-full shadow-sm shadow-amber-950/5 flex items-center gap-2 text-[11px] sm:text-xs font-semibold backdrop-blur-md animate-in fade-in slide-in-from-top-1 duration-150";
         if (icon) icon.className = "fa-solid fa-bolt text-amber-700 text-[10px]";
         if (iconBox) iconBox.className = "w-4 h-4 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0";
@@ -21050,14 +21050,56 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       };
     }
 
+    function getVietnamPeriodStartUtc(year, month) {
+      const y = Number(year);
+      const m = Number(month);
+      const mm = String(m).padStart(2, '0');
+      return new Date(`${y}-${mm}-01T00:00:00+07:00`);
+    }
+
+    function getVietnamPeriodEndUtc(year, month) {
+      const y = Number(year);
+      const m = Number(month);
+      const nextY = m === 12 ? y + 1 : y;
+      const nextM = m === 12 ? 1 : m + 1;
+      return new Date(getVietnamPeriodStartUtc(nextY, nextM).getTime() - 1);
+    }
+
+    function isPeriodEffectivelyLocked(year = currentSelectedYear, month = currentSelectedMonth, options = {}) {
+      const y = Number(year);
+      const m = Number(month);
+      if (!y || !m || m < 1 || m > 12) return true;
+      const vn = options.vn || (typeof getVietnamDateParts === 'function'
+        ? getVietnamDateParts(options.now || new Date())
+        : (() => {
+          const d = options.now || new Date();
+          return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
+        })());
+      try {
+        if (typeof localStorage !== 'undefined') {
+          const saved = localStorage.getItem(`ops_period_lock_${y}_${m}`);
+          if (saved === 'true') return true;
+          if (saved === 'false') return false;
+        }
+      } catch (e) { }
+      const curY = Number(vn.year);
+      const curM = Number(vn.month);
+      const curDay = Number(vn.day);
+      if (y > curY || (y === curY && m >= curM)) return false;
+      const prevM = curM === 1 ? 12 : (curM - 1);
+      const prevY = curM === 1 ? (curY - 1) : curY;
+      if (y === prevY && m === prevM) return curDay >= 5;
+      return true;
+    }
+
     function isTaskEffectiveInPeriod(task, year, month) {
       if (!task) return false;
       const y = Number(year);
       const m = Number(month);
-      // 1. Kiểm tra ngày bắt đầu (task không thể tồn tại trước tháng được tạo)
+      // 1. Kiểm tra ngày bắt đầu (dùng mốc cuối tháng theo giờ Việt Nam +07:00)
       if (task.created_at) {
         const taskCreated = new Date(task.created_at);
-        const endOfMonth = new Date(y, m, 0, 23, 59, 59, 999);
+        const endOfMonth = getVietnamPeriodEndUtc(y, m);
         if (taskCreated > endOfMonth) {
           return false;
         }
@@ -21105,9 +21147,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       const isPrevLocked = (typeof options.isPrevLocked === 'boolean')
         ? options.isPrevLocked
-        : (typeof isPrevPeriodLockedForNotice === 'function'
-          ? isPrevPeriodLockedForNotice(prevMonth, prevYear, vnDay)
-          : (vnDay >= 5));
+        : isPeriodEffectivelyLocked(prevYear, prevMonth, { vn });
       if (isPrevLocked) return null;
 
       const selY = Number(selectedYear) || vnYear;
@@ -21145,12 +21185,75 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const isSelectedPast = (selY < Number(vn.year)) || (selY === Number(vn.year) && selM < Number(vn.month));
       const isSelectedLocked = (typeof options.isSelectedLocked === 'boolean')
         ? options.isSelectedLocked
-        : (typeof currentPeriodLocked !== 'undefined' && Boolean(currentPeriodLocked));
+        : isPeriodEffectivelyLocked(selY, selM, { vn });
       if (isSelectedPast && !isSelectedLocked) {
         return buildPeriodEndSafeIso(selY, selM);
       }
 
       return nowDate.toISOString();
+    }
+
+    function resolveReplacementTaskCreatedAt(selectedYear = currentSelectedYear, selectedMonth = currentSelectedMonth, options = {}) {
+      const nowDate = options.now || new Date();
+      const vn = options.vn || (typeof getVietnamDateParts === 'function'
+        ? getVietnamDateParts(nowDate)
+        : { year: nowDate.getFullYear(), month: nowDate.getMonth() + 1, day: nowDate.getDate() });
+      const selY = Number(selectedYear) || Number(vn.year);
+      const selM = Number(selectedMonth) || Number(vn.month);
+      const isSelectedPast = (selY < Number(vn.year)) || (selY === Number(vn.year) && selM < Number(vn.month));
+      const isSelectedLocked = (typeof options.isSelectedLocked === 'boolean')
+        ? options.isSelectedLocked
+        : isPeriodEffectivelyLocked(selY, selM, { vn });
+      if (isSelectedPast && !isSelectedLocked) {
+        return buildPeriodEndSafeIso(selY, selM);
+      }
+      return nowDate.toISOString();
+    }
+
+    function invalidateMatrixCachesForPeriods(periods = []) {
+      const normalized = [];
+      const seen = new Set();
+      (Array.isArray(periods) ? periods : []).forEach(p => {
+        if (!p) return;
+        const y = Number(p.year);
+        const m = Number(p.month);
+        if (!y || !m) return;
+        const key = `${y}_${m}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          normalized.push({ year: y, month: m, key });
+        }
+      });
+
+      if (normalized.length === 0) {
+        if (typeof cachedPreloadMatrix !== 'undefined') cachedPreloadMatrix = null;
+        if (typeof fullPeriodMatrixCache !== 'undefined') fullPeriodMatrixCache = null;
+        if (typeof periodMatrixMemoryCache !== 'undefined' && periodMatrixMemoryCache) periodMatrixMemoryCache.clear();
+        if (typeof clearLocalMatrixActiveCaches === 'function') clearLocalMatrixActiveCaches();
+        return;
+      }
+
+      normalized.forEach(({ year: y, month: m, key }) => {
+        if (typeof periodMatrixMemoryCache !== 'undefined' && periodMatrixMemoryCache) {
+          periodMatrixMemoryCache.delete(key);
+        }
+        if (typeof cachedPreloadMatrix !== 'undefined' && cachedPreloadMatrix &&
+          Number(cachedPreloadMatrix.queryYear) === y && Number(cachedPreloadMatrix.queryMonth) === m) {
+          cachedPreloadMatrix = null;
+        }
+        if (typeof fullPeriodMatrixCache !== 'undefined' && fullPeriodMatrixCache &&
+          Number(fullPeriodMatrixCache.queryYear) === y && Number(fullPeriodMatrixCache.queryMonth) === m) {
+          fullPeriodMatrixCache = null;
+        }
+        try {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(`ops_matrix_active_cache_${y}_${m}`);
+            if (!isPeriodEffectivelyLocked(y, m)) {
+              localStorage.removeItem(`ops_matrix_snapshot_${y}_${m}`);
+            }
+          }
+        } catch (e) { }
+      });
     }
 
     async function syncUserTasksPausePeriodTag(userId, nextStatus, prevStatus) {
@@ -22096,8 +22199,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       };
 
       // TỰ ĐỘNG BẢO LƯU NGUYÊN VẸN SNAPSHOT NẾU KỲ NÀY ĐÃ KHÓA SỔ
-      const isPeriodLockedInStorage = (localStorage.getItem(`ops_period_lock_${year}_${month}`) === "true") ||
-        (isPastPeriod && (vnToday.day >= 5));
+      const isPeriodLockedInStorage = (typeof isPeriodEffectivelyLocked === 'function')
+        ? isPeriodEffectivelyLocked(year, month, { vn: vnToday })
+        : ((localStorage.getItem(`ops_period_lock_${year}_${month}`) === "true") || (isPastPeriod && (vnToday.day >= 5)));
       if (isPeriodLockedInStorage && matrixResult.staffGroups.length > 0) {
         try {
           localStorage.setItem(`ops_matrix_snapshot_${year}_${month}`, JSON.stringify(matrixResult));
@@ -23898,6 +24002,21 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (typeof disposePeriodClosingNotice === 'function') {
         try { disposePeriodClosingNotice(); } catch (e) { }
       }
+      if (typeof _matrixChannelGen !== 'undefined') _matrixChannelGen++;
+      if (typeof _matrixReconnectTimer !== 'undefined' && _matrixReconnectTimer) {
+        clearTimeout(_matrixReconnectTimer);
+        _matrixReconnectTimer = null;
+      }
+      if (typeof _matrixReconnectAttempt !== 'undefined') _matrixReconnectAttempt = 0;
+      if (typeof _pendingMatrixBroadcastQueue !== 'undefined') _pendingMatrixBroadcastQueue = [];
+      if (typeof _liveSyncQueueTimer !== 'undefined' && _liveSyncQueueTimer) {
+        clearTimeout(_liveSyncQueueTimer);
+        _liveSyncQueueTimer = null;
+      }
+      if (typeof _liveSyncToastQueue !== 'undefined') _liveSyncToastQueue = [];
+      if (typeof _recentLiveSyncNotifMap !== 'undefined' && _recentLiveSyncNotifMap) _recentLiveSyncNotifMap.clear();
+      if (typeof _seenLiveSyncEventKeys !== 'undefined' && _seenLiveSyncEventKeys) _seenLiveSyncEventKeys.clear();
+      if (typeof _openPeriodsPollBaselineMs !== 'undefined') _openPeriodsPollBaselineMs = 0;
       if (typeof supabase !== 'undefined' && supabase && typeof supabase.removeChannel === 'function') {
         if (typeof _matrixRealtimeChannel !== 'undefined' && _matrixRealtimeChannel) {
           try { supabase.removeChannel(_matrixRealtimeChannel); } catch (e) { }
@@ -24166,6 +24285,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     let _autoSyncPollingInterval = null;
     let _silentRefreshTimer = null;
     let _lastToastTime = 0;
+    let _matrixChannelGen = 0;
+    let _matrixReconnectTimer = null;
+    let _matrixReconnectAttempt = 0;
+    let _pendingMatrixBroadcastQueue = [];
+    let _openPeriodsPollBaselineMs = 0;
+    const _recentLiveSyncNotifMap = new Map();
+    const _seenLiveSyncEventKeys = new Map();
+    let _liveSyncToastQueue = [];
+    let _liveSyncQueueTimer = null;
     const MATRIX_CLIENT_INSTANCE_ID = 'matrix_cli_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
 
     function invalidateMatrixSyncContext() {
@@ -24180,20 +24308,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function isHistoricalOrLockedPeriod(year = currentSelectedYear, month = currentSelectedMonth) {
-      if (currentPeriodLocked) return true;
-      const now = new Date();
-      const curY = now.getFullYear();
-      const curM = now.getMonth() + 1;
       const y = Number(year);
       const m = Number(month);
-      if (y < curY || (y === curY && m < curM)) {
-        const savedLock = (typeof localStorage !== 'undefined')
-          ? localStorage.getItem(`ops_period_lock_${y}_${m}`)
-          : null;
-        if (savedLock === 'true') return true;
-        // Kỳ báo cáo tháng cũ: không phát thông báo đẩy realtime giả
-        return true;
+      if (typeof isPeriodEffectivelyLocked === 'function') {
+        return isPeriodEffectivelyLocked(y, m);
       }
+      if (currentPeriodLocked && y === Number(currentSelectedYear) && m === Number(currentSelectedMonth)) return true;
       return false;
     }
 
@@ -24272,35 +24392,102 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function handleDailyReportsPostgresChange(payload) {
       if (!payload) return;
-      if (isHistoricalOrLockedPeriod(currentSelectedYear, currentSelectedMonth)) return;
       const row = payload.new || payload.old || {};
+      let rYear = Number(currentSelectedYear);
+      let rMonth = Number(currentSelectedMonth);
       if (row.report_date) {
         const parts = String(row.report_date).split('-');
-        const rYear = parseInt(parts[0], 10);
-        const rMonth = parseInt(parts[1], 10);
-        if (rYear && rMonth && (rYear !== Number(currentSelectedYear) || rMonth !== Number(currentSelectedMonth))) {
-          return;
+        const parsedY = parseInt(parts[0], 10);
+        const parsedM = parseInt(parts[1], 10);
+        if (parsedY && parsedM) {
+          rYear = parsedY;
+          rMonth = parsedM;
         }
       }
-      if (_activeMatrixCellSaveCount > 0) return;
-      scheduleSilentMatrixRefresh(80, '');
+
+      if (isHistoricalOrLockedPeriod(rYear, rMonth)) return;
+
+      // Fallback thông báo cấp Quản lý trở lên khi đường Broadcast bị rớt / chậm mạng
+      const hasNewRow = payload.new && typeof payload.new === 'object' && Object.keys(payload.new).length > 0;
+      const isMutationEvent = !payload.eventType || payload.eventType === 'INSERT' || payload.eventType === 'UPDATE' || hasNewRow;
+      if (isMutationEvent && row.user_id != null && currentUser) {
+        const updatedMs = row.updated_at ? new Date(row.updated_at).getTime() : 0;
+        const isRecentRow = updatedMs > 0 && Math.abs(Date.now() - updatedMs) < 25000;
+        const isOtherUser = String(row.user_id) !== String(currentUser.id ?? '');
+        if (isRecentRow && isOtherUser && canManagerSeeSenderLiveNotification(row.user_id)) {
+          const senderName = resolveStaffFullName(row.user_id);
+          const evKey = row.updated_at ? `pg_${row.id || ''}_${row.updated_at}` : '';
+          showLiveSyncIndicator(senderName, rMonth, rYear, {
+            senderKey: String(row.user_id),
+            eventKey: evKey
+          });
+        }
+      }
+
+      if (rYear === Number(currentSelectedYear) && rMonth === Number(currentSelectedMonth)) {
+        if (_activeMatrixCellSaveCount > 0 || currentPeriodLocked) return;
+        scheduleSilentMatrixRefresh(80, '');
+      } else {
+        if (typeof invalidateMatrixCachesForPeriods === 'function') {
+          invalidateMatrixCachesForPeriods([{ year: rYear, month: rMonth }]);
+        }
+      }
+    }
+
+    function scheduleMatrixChannelReconnect(genToken) {
+      if (!currentUser || genToken !== _matrixChannelGen) return;
+      if (_matrixReconnectTimer) return;
+      const delayMs = Math.min(30000, 2000 * Math.pow(2, Math.min(4, _matrixReconnectAttempt)));
+      _matrixReconnectAttempt++;
+      _matrixReconnectTimer = setTimeout(() => {
+        _matrixReconnectTimer = null;
+        if (!currentUser || genToken !== _matrixChannelGen) return;
+        if (_matrixRealtimeChannel && (_matrixRealtimeChannel.state === 'joined' || _matrixRealtimeChannel.state === 'joining')) return;
+        setupDailyReportsRealtimeListener();
+      }, delayMs);
+    }
+
+    function flushPendingMatrixBroadcastQueue() {
+      if (!_matrixRealtimeChannel || _matrixRealtimeChannel.state !== 'joined' || _pendingMatrixBroadcastQueue.length === 0) return;
+      const now = Date.now();
+      const items = _pendingMatrixBroadcastQueue.splice(0, _pendingMatrixBroadcastQueue.length);
+      items.forEach(item => {
+        if (!item || !item.payload || (now - (item.queuedAt || 0) > 8000)) return;
+        try {
+          _matrixRealtimeChannel.send({
+            type: 'broadcast',
+            event: 'matrix_mutation',
+            payload: item.payload
+          }).catch(err => {
+            console.warn("[Broadcast] Lỗi gửi lại tín hiệu hàng đợi:", err);
+          });
+        } catch (e) { }
+      });
     }
 
     function setupDailyReportsRealtimeListener() {
       if (!supabase) return;
 
+      if (_matrixReconnectTimer) {
+        clearTimeout(_matrixReconnectTimer);
+        _matrixReconnectTimer = null;
+      }
+
       // Nếu kênh Realtime đang hoạt động ổn định thì tái sử dụng, tránh việc hủy và tạo lại kênh liên tục
       if (_matrixRealtimeChannel) {
         const state = _matrixRealtimeChannel.state;
         if (state === 'joined' || state === 'joining') {
+          if (state === 'joined') flushPendingMatrixBroadcastQueue();
           startMatrixAutoSyncPolling();
           setupTabVisibilitySyncListener();
           return;
         }
+        _matrixChannelGen++;
         try { supabase.removeChannel(_matrixRealtimeChannel); } catch (e) { }
         _matrixRealtimeChannel = null;
       }
 
+      const myGen = ++_matrixChannelGen;
       try {
         const channelName = 'matrix_realtime_sync_feed';
         _matrixRealtimeChannel = supabase.channel(channelName, {
@@ -24311,23 +24498,30 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
         // TẦNG 1: BROADCAST CHANNEL - Nhận tín hiệu siêu tốc (50ms - 100ms) ngay khi bấm Lưu / Sửa (kể cả từ điện thoại cùng tài khoản)
         _matrixRealtimeChannel.on('broadcast', { event: 'matrix_mutation' }, payload => {
+          if (myGen !== _matrixChannelGen) return;
           handleIncomingMatrixBroadcast(payload);
         });
 
         // TẦNG 2: POSTGRES CHANGES TRỰC TIẾP TRÊN BẢNG daily_reports - Bắt mọi thay đổi CSDL kể cả khi thiết bị kia chưa gửi broadcast
         _matrixRealtimeChannel.on('postgres_changes', { event: '*', schema: 'public', table: 'daily_reports' }, payload => {
+          if (myGen !== _matrixChannelGen) return;
           handleDailyReportsPostgresChange(payload);
         });
 
         _matrixRealtimeChannel.subscribe((status, err) => {
+          if (myGen !== _matrixChannelGen) return;
           if (status === 'SUBSCRIBED') {
+            _matrixReconnectAttempt = 0;
             console.log('[Realtime Matrix] Đã kết nối kênh Broadcast + Postgres Changes thành công.');
-          } else if (status === 'CHANNEL_ERROR') {
-            console.warn('[Realtime Matrix] Kênh gặp lỗi:', err);
+            flushPendingMatrixBroadcastQueue();
+          } else if (status === 'CHANNEL_ERROR' || status === 'CLOSED' || status === 'TIMED_OUT') {
+            console.warn('[Realtime Matrix] Trạng thái kênh:', status, err || '');
+            if (currentUser) scheduleMatrixChannelReconnect(myGen);
           }
         });
       } catch (err) {
         console.warn("[Realtime] Setup error:", err);
+        if (currentUser) scheduleMatrixChannelReconnect(myGen);
       }
 
       // Khởi động Tầng 3 (Value-Aware Heartbeat Polling 4s) và Tầng 4 (Visibility & Focus Wakeup Sync)
@@ -24337,26 +24531,48 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     // TÌM TÊN ĐẦY ĐỦ CỦA NHÂN SỰ TỪ USERNAME HOẶC USER_ID
     function resolveStaffFullName(identifier) {
-      if (!identifier) return 'Nhân sự';
+      if (identifier === null || identifier === undefined || identifier === '') return 'Nhân sự';
       const idStr = String(identifier).trim();
-      // 1. Tìm trong danh sách nhân sự đã nạp vào adminManageUsersCache
-      if (adminManageUsersCache && Array.isArray(adminManageUsersCache.users)) {
-        const found = adminManageUsersCache.users.find(u =>
-          String(u.id) === idStr ||
-          (u.username && u.username.toLowerCase() === idStr.toLowerCase()) ||
-          (u.fullName && u.fullName.toLowerCase() === idStr.toLowerCase())
-        );
-        if (found && found.fullName) return found.fullName;
+      const idLower = idStr.toLowerCase();
+
+      const candidateLists = [];
+      if (typeof adminManageUsersCache !== 'undefined' && adminManageUsersCache && Array.isArray(adminManageUsersCache.users)) {
+        candidateLists.push(adminManageUsersCache.users);
       }
-      // 2. Tìm trong danh sách nhóm nhân sự trên ma trận
-      const matrix = fullPeriodMatrixCache || currentMatrixData;
+      if (typeof globalInitData !== 'undefined' && globalInitData) {
+        if (Array.isArray(globalInitData.allUsers)) candidateLists.push(globalInitData.allUsers);
+        if (globalInitData.deptMap && typeof globalInitData.deptMap === 'object') {
+          candidateLists.push(Object.values(globalInitData.deptMap).flat());
+        }
+      }
+
+      for (const list of candidateLists) {
+        if (!Array.isArray(list)) continue;
+        const found = list.find(u =>
+          u && (
+            String(u.id ?? '') === idStr ||
+            (u.username && String(u.username).toLowerCase() === idLower) ||
+            ((u.fullName || u.full_name) && String(u.fullName || u.full_name).toLowerCase() === idLower)
+          )
+        );
+        if (found) {
+          const full = found.fullName || found.full_name;
+          if (full) return full;
+        }
+      }
+
+      const matrix = (typeof fullPeriodMatrixCache !== 'undefined' ? fullPeriodMatrixCache : null) ||
+        (typeof currentMatrixData !== 'undefined' ? currentMatrixData : null);
       if (matrix && Array.isArray(matrix.staffGroups)) {
         const found = matrix.staffGroups.find(g =>
-          String(g.userId) === idStr ||
-          (g.staffName && g.staffName.toLowerCase() === idStr.toLowerCase())
+          g && (
+            String(g.userId ?? '') === idStr ||
+            (g.staffName && String(g.staffName).toLowerCase() === idLower)
+          )
         );
         if (found && found.staffName) return found.staffName;
       }
+      if (/^\d+$/.test(idStr)) return 'Nhân sự';
       return idStr;
     }
 
@@ -24364,9 +24580,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function broadcastMatrixChange(actionType, extraData = {}) {
       try {
         const myName = currentUser ? (currentUser.fullName || currentUser.full_name || currentUser.username) : 'Nhân sự';
+        const mutationId = extraData.mutationId || (MATRIX_CLIENT_INSTANCE_ID + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
         const payload = {
           action: actionType || 'report_saved',
           clientId: MATRIX_CLIENT_INSTANCE_ID,
+          mutationId: mutationId,
           senderId: currentUser ? currentUser.id : null,
           senderUsername: currentUser ? (currentUser.username || '') : '',
           senderRole: currentUser ? (currentUser.role || '') : '',
@@ -24378,7 +24596,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           ...extraData
         };
 
-        if (_matrixRealtimeChannel) {
+        if (_matrixRealtimeChannel && _matrixRealtimeChannel.state === 'joined') {
           _matrixRealtimeChannel.send({
             type: 'broadcast',
             event: 'matrix_mutation',
@@ -24386,6 +24604,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }).catch(err => {
             console.warn("[Broadcast] Lỗi gửi tín hiệu:", err);
           });
+        } else {
+          if (_pendingMatrixBroadcastQueue.length >= 10) _pendingMatrixBroadcastQueue.shift();
+          _pendingMatrixBroadcastQueue.push({ payload, queuedAt: Date.now() });
+          if (typeof supabase !== 'undefined' && supabase) {
+            setupDailyReportsRealtimeListener();
+          }
         }
       } catch (e) {
         console.warn("[Broadcast] Failed to send:", e);
@@ -24421,37 +24645,46 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (p.clientId && p.clientId === MATRIX_CLIENT_INSTANCE_ID) return;
 
       const isSameAccountOtherDevice = Boolean(currentUser && p.senderId && String(p.senderId) === String(currentUser.id));
-      const rawSender = p.senderName || 'Nhân sự';
-      const sender = isSameAccountOtherDevice ? 'Thiết bị khác của bạn' : resolveStaffFullName(rawSender);
+      const rawSender = p.senderName || p.senderUsername || p.senderId || 'Nhân sự';
+      const sender = isSameAccountOtherDevice
+        ? 'Thiết bị khác của bạn'
+        : resolveStaffFullName(p.senderId != null ? p.senderId : rawSender);
       console.log(`[Matrix Realtime] Nhận được tín hiệu cập nhật từ ${sender} (${p.action})`);
 
+      const eventYear = Number(p.targetYear || currentSelectedYear);
+      const eventMonth = Number(p.targetMonth || currentSelectedMonth);
       const isMatchingPeriod = (
         !p.targetMonth || !p.targetYear ||
-        (Number(p.targetMonth) === Number(currentSelectedMonth) && Number(p.targetYear) === Number(currentSelectedYear))
+        (eventMonth === Number(currentSelectedMonth) && eventYear === Number(currentSelectedYear))
       );
 
-      // Chỉ xem xét hiện thông báo khi:
-      // 1. Đang xem đúng kỳ báo cáo của bản tin broadcast
-      // 2. Kỳ đang xem KHÔNG phải kỳ quá khứ / đã khóa sổ
-      // 3. Sự kiện là thao tác lưu báo cáo thực tế vừa diễn ra (< 30 giây)
+      // Hiện thông báo đẩy cho tài khoản cấp Quản lý trở lên (và đồng bộ cùng tài khoản) đối với MỌI KỲ ĐANG MỞ SỔ
+      // (ví dụ: ngày 01–04/12, Quản lý đang đứng ở T12 vẫn nhận được thông báo khi nhân sự cập nhật T11 đang mở!)
       const isReportSaveEvent = (p.action === 'cell_saved' || p.action === 'report_saved');
       const isFreshBroadcast = !p.timestamp || (Math.abs(Date.now() - Number(p.timestamp)) < 30000);
 
       if (
-        isMatchingPeriod &&
         isReportSaveEvent &&
         isFreshBroadcast &&
-        !isHistoricalOrLockedPeriod(currentSelectedYear, currentSelectedMonth)
+        !isHistoricalOrLockedPeriod(eventYear, eventMonth)
       ) {
         if (isSameAccountOtherDevice || canManagerSeeSenderLiveNotification(p.senderId || p.senderUsername || rawSender, p.senderRole)) {
-          showLiveSyncIndicator(sender, p.targetMonth, p.targetYear);
+          showLiveSyncIndicator(sender, eventMonth, eventYear, {
+            isSameAccountOtherDevice: isSameAccountOtherDevice,
+            senderKey: String(p.senderId || p.senderUsername || rawSender),
+            eventKey: p.mutationId || ''
+          });
         }
       }
 
-      if ((p.action === 'tasks_assigned' || p.action === 'task_transferred') && p.targetYear && p.targetMonth) {
-        try {
-          localStorage.removeItem(`ops_matrix_active_cache_${Number(p.targetYear)}_${Number(p.targetMonth)}`);
-        } catch (e) { }
+      if (p.targetYear && p.targetMonth && (p.action === 'tasks_assigned' || p.action === 'task_transferred' || !isMatchingPeriod)) {
+        if (typeof invalidateMatrixCachesForPeriods === 'function') {
+          invalidateMatrixCachesForPeriods([{ year: eventYear, month: eventMonth }]);
+        } else {
+          try {
+            localStorage.removeItem(`ops_matrix_active_cache_${eventYear}_${eventMonth}`);
+          } catch (e) { }
+        }
       }
 
       if (isMatchingPeriod && !currentPeriodLocked) {
@@ -24511,7 +24744,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     // KIỂM TRA PHÂN QUYỀN THÔNG BÁO REALTIME:
     // Ban Giám Đốc, Quản lý, Admin và Tổng hợp báo cáo nhận thông báo nháy sáng; Nhân viên thường không thấy.
     function canUserSeeLiveSyncNotification(user = currentUser) {
-      if (!user) return false;
+      if (!user || isAccountLockedOrPaused(user.status)) return false;
       if (canAccessAllMatrixMonitoring(user)) return true;
       const role = user.role || '';
       const username = user.username || '';
@@ -24520,22 +24753,53 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         (typeof isSystemAdminUser === 'function' && isSystemAdminUser(user));
     }
 
-    // HIỂN THỊ CHỈ BÁO ĐỒNG BỘ REALTIME: CHỈ HIỆN TRÊN KỲ HIỆN TẠI ĐANG MỞ, CHẶN TUYỆT ĐỐI KHI XEM KỲ CŨ
+    function recordAndCheckLiveSyncDedup(senderKey, targetYear, targetMonth, eventKey = '') {
+      const now = Date.now();
+      for (const [k, ts] of _recentLiveSyncNotifMap.entries()) {
+        if (now - ts > 30000) _recentLiveSyncNotifMap.delete(k);
+      }
+      for (const [k, ts] of _seenLiveSyncEventKeys.entries()) {
+        if (now - ts > 30000) _seenLiveSyncEventKeys.delete(k);
+      }
+      if (eventKey) {
+        if (_seenLiveSyncEventKeys.has(eventKey)) return false;
+        _seenLiveSyncEventKeys.set(eventKey, now);
+      }
+      const dedupKey = `${String(senderKey || '').toLowerCase()}_${Number(targetYear)}_${Number(targetMonth)}`;
+      const lastShown = _recentLiveSyncNotifMap.get(dedupKey);
+      if (lastShown && (now - lastShown) < 4000) {
+        return false;
+      }
+      _recentLiveSyncNotifMap.set(dedupKey, now);
+      return true;
+    }
+
+    function flushLiveSyncToastQueue() {
+      _liveSyncQueueTimer = null;
+      if (_liveSyncToastQueue.length === 0) return;
+      const nextMsg = _liveSyncToastQueue.shift();
+      _lastLiveSyncToastTime = Date.now();
+      if (typeof showToast === 'function' && nextMsg) {
+        showToast(nextMsg, false);
+      }
+      if (_liveSyncToastQueue.length > 0) {
+        _liveSyncQueueTimer = setTimeout(flushLiveSyncToastQueue, 1800);
+      }
+    }
+
+    // HIỂN THỊ CHỈ BÁO ĐỒNG BỘ REALTIME: HIỆN CHO MỌI KỲ ĐANG MỞ SỔ (KỂ CẢ T11 KHI MỞ 01–04/12), CHẶN KHI KỲ ĐÃ KHÓA
     let _lastLiveSyncToastTime = 0;
-    function showLiveSyncIndicator(senderName = '', targetMonth = null, targetYear = null) {
-      // Chặn tuyệt đối khi đang xem kỳ báo cáo cũ hoặc kỳ đã khóa sổ
-      if (isHistoricalOrLockedPeriod(currentSelectedYear, currentSelectedMonth)) {
-        return;
-      }
-      if (targetMonth && Number(targetMonth) !== Number(currentSelectedMonth)) {
-        return;
-      }
-      if (targetYear && Number(targetYear) !== Number(currentSelectedYear)) {
+    function showLiveSyncIndicator(senderName = '', targetMonth = null, targetYear = null, opts = {}) {
+      const effYear = Number(targetYear || currentSelectedYear);
+      const effMonth = Number(targetMonth || currentSelectedMonth);
+
+      // Chặn tuyệt đối nếu kỳ của sự kiện báo cáo đã khóa sổ
+      if (isHistoricalOrLockedPeriod(effYear, effMonth)) {
         return;
       }
 
-      const isSameAccountSync = (senderName === 'Thiết bị khác của bạn');
-      // 1. Phân quyền: Ban Giám Đốc, Quản lý, Admin hoặc chính tài khoản đó cập nhật từ điện thoại/máy khác
+      const isSameAccountSync = Boolean((opts && opts.isSameAccountOtherDevice) || senderName === 'Thiết bị khác của bạn');
+      // 1. Phân quyền: Ban Giám Đốc, Quản lý, Admin, Tổng hợp báo cáo hoặc chính tài khoản đó cập nhật từ điện thoại/máy khác
       if (!isSameAccountSync && !canUserSeeLiveSyncNotification(currentUser)) {
         return;
       }
@@ -24545,18 +24809,34 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         return;
       }
 
+      const senderKey = isSameAccountSync ? '__self_other_device__' : String((opts && opts.senderKey) || senderName).trim();
+      const eventKey = (opts && opts.eventKey) ? String(opts.eventKey) : '';
+      if (!recordAndCheckLiveSyncDedup(senderKey, effYear, effMonth, eventKey)) {
+        return;
+      }
+
       const displayName = isSameAccountSync ? 'Thiết bị khác của bạn' : resolveStaffFullName(senderName);
       const shortName = displayName.length > 24 ? displayName.substring(0, 24) + '...' : displayName;
-      const periodStr = targetMonth ? ` (T${targetMonth})` : '';
+      const periodStr = effMonth ? ` (T${effMonth})` : '';
+      const toastMsg = isSameAccountSync
+        ? `⚡ Đã đồng bộ số liệu mới từ thiết bị khác${periodStr}`
+        : `⚡ ${shortName} vừa cập nhật báo cáo${periodStr}`;
 
-      // 3. Hiện duy nhất Thông báo nổi thon gọn nhẹ nhàng ngay trên đỉnh màn hình
+      // 3. Hiển thị ngay hoặc xếp hàng gọn gàng để không làm rơi thông báo khi 2 nhân sự khác nhau lưu sát giờ
       const now = Date.now();
-      if (now - _lastLiveSyncToastTime > 1500) {
+      if (!_liveSyncQueueTimer && (now - _lastLiveSyncToastTime >= 1600)) {
         _lastLiveSyncToastTime = now;
         if (typeof showToast === 'function') {
-          showToast(isSameAccountSync
-            ? `⚡ Đã đồng bộ số liệu mới từ thiết bị khác${periodStr}`
-            : `⚡ ${shortName} vừa cập nhật báo cáo${periodStr}`, false);
+          showToast(toastMsg, false);
+        }
+      } else {
+        if (!_liveSyncToastQueue.includes(toastMsg)) {
+          if (_liveSyncToastQueue.length >= 5) _liveSyncToastQueue.shift();
+          _liveSyncToastQueue.push(toastMsg);
+        }
+        if (!_liveSyncQueueTimer) {
+          const waitMs = Math.max(300, 1600 - (now - _lastLiveSyncToastTime));
+          _liveSyncQueueTimer = setTimeout(flushLiveSyncToastQueue, waitMs);
         }
       }
     }
@@ -24582,8 +24862,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const seenTaskDay = new Set();
       for (const r of recentRows) {
         if (!r || !r.task_id || !r.report_date) continue;
-        const dayNum = parseInt(String(r.report_date).split('-')[2], 10);
-        if (isNaN(dayNum)) continue;
+        const parts = String(r.report_date).split('-');
+        const rY = parseInt(parts[0], 10);
+        const rM = parseInt(parts[1], 10);
+        const dayNum = parseInt(parts[2], 10);
+        if (rY !== Number(year) || rM !== Number(month) || isNaN(dayNum)) continue;
         const cellKey = `${r.task_id}_${dayNum}`;
         if (seenTaskDay.has(cellKey)) continue;
         seenTaskDay.add(cellKey);
@@ -24604,7 +24887,32 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return false;
     }
 
-    // TẦNG 3: SMART BACKGROUND POLLING HEARTBEAT (4 GIÂY) ĐỒNG BỘ NGẦM THEO TỪNG KỲ, KHÔNG PHÁT THÔNG BÁO GIẢ
+    function getActiveOpenPeriodsForPolling() {
+      const vn = (typeof getVietnamDateParts === 'function')
+        ? getVietnamDateParts()
+        : (() => {
+          const d = new Date();
+          return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
+        })();
+      const candidates = [];
+      candidates.push({ year: Number(vn.year), month: Number(vn.month) });
+      const prevM = vn.month === 1 ? 12 : (vn.month - 1);
+      const prevY = vn.month === 1 ? (vn.year - 1) : vn.year;
+      candidates.push({ year: prevY, month: prevM });
+      if (currentSelectedYear && currentSelectedMonth) {
+        candidates.push({ year: Number(currentSelectedYear), month: Number(currentSelectedMonth) });
+      }
+      const seen = new Set();
+      return candidates.filter(p => {
+        if (!p.year || !p.month) return false;
+        const k = `${p.year}_${p.month}`;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return !isHistoricalOrLockedPeriod(p.year, p.month);
+      });
+    }
+
+    // TẦNG 3: SMART BACKGROUND POLLING HEARTBEAT (4 GIÂY) ĐỒNG BỘ MỌI KỲ ĐANG MỞ & FALLBACK THÔNG BÁO KHI RỚT WEBSOCKET
     function startMatrixAutoSyncPolling() {
       if (_autoSyncPollingInterval) clearInterval(_autoSyncPollingInterval);
       if (!currentUser) return;
@@ -24612,21 +24920,28 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       _autoSyncPollingInterval = setInterval(async () => {
         if (!currentUser || document.hidden) return; // Không truy vấn khi chưa đăng nhập hoặc tab đang ẩn
         if (_matrixPollInFlight || _isSilentRefreshing || _activeMatrixCellSaveCount > 0) return;
-        // Không chạy polling đồng bộ ngầm khi đang xem kỳ đã khóa sổ hoặc kỳ lịch sử tháng cũ
-        if (isHistoricalOrLockedPeriod(currentSelectedYear, currentSelectedMonth)) return;
+
+        const openPeriods = getActiveOpenPeriodsForPolling();
+        if (openPeriods.length === 0) return;
 
         const pollMonth = Number(currentSelectedMonth);
         const pollYear = Number(currentSelectedYear);
+        const isViewingOpenPeriod = openPeriods.some(p => p.year === pollYear && p.month === pollMonth);
+        if (!isViewingOpenPeriod && !canUserSeeLiveSyncNotification(currentUser)) return;
+
         const pollGen = _matrixSyncGeneration;
         const periodKey = `${pollYear}_${pollMonth}`;
 
+        const sorted = openPeriods.slice().sort((a, b) => (a.year - b.year) || (a.month - b.month));
+        const minP = sorted[0];
+        const maxP = sorted[sorted.length - 1];
+        const pad = n => String(n).padStart(2, '0');
+        const daysInMaxMonth = new Date(Date.UTC(maxP.year, maxP.month, 0)).getUTCDate();
+        const startDate = `${minP.year}-${pad(minP.month)}-01`;
+        const endDate = `${maxP.year}-${pad(maxP.month)}-${pad(daysInMaxMonth)}`;
+
         _matrixPollInFlight = true;
         try {
-          const mFormatted = (pollMonth < 10 ? '0' : '') + pollMonth;
-          const daysInPollMonth = new Date(pollYear, pollMonth, 0).getDate();
-          const startDate = `${pollYear}-${mFormatted}-01`;
-          const endDate = `${pollYear}-${mFormatted}-${String(daysInPollMonth).padStart(2, '0')}`;
-
           const { data, error } = await supabase
             .from('daily_reports')
             .select('id, task_id, user_id, report_date, num_val, sym_val, text_val, updated_at')
@@ -24636,35 +24951,69 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             .order('id', { ascending: false })
             .limit(30);
 
-          if (
-            pollGen !== _matrixSyncGeneration ||
-            pollMonth !== Number(currentSelectedMonth) ||
-            pollYear !== Number(currentSelectedYear)
-          ) {
-            return;
-          }
+          if (pollGen !== _matrixSyncGeneration || !currentUser) return;
 
           if (!error && Array.isArray(data) && data.length > 0) {
-            const latestDbUpdate = new Date(data[0].updated_at).getTime();
-            const digest = data.map(r => `${r.id}:${r.updated_at}:${r.num_val ?? ''}:${r.sym_val ?? ''}:${r.text_val ?? ''}`).join('|');
-            const hasValueMismatch = detectMatrixMismatchWithRecentDbRows(data, pollYear, pollMonth);
+            const latestDbUpdate = new Date(data[0].updated_at).getTime() || 0;
 
-            const prevState = _periodPollStateMap[periodKey];
-            _periodPollStateMap[periodKey] = {
-              updatedAt: latestDbUpdate,
-              digest: digest
-            };
-            _lastKnownReportUpdatedAt = latestDbUpdate;
-            _lastPolledReportsDigest = digest;
+            if (_openPeriodsPollBaselineMs === 0) {
+              _openPeriodsPollBaselineMs = Math.max(latestDbUpdate, Date.now() - 1000);
+            } else if (latestDbUpdate > _openPeriodsPollBaselineMs) {
+              const prevBase = _openPeriodsPollBaselineMs;
+              _openPeriodsPollBaselineMs = latestDbUpdate;
+              const freshRows = data.filter(r => {
+                const ms = r && r.updated_at ? new Date(r.updated_at).getTime() : 0;
+                return ms > prevBase && (Date.now() - ms) < 25000;
+              });
+              freshRows.forEach(r => {
+                if (!r || r.user_id == null) return;
+                const rParts = r.report_date ? String(r.report_date).split('-') : [];
+                const rY = parseInt(rParts[0], 10);
+                const rM = parseInt(rParts[1], 10);
+                if (!rY || !rM || isHistoricalOrLockedPeriod(rY, rM)) return;
+                if (rY !== pollYear || rM !== pollMonth) {
+                  if (typeof invalidateMatrixCachesForPeriods === 'function') {
+                    invalidateMatrixCachesForPeriods([{ year: rY, month: rM }]);
+                  }
+                }
+                const isOtherUser = String(r.user_id) !== String(currentUser.id ?? '');
+                if (isOtherUser && canManagerSeeSenderLiveNotification(r.user_id)) {
+                  showLiveSyncIndicator(resolveStaffFullName(r.user_id), rM, rY, {
+                    senderKey: String(r.user_id),
+                    eventKey: `poll_${r.id}_${r.updated_at}`
+                  });
+                }
+              });
+            }
 
-            if (!prevState) {
-              if (hasValueMismatch) {
-                scheduleSilentMatrixRefresh(80, '');
+            if (isViewingOpenPeriod && pollMonth === Number(currentSelectedMonth) && pollYear === Number(currentSelectedYear)) {
+              const periodRows = data.filter(r => {
+                if (!r || !r.report_date) return false;
+                const pts = String(r.report_date).split('-');
+                return parseInt(pts[0], 10) === pollYear && parseInt(pts[1], 10) === pollMonth;
+              });
+              if (periodRows.length > 0) {
+                const periodLatestMs = new Date(periodRows[0].updated_at).getTime() || 0;
+                const digest = periodRows.map(r => `${r.id}:${r.updated_at}:${r.num_val ?? ''}:${r.sym_val ?? ''}:${r.text_val ?? ''}`).join('|');
+                const hasValueMismatch = detectMatrixMismatchWithRecentDbRows(periodRows, pollYear, pollMonth);
+
+                const prevState = _periodPollStateMap[periodKey];
+                _periodPollStateMap[periodKey] = {
+                  updatedAt: periodLatestMs,
+                  digest: digest
+                };
+                _lastKnownReportUpdatedAt = periodLatestMs;
+                _lastPolledReportsDigest = digest;
+
+                if (!prevState) {
+                  if (hasValueMismatch) {
+                    scheduleSilentMatrixRefresh(80, '');
+                  }
+                } else if (hasValueMismatch || (digest !== prevState.digest && periodLatestMs !== prevState.updatedAt)) {
+                  console.log("[Heartbeat] Đồng bộ ngầm dữ liệu ma trận kỳ hiện tại...");
+                  scheduleSilentMatrixRefresh(80, '');
+                }
               }
-            } else if (hasValueMismatch || (digest !== prevState.digest && latestDbUpdate !== prevState.updatedAt)) {
-              console.log("[Heartbeat] Đồng bộ ngầm dữ liệu ma trận kỳ hiện tại...");
-              // Tuyệt đối đồng bộ ngầm (senderName = ''), không bao giờ suy diễn data[0].user_id thành thông báo đẩy
-              scheduleSilentMatrixRefresh(80, '');
             }
           }
         } catch (e) {
@@ -24685,8 +25034,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         _lastVisibilitySyncTime = now;
 
         console.log("[VisibilitySync] Người dùng quay lại thẻ trình duyệt -> Đồng bộ dữ liệu mới nhất...");
-        if (_matrixRealtimeChannel && _matrixRealtimeChannel.state === 'closed') {
-          try { _matrixRealtimeChannel.subscribe(); } catch (e) { }
+        if (!_matrixRealtimeChannel || (_matrixRealtimeChannel.state !== 'joined' && _matrixRealtimeChannel.state !== 'joining')) {
+          try { setupDailyReportsRealtimeListener(); } catch (e) { }
         }
         scheduleSilentMatrixRefresh(150, '');
       };
@@ -28804,7 +29153,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         return fullPeriodMatrixCache;
       }
       try {
-        const snap = localStorage.getItem(`ops_matrix_snapshot_${year}_${month}`);
+        const isLockedPeriodForEntry = (typeof isPeriodEffectivelyLocked === 'function')
+          ? isPeriodEffectivelyLocked(year, month)
+          : Boolean(typeof currentPeriodLocked !== 'undefined' && currentPeriodLocked && Number(year) === Number(currentSelectedYear) && Number(month) === Number(currentSelectedMonth));
+        const snap = isLockedPeriodForEntry ? localStorage.getItem(`ops_matrix_snapshot_${year}_${month}`) : null;
         if (snap) {
           const p = JSON.parse(snap);
           if (p && p.staffGroups && p.staffGroups.length > 0) {
@@ -31919,9 +32271,37 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       renderTransferTargetStaffPicker(transferTargetStaffCache);
     }
 
+    function buildAffectedAssignPeriods(opYear, opMonth, graceInfo, includesGrace) {
+      const periods = [{ year: Number(opYear), month: Number(opMonth) }];
+      if (includesGrace && graceInfo) {
+        periods.push({ year: Number(graceInfo.prevYear), month: Number(graceInfo.prevMonth) });
+        periods.push({ year: Number(graceInfo.currentYear), month: Number(graceInfo.currentMonth) });
+      }
+      const seen = new Set();
+      return periods.filter(p => {
+        const k = `${p.year}_${p.month}`;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+    }
+
+    function pickEarlierValidUntilTag(tagA, tagB) {
+      if (!tagA) return tagB;
+      if (!tagB) return tagA;
+      const aParts = String(tagA).split('-').map(Number);
+      const bParts = String(tagB).split('-').map(Number);
+      if (aParts.length < 2 || bParts.length < 2) return tagB;
+      if (aParts[0] < bParts[0] || (aParts[0] === bParts[0] && aParts[1] <= bParts[1])) {
+        return tagA;
+      }
+      return tagB;
+    }
+
     async function executeTransferOrCopyTask() {
       if (!ensureWorkAssignmentAccess()) return;
       const transferData = pendingTransferTaskData ? { ...pendingTransferTaskData } : null;
+      const transferRowElem = pendingTransferTaskRowElem;
       if (currentPeriodLocked) {
         showToast("Kỳ báo cáo này đã khóa sổ. Không thể thao tác!", true);
         return;
@@ -31931,6 +32311,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         showToast("Không tìm thấy thông tin đầu việc cần xử lý!", true);
         return;
       }
+
+      const opYear = Number(currentSelectedYear);
+      const opMonth = Number(currentSelectedMonth);
+      const opMonthStr = opMonth < 10 ? '0' + opMonth : String(opMonth);
+      const currentPeriodStartDate = `${opYear}-${opMonthStr}-01`;
+      const opStartUtc = (typeof getVietnamPeriodStartUtc === 'function')
+        ? getVietnamPeriodStartUtc(opYear, opMonth)
+        : new Date(`${currentPeriodStartDate}T00:00:00+07:00`);
 
       const actionType = document.querySelector('input[name="transferActionType"]:checked')?.value || 'move';
       const targetDeptName = document.getElementById('transferTargetDeptSelect')?.value?.trim();
@@ -31977,22 +32365,27 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
         // 3. Tính toán orderIndex cho task mới ở đích:
         let nextOrder = 1;
-        const { data: existingTargetTasks } = await supabase
+        const { data: existingTargetTasks, error: targetCntErr } = await supabase
           .from('tasks')
-          .select('id')
+          .select('id, guide')
           .eq('department_id', targetDeptId)
           .eq('assigned_user_id', targetUserId);
+        if (targetCntErr) throw targetCntErr;
         if (existingTargetTasks && existingTargetTasks.length > 0) {
-          nextOrder = existingTargetTasks.length + 1;
+          const activeTargetTasks = existingTargetTasks.filter(t => isTaskEffectiveInPeriod(t, opYear, opMonth));
+          const maxOrd = activeTargetTasks.reduce((mx, t) => Math.max(mx, parseTaskOrder(t.guide, 0)), 0);
+          nextOrder = Math.max(activeTargetTasks.length, maxOrd) + 1;
         }
 
         const formattedGuide = formatTaskGuideWithOrderAndScope(transferData.taskGuide, nextOrder, assignScope);
-        const currentPeriodStartDate = `${currentSelectedYear}-${currentSelectedMonth < 10 ? '0' + currentSelectedMonth : currentSelectedMonth}-01`;
         const transferGraceInfo = (typeof shouldNewAssignedTaskIncludePrevMonth === 'function')
-          ? shouldNewAssignedTaskIncludePrevMonth(currentSelectedYear, currentSelectedMonth)
+          ? shouldNewAssignedTaskIncludePrevMonth(opYear, opMonth)
           : null;
         const transferNewTaskCreatedAtIso = (typeof resolveNewAssignedTaskCreatedAt === 'function')
-          ? resolveNewAssignedTaskCreatedAt(currentSelectedYear, currentSelectedMonth)
+          ? resolveNewAssignedTaskCreatedAt(opYear, opMonth)
+          : new Date().toISOString();
+        const replacementCreatedAtIso = (typeof resolveReplacementTaskCreatedAt === 'function')
+          ? resolveReplacementTaskCreatedAt(opYear, opMonth)
           : new Date().toISOString();
 
         if (actionType === 'copy') {
@@ -32024,36 +32417,41 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                 .limit(1),
               supabase
                 .from('tasks')
-                .select('created_at, task_name')
+                .select('created_at, task_name, guide')
                 .eq('id', taskId)
                 .limit(1)
             ]);
+
+            if (priorRepsRes.error) throw priorRepsRes.error;
+            if (existingTaskRes.error) throw existingTaskRes.error;
 
             const priorReps = priorRepsRes.data;
             const existingTask = existingTaskRes.data;
 
             const hasPriorReports = priorReps && priorReps.length > 0;
-            const isCreatedBefore = existingTask && existingTask[0] && existingTask[0].created_at && (new Date(existingTask[0].created_at) < new Date(currentPeriodStartDate));
+            const isCreatedBefore = existingTask && existingTask[0] && existingTask[0].created_at && (new Date(existingTask[0].created_at) < opStartUtc);
 
             if (hasPriorReports || isCreatedBefore) {
               // Có dữ liệu kỳ cũ: Bảo toàn kỳ cũ!
-              // 1. Đóng dấu hết hạn cho task cũ từ kỳ trước (giữ nguyên assigned_user_id để kỳ cũ bảo toàn 100%)
-              const prevMonthDate = new Date(currentSelectedYear, currentSelectedMonth - 2, 1);
+              // 1. Đóng dấu hết hạn cho task cũ từ kỳ trước (giữ nguyên assigned_user_id và mốc valid_until sớm hơn nếu có)
+              const prevMonthDate = new Date(opYear, opMonth - 2, 1);
               const prevM = prevMonthDate.getMonth() + 1;
               const prevY = prevMonthDate.getFullYear();
               const prevPeriodTag = `${prevY}-${prevM < 10 ? '0' + prevM : prevM}`;
 
-              const { data: exTask } = await supabase.from('tasks').select('guide').eq('id', taskId).limit(1);
-              let oldGuide = exTask && exTask[0] && exTask[0].guide ? exTask[0].guide : "";
-              oldGuide = oldGuide.replace(/\x3c!--valid_until:[^>]+-->/g, '').trim();
-              const retiredGuide = oldGuide ? `${oldGuide} \x3c!--valid_until:${prevPeriodTag}-->` : `\x3c!--valid_until:${prevPeriodTag}-->`;
+              let rawOldGuide = existingTask && existingTask[0] && existingTask[0].guide ? existingTask[0].guide : "";
+              const existingVu = parseTaskValidUntil(rawOldGuide);
+              const chosenVuTag = pickEarlierValidUntilTag(existingVu ? existingVu.tag : null, prevPeriodTag);
+              const oldGuideClean = rawOldGuide.replace(/<!--valid_until:[^>]+-->/g, '').trim();
+              const retiredGuide = oldGuideClean ? `${oldGuideClean} <!--valid_until:${chosenVuTag}-->` : `<!--valid_until:${chosenVuTag}-->`;
 
-              await supabase
+              const { error: retireErr } = await supabase
                 .from('tasks')
                 .update({ guide: retiredGuide })
                 .eq('id', taskId);
+              if (retireErr) throw retireErr;
 
-              // 2. Tạo task mới ở đích cho kỳ này
+              // 2. Tạo task mới ở đích cho kỳ đang thao tác (bảo toàn khi đang mở sửa trực tiếp T11)
               const { data: insertedNew, error: inErr } = await supabase
                 .from('tasks')
                 .insert({
@@ -32061,19 +32459,20 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                   assigned_user_id: targetUserId,
                   task_name: transferData.taskName,
                   guide: formattedGuide,
-                  created_at: new Date().toISOString()
+                  created_at: replacementCreatedAtIso
                 })
                 .select('id');
 
               if (inErr) throw inErr;
 
-              // 3. Di chuyển các báo cáo ở kỳ hiện tại sang task mới
+              // 3. Di chuyển các báo cáo ở kỳ đang thao tác trở đi sang task mới
               if (insertedNew && insertedNew[0]) {
-                await supabase
+                const { error: moveRepErr } = await supabase
                   .from('daily_reports')
                   .update({ task_id: insertedNew[0].id })
                   .eq('task_id', taskId)
                   .gte('report_date', currentPeriodStartDate);
+                if (moveRepErr) throw moveRepErr;
               }
             } else {
               // Task mới tạo trong kỳ này: Cập nhật trực tiếp sang đích
@@ -32082,6 +32481,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                 .update({
                   department_id: targetDeptId,
                   assigned_user_id: targetUserId,
+                  task_name: transferData.taskName,
                   guide: formattedGuide
                 })
                 .eq('id', taskId);
@@ -32104,8 +32504,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
 
           // Xóa hàng này khỏi giao diện hiện tại
-          if (pendingTransferTaskRowElem) {
-            pendingTransferTaskRowElem.remove();
+          if (transferRowElem && transferRowElem.isConnected) {
+            transferRowElem.remove();
             updateAssignTaskOrderNumbers();
           }
         }
@@ -32113,27 +32513,24 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         finishProgressHud("Hoàn tất!", () => {
           showToast(`Đã ${actionLabel.toLowerCase()} đầu việc "${transferData.taskName}" sang cho ${targetLabel} thành công!`);
           closeTransferTaskModal();
-          cachedPreloadMatrix = null;
-          fullPeriodMatrixCache = null;
-          if (typeof clearLocalMatrixActiveCaches === 'function') clearLocalMatrixActiveCaches();
-          const includesPrevGracePeriod = (actionType === 'copy' || !transferData.taskId) && transferGraceInfo;
-          if (includesPrevGracePeriod) {
-            try { localStorage.removeItem(`ops_matrix_snapshot_${transferGraceInfo.prevYear}_${transferGraceInfo.prevMonth}`); } catch (e) { }
+          const includesPrevGracePeriod = (actionType === 'copy' || !transferData.taskId);
+          const affectedPeriods = buildAffectedAssignPeriods(opYear, opMonth, transferGraceInfo, includesPrevGracePeriod);
+          if (typeof invalidateMatrixCachesForPeriods === 'function') {
+            invalidateMatrixCachesForPeriods(affectedPeriods);
+          } else {
+            cachedPreloadMatrix = null;
+            fullPeriodMatrixCache = null;
+            if (typeof clearLocalMatrixActiveCaches === 'function') clearLocalMatrixActiveCaches();
           }
+          loadMatrixData(true);
           const senderDisplayName = currentUser ? (currentUser.full_name || currentUser.username) : 'Quản lý';
-          broadcastMatrixChange('task_transferred', {
-            targetYear: currentSelectedYear,
-            targetMonth: currentSelectedMonth,
-            senderName: senderDisplayName
-          });
-          if (includesPrevGracePeriod &&
-            (Number(currentSelectedYear) !== transferGraceInfo.prevYear || Number(currentSelectedMonth) !== transferGraceInfo.prevMonth)) {
+          affectedPeriods.forEach(ap => {
             broadcastMatrixChange('task_transferred', {
-              targetYear: transferGraceInfo.prevYear,
-              targetMonth: transferGraceInfo.prevMonth,
+              targetYear: ap.year,
+              targetMonth: ap.month,
               senderName: senderDisplayName
             });
-          }
+          });
 
           // Cập nhật lại số lượng badge task
           const countBadge = document.getElementById('modalAssignTaskCountBadge');
@@ -32188,6 +32585,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       const taskId = document.getElementById('deleteTargetTaskId').value;
+      const deleteRowElem = pendingDeleteTaskRowElem;
+      const opYear = Number(currentSelectedYear);
+      const opMonth = Number(currentSelectedMonth);
       const btn = document.getElementById('btnConfirmDeleteTaskAction');
       if (btn) btn.disabled = true;
 
@@ -32196,56 +32596,117 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const actor = await getFreshWorkAssignmentActor();
         const sourceTarget = await getCurrentWorkAssignmentTarget(actor);
         await validateWorkAssignmentTasks([taskId], actor, sourceTarget);
-        if (taskId) {
-          const currentPeriodStartDate = `${currentSelectedYear}-${currentSelectedMonth < 10 ? '0' + currentSelectedMonth : currentSelectedMonth}-01`;
-          const prevMonthDate = new Date(currentSelectedYear, currentSelectedMonth - 2, 1);
-          const prevM = prevMonthDate.getMonth() + 1;
-          const prevY = prevMonthDate.getFullYear();
-          const prevPeriodTag = `${prevY}-${prevM < 10 ? '0' + prevM : prevM}`;
 
-          // Kiểm tra xem công việc này có báo cáo ở các kỳ trước không, hoặc được tạo trước kỳ này
-          const [{ data: priorReps }, { data: existingTask }] = await Promise.all([
-            supabase
-              .from('daily_reports')
-              .select('id')
-              .eq('task_id', taskId)
-              .lt('report_date', currentPeriodStartDate)
-              .limit(1),
-            supabase
-              .from('tasks')
-              .select('created_at, guide, assigned_user_id')
-              .eq('id', taskId)
-              .limit(1)
-          ]);
+        const opMonthStr = opMonth < 10 ? '0' + opMonth : String(opMonth);
+        const currentPeriodStartDate = `${opYear}-${opMonthStr}-01`;
+        const nextY = opMonth === 12 ? opYear + 1 : opYear;
+        const nextM = opMonth === 12 ? 1 : opMonth + 1;
+        const nextPeriodStartDate = `${nextY}-${nextM < 10 ? '0' + nextM : String(nextM)}-01`;
+        const opStartUtc = (typeof getVietnamPeriodStartUtc === 'function')
+          ? getVietnamPeriodStartUtc(opYear, opMonth)
+          : new Date(`${currentPeriodStartDate}T00:00:00+07:00`);
 
-          // Xóa các báo cáo thuộc kỳ hiện tại nếu có
-          await supabase
+        const prevMonthDate = new Date(opYear, opMonth - 2, 1);
+        const prevM = prevMonthDate.getMonth() + 1;
+        const prevY = prevMonthDate.getFullYear();
+        const prevPeriodTag = `${prevY}-${prevM < 10 ? '0' + prevM : prevM}`;
+
+        // Kiểm tra song song báo cáo kỳ trước, báo cáo kỳ sau và thông tin công việc
+        const [priorRes, laterRes, taskRes] = await Promise.all([
+          supabase
             .from('daily_reports')
-            .delete()
+            .select('id')
             .eq('task_id', taskId)
-            .gte('report_date', currentPeriodStartDate);
+            .lt('report_date', currentPeriodStartDate)
+            .limit(1),
+          supabase
+            .from('daily_reports')
+            .select('id')
+            .eq('task_id', taskId)
+            .gte('report_date', nextPeriodStartDate)
+            .limit(1),
+          supabase
+            .from('tasks')
+            .select('created_at, guide, assigned_user_id')
+            .eq('id', taskId)
+            .limit(1)
+        ]);
 
-          const hasPriorReports = priorReps && priorReps.length > 0;
-          const isCreatedBefore = existingTask && existingTask[0] && existingTask[0].created_at && (new Date(existingTask[0].created_at) < new Date(currentPeriodStartDate));
+        if (priorRes.error) throw priorRes.error;
+        if (laterRes.error) throw laterRes.error;
+        if (taskRes.error) throw taskRes.error;
 
-          if (hasPriorReports || isCreatedBefore) {
-            // BẢO VỆ TUYỆT ĐỐI KỲ CŨ:
-            // Giữ nguyên trong DB và giữ nguyên phân công cho kỳ cũ, đóng dấu kết thúc hiệu lực từ kỳ trước
-            let currentGuide = existingTask && existingTask[0] && existingTask[0].guide ? existingTask[0].guide : "";
-            currentGuide = currentGuide.replace(/\x3c!--valid_until:[^>]+-->/g, '').trim();
-            const retiredGuide = currentGuide ? `${currentGuide} \x3c!--valid_until:${prevPeriodTag}-->` : `\x3c!--valid_until:${prevPeriodTag}-->`;
-            await supabase.from('tasks').update({ guide: retiredGuide }).eq('id', taskId);
-          } else {
-            // Công việc được tạo mới trong chính kỳ này (chưa từng có lịch sử): Xóa an toàn khỏi DB
-            const { error } = await supabase.from('tasks').delete().eq('id', taskId);
-            if (error) throw error;
-          }
+        const priorReps = priorRes.data;
+        const laterReps = laterRes.data;
+        const existingTask = taskRes.data;
+
+        // CHỈ xóa các báo cáo thuộc đúng kỳ đang chọn (không bao giờ xóa lan sang kỳ sau!)
+        const { error: delRepErr } = await supabase
+          .from('daily_reports')
+          .delete()
+          .eq('task_id', taskId)
+          .gte('report_date', currentPeriodStartDate)
+          .lt('report_date', nextPeriodStartDate);
+        if (delRepErr) throw delRepErr;
+
+        const hasPriorReports = priorReps && priorReps.length > 0;
+        const hasLaterReports = laterReps && laterReps.length > 0;
+        const isCreatedBefore = existingTask && existingTask[0] && existingTask[0].created_at && (new Date(existingTask[0].created_at) < opStartUtc);
+
+        let hardDeleted = false;
+        if (hasPriorReports || isCreatedBefore) {
+          // BẢO VỆ TUYỆT ĐỐI KỲ CŨ:
+          // Giữ nguyên trong DB và giữ nguyên phân công cho kỳ cũ, đóng dấu kết thúc hiệu lực từ kỳ trước
+          let rawGuide = existingTask && existingTask[0] && existingTask[0].guide ? existingTask[0].guide : "";
+          const existingVu = parseTaskValidUntil(rawGuide);
+          const chosenVuTag = pickEarlierValidUntilTag(existingVu ? existingVu.tag : null, prevPeriodTag);
+          const cleanGuideWithoutVu = rawGuide.replace(/<!--valid_until:[^>]+-->/g, '').trim();
+          const retiredGuide = cleanGuideWithoutVu ? `${cleanGuideWithoutVu} <!--valid_until:${chosenVuTag}-->` : `<!--valid_until:${chosenVuTag}-->`;
+          const { error: retErr } = await supabase.from('tasks').update({ guide: retiredGuide }).eq('id', taskId);
+          if (retErr) throw retErr;
+        } else if (hasLaterReports) {
+          // Nếu kỳ sau đã có số liệu báo cáo (ví dụ đang đứng ở T11 xóa đầu việc đã nhập số ở T12):
+          // Dời mốc hiệu lực sang đầu kỳ sau để bảo toàn 100% số liệu kỳ sau thay vì xóa cứng!
+          const nextStartUtc = (typeof getVietnamPeriodStartUtc === 'function')
+            ? getVietnamPeriodStartUtc(nextY, nextM)
+            : new Date(`${nextPeriodStartDate}T00:00:00+07:00`);
+          const { error: shiftErr } = await supabase
+            .from('tasks')
+            .update({ created_at: nextStartUtc.toISOString() })
+            .eq('id', taskId);
+          if (shiftErr) throw shiftErr;
+        } else {
+          // Công việc chưa từng có lịch sử ở kỳ trước hay kỳ sau: Xóa an toàn khỏi DB
+          const { error } = await supabase.from('tasks').delete().eq('id', taskId);
+          if (error) throw error;
+          hardDeleted = true;
         }
 
-        if (pendingDeleteTaskRowElem) {
-          pendingDeleteTaskRowElem.remove();
+        if (deleteRowElem && deleteRowElem.isConnected) {
+          deleteRowElem.remove();
           updateAssignTaskOrderNumbers();
         }
+
+        const deleteGraceInfo = (typeof shouldNewAssignedTaskIncludePrevMonth === 'function')
+          ? shouldNewAssignedTaskIncludePrevMonth(opYear, opMonth)
+          : null;
+        const delPeriods = buildAffectedAssignPeriods(opYear, opMonth, deleteGraceInfo, hardDeleted);
+        if (typeof invalidateMatrixCachesForPeriods === 'function') {
+          invalidateMatrixCachesForPeriods(delPeriods);
+        } else {
+          cachedPreloadMatrix = null;
+          fullPeriodMatrixCache = null;
+          if (typeof clearLocalMatrixActiveCaches === 'function') clearLocalMatrixActiveCaches();
+        }
+        loadMatrixData(true);
+        const senderDisplayName = currentUser ? (currentUser.full_name || currentUser.username) : 'Quản lý';
+        delPeriods.forEach(dp => {
+          broadcastMatrixChange('tasks_assigned', {
+            targetYear: dp.year,
+            targetMonth: dp.month,
+            senderName: senderDisplayName
+          });
+        });
 
         showToast("Đã cập nhật danh mục công việc thành công!");
         closeTaskDeleteConfirmModal();
@@ -32263,6 +32724,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         showToast("Kỳ báo cáo này đã khóa sổ. Không thể sửa đổi phân công công việc của kỳ này!", true);
         return;
       }
+
+      const opYear = Number(currentSelectedYear);
+      const opMonth = Number(currentSelectedMonth);
+      const opMonthStr = opMonth < 10 ? '0' + opMonth : String(opMonth);
+      const currentPeriodStartDate = `${opYear}-${opMonthStr}-01`;
+      const opStartUtc = (typeof getVietnamPeriodStartUtc === 'function')
+        ? getVietnamPeriodStartUtc(opYear, opMonth)
+        : new Date(`${currentPeriodStartDate}T00:00:00+07:00`);
 
       const staffSelect = document.getElementById('modalAssignStaffSelect');
       const staffName = staffSelect ? staffSelect.value.trim() : "";
@@ -32332,12 +32801,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
         }
 
-        const currentPeriodStartDate = `${currentSelectedYear}-${currentSelectedMonth < 10 ? '0' + currentSelectedMonth : currentSelectedMonth}-01`;
         const assignGraceInfo = (typeof shouldNewAssignedTaskIncludePrevMonth === 'function')
-          ? shouldNewAssignedTaskIncludePrevMonth(currentSelectedYear, currentSelectedMonth)
+          ? shouldNewAssignedTaskIncludePrevMonth(opYear, opMonth)
           : null;
         const newTaskCreatedAtIso = (typeof resolveNewAssignedTaskCreatedAt === 'function')
-          ? resolveNewAssignedTaskCreatedAt(currentSelectedYear, currentSelectedMonth)
+          ? resolveNewAssignedTaskCreatedAt(opYear, opMonth)
+          : new Date().toISOString();
+        const replacementCreatedAtIso = (typeof resolveReplacementTaskCreatedAt === 'function')
+          ? resolveReplacementTaskCreatedAt(opYear, opMonth)
           : new Date().toISOString();
         const hasAddedNewTasks = processedTasks.some(item => !item.taskId);
 
@@ -32358,34 +32829,38 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                   .limit(1),
                 supabase
                   .from('tasks')
-                  .select('created_at, task_name')
+                  .select('created_at, task_name, guide')
                   .eq('id', item.taskId)
                   .limit(1)
               ]);
 
+              if (priorRepsRes.error) throw priorRepsRes.error;
+              if (existingTaskRes.error) throw existingTaskRes.error;
+
               const priorReps = priorRepsRes.data;
               const existingTask = existingTaskRes.data;
               const hasPriorReports = priorReps && priorReps.length > 0;
-              const isCreatedBefore = existingTask && existingTask[0] && existingTask[0].created_at && (new Date(existingTask[0].created_at) < new Date(currentPeriodStartDate));
+              const isCreatedBefore = existingTask && existingTask[0] && existingTask[0].created_at && (new Date(existingTask[0].created_at) < opStartUtc);
 
               if (hasPriorReports || isCreatedBefore) {
                 // BẢO VỆ TUYỆT ĐỐI VỊ TRÍ VÀ DỮ LIỆU KỲ CŨ:
-                // 1. Phục hồi tên gốc cho công việc cũ, GIỮ NGUYÊN assigned_user_id, và BẢO TOÀN THỨ TỰ GỐC (origOrder)
-                // Đóng dấu hết hạn từ kỳ trước: <!--valid_until:YYYY-MM-->
-                const prevMonthDate = new Date(currentSelectedYear, currentSelectedMonth - 2, 1);
+                // 1. Phục hồi tên gốc và guide gốc cho công việc cũ, GIỮ NGUYÊN assigned_user_id, BẢO TOÀN THỨ TỰ GỐC (origOrder)
+                // Đóng dấu hết hạn từ kỳ trước: <!--valid_until:YYYY-MM--> (giữ mốc sớm hơn nếu đã có)
+                const prevMonthDate = new Date(opYear, opMonth - 2, 1);
                 const prevM = prevMonthDate.getMonth() + 1;
                 const prevY = prevMonthDate.getFullYear();
                 const prevPeriodTag = `${prevY}-${prevM < 10 ? '0' + prevM : prevM}`;
 
-                const { data: exTask } = await supabase.from('tasks').select('guide').eq('id', item.taskId).limit(1);
-                let oldGuide = exTask && exTask[0] && exTask[0].guide ? exTask[0].guide : "";
-                oldGuide = oldGuide.replace(/\x3c!--valid_until:[^>]+-->/g, '').trim();
+                let rawOldGuide = existingTask && existingTask[0] && existingTask[0].guide ? existingTask[0].guide : "";
+                const existingVu = parseTaskValidUntil(rawOldGuide);
+                const chosenVuTag = pickEarlierValidUntilTag(existingVu ? existingVu.tag : null, prevPeriodTag);
+                const oldGuideWithoutVu = rawOldGuide.replace(/<!--valid_until:[^>]+-->/g, '').trim();
 
                 // Lấy thứ tự gốc (ưu tiên ord đã có trong guide cũ, hoặc origOrder lúc nạp modal)
-                const existingOrd = parseTaskOrder(oldGuide, null);
+                const existingOrd = parseTaskOrder(oldGuideWithoutVu, null);
                 const oldOrderToKeep = (existingOrd !== null) ? existingOrd : item.origOrder;
-                const cleanOldGuideText = cleanTaskGuide(oldGuide || item.tGuide);
-                const retiredGuide = formatTaskGuideWithOrderAndScope(cleanOldGuideText, oldOrderToKeep, assignScope) + ` \x3c!--valid_until:${prevPeriodTag}-->`;
+                const cleanOldGuideText = cleanTaskGuide(oldGuideWithoutVu);
+                const retiredGuide = formatTaskGuideWithOrderAndScope(cleanOldGuideText, oldOrderToKeep, assignScope) + ` <!--valid_until:${chosenVuTag}-->`;
 
                 const [upOldRes, insNewRes] = await Promise.all([
                   supabase
@@ -32403,7 +32878,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                       assigned_user_id: uId,
                       task_name: item.tName,
                       guide: formattedGuide,
-                      created_at: new Date().toISOString()
+                      created_at: replacementCreatedAtIso
                     })
                     .select('id')
                 ]);
@@ -32412,13 +32887,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                 if (insNewRes.error) throw insNewRes.error;
 
                 const insertedNew = insNewRes.data;
-                // 3. Di chuyển các báo cáo đã nhập ở kỳ hiện tại (nếu có) sang công việc mới
+                // 3. Di chuyển các báo cáo đã nhập ở kỳ đang thao tác trở đi sang công việc mới
                 if (insertedNew && insertedNew[0]) {
-                  await supabase
+                  const { error: moveRepErr } = await supabase
                     .from('daily_reports')
                     .update({ task_id: insertedNew[0].id })
                     .eq('task_id', item.taskId)
                     .gte('report_date', currentPeriodStartDate);
+                  if (moveRepErr) throw moveRepErr;
                 }
               } else {
                 // Công việc được tạo trong chính kỳ này (chưa có kỳ cũ): Cập nhật trực tiếp
@@ -32472,27 +32948,23 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             : "";
           showToast(baseSuccessMsg + syncSuffix);
           closeAssignModal();
-          cachedPreloadMatrix = null;
-          fullPeriodMatrixCache = null;
-          if (typeof clearLocalMatrixActiveCaches === 'function') clearLocalMatrixActiveCaches();
-          if (hasAddedNewTasks && assignGraceInfo) {
-            try { localStorage.removeItem(`ops_matrix_snapshot_${assignGraceInfo.prevYear}_${assignGraceInfo.prevMonth}`); } catch (e) { }
+          const affectedPeriods = buildAffectedAssignPeriods(opYear, opMonth, assignGraceInfo, hasAddedNewTasks);
+          if (typeof invalidateMatrixCachesForPeriods === 'function') {
+            invalidateMatrixCachesForPeriods(affectedPeriods);
+          } else {
+            cachedPreloadMatrix = null;
+            fullPeriodMatrixCache = null;
+            if (typeof clearLocalMatrixActiveCaches === 'function') clearLocalMatrixActiveCaches();
           }
           loadMatrixData(true);
           const senderDisplayName = currentUser ? (currentUser.full_name || currentUser.username) : 'Quản lý';
-          broadcastMatrixChange('tasks_assigned', {
-            targetYear: currentSelectedYear,
-            targetMonth: currentSelectedMonth,
-            senderName: senderDisplayName
-          });
-          if (hasAddedNewTasks && assignGraceInfo &&
-            (Number(currentSelectedYear) !== assignGraceInfo.prevYear || Number(currentSelectedMonth) !== assignGraceInfo.prevMonth)) {
+          affectedPeriods.forEach(ap => {
             broadcastMatrixChange('tasks_assigned', {
-              targetYear: assignGraceInfo.prevYear,
-              targetMonth: assignGraceInfo.prevMonth,
+              targetYear: ap.year,
+              targetMonth: ap.month,
               senderName: senderDisplayName
             });
-          }
+          });
         }, 80);
       } catch (err) {
         hideProgressHud(100);
