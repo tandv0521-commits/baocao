@@ -9397,7 +9397,7 @@
         class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-2.5 flex-shrink-0">
         <div class="text-[11.5px] text-slate-500 flex items-center gap-1.5 w-full sm:w-auto">
           <i class="fa-solid fa-shield-halved text-emerald-600 text-xs shrink-0"></i>
-          <span>Khi đổi tên hoặc sắp xếp ở kỳ hiện tại, <b class="text-slate-700">các tháng cũ bảo lưu 100%</b> tên và số liệu gốc.</span>
+          <span id="modalAssignGraceNote">Khi đổi tên hoặc sắp xếp ở kỳ hiện tại, <b class="text-slate-700">các tháng cũ bảo lưu 100%</b> tên và số liệu gốc.</span>
         </div>
         <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
           <button onclick="closeAssignModal()"
@@ -15271,7 +15271,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
      * KỲ BÁO CÁO QUÁ KHỨ (V310): kỳ nhỏ hơn tháng hiện tại theo giờ Việt Nam.
      * - Kỳ hiện tại & tương lai: ẩn tuyệt đối nhân sự Tạm khóa / Khóa ở Ma trận, Đôn đốc, Thi đua, Thống kê & Excel.
      * - Kỳ quá khứ: GIỮ NGUYÊN toàn bộ đầu việc hiệu lực của nhân sự Tạm khóa / Khóa (kể cả khi chưa nhập ngày nào trong kỳ đó
-     *   để Đôn đốc & Excel đối soát đầy đủ; các đầu việc đã gắn <!--paused_from:YYYY-MM--> hoặc <!--valid_until:YYYY-MM--> được
+     *   để Đôn đốc & Excel đối soát đầy đủ; các đầu việc đã gắn `paused_from:YYYY-MM` hoặc `valid_until:YYYY-MM` được
      *   lọc chính xác ngay từ bước dựng ma trận isTaskEffectiveInPeriod).
      */
     function isPastReportingPeriod(year = currentSelectedYear, month = currentSelectedMonth) {
@@ -21081,6 +21081,78 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return true;
     }
 
+    /**
+     * QUY TẮC MỞ SỔ ĐẦU THÁNG (NGÀY 01–04) — CHỈ ÁP DỤNG CHO CHỨC NĂNG PHÂN CÔNG GIAO VIỆC:
+     * Trong khoảng ngày 01 đến hết ngày 04 của tháng mới theo giờ Việt Nam, nếu kỳ tháng trước
+     * vẫn đang ở trạng thái CHƯA khóa sổ thì đầu việc thêm mới trong Phân công công việc sẽ
+     * được gắn mốc hiệu lực cuối tháng trước để hiển thị ở cả bảng ma trận tháng trước lẫn tháng mới.
+     */
+    function shouldNewAssignedTaskIncludePrevMonth(selectedYear = currentSelectedYear, selectedMonth = currentSelectedMonth, options = {}) {
+      const vn = options.vn || (typeof getVietnamDateParts === 'function'
+        ? getVietnamDateParts(options.now || new Date())
+        : (() => {
+          const d = options.now || new Date();
+          return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
+        })());
+
+      const vnDay = Number(vn.day);
+      const vnMonth = Number(vn.month);
+      const vnYear = Number(vn.year);
+      if (vnDay < 1 || vnDay > 4) return null;
+
+      const prevMonth = vnMonth === 1 ? 12 : (vnMonth - 1);
+      const prevYear = vnMonth === 1 ? (vnYear - 1) : vnYear;
+
+      const isPrevLocked = (typeof options.isPrevLocked === 'boolean')
+        ? options.isPrevLocked
+        : (typeof isPrevPeriodLockedForNotice === 'function'
+          ? isPrevPeriodLockedForNotice(prevMonth, prevYear, vnDay)
+          : (vnDay >= 5));
+      if (isPrevLocked) return null;
+
+      const selY = Number(selectedYear) || vnYear;
+      const selM = Number(selectedMonth) || vnMonth;
+      const isCurrentOrPrevPeriod =
+        (selY === vnYear && selM === vnMonth) ||
+        (selY === prevYear && selM === prevMonth);
+      if (!isCurrentOrPrevPeriod) return null;
+
+      return { prevYear, prevMonth, currentYear: vnYear, currentMonth: vnMonth, vnDay };
+    }
+
+    function buildPeriodEndSafeIso(year, month) {
+      const y = Number(year);
+      const m = Number(month);
+      const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const mm = String(m).padStart(2, '0');
+      const dd = String(lastDay).padStart(2, '0');
+      // 05:00 UTC = 12:00 giờ VN ngày cuối tháng -> an toàn ở mọi múi giờ: thuộc kỳ (y, m), không lọt về (y, m-1)
+      return `${y}-${mm}-${dd}T05:00:00.000Z`;
+    }
+
+    function resolveNewAssignedTaskCreatedAt(selectedYear = currentSelectedYear, selectedMonth = currentSelectedMonth, options = {}) {
+      const nowDate = options.now || new Date();
+      const grace = shouldNewAssignedTaskIncludePrevMonth(selectedYear, selectedMonth, options);
+      if (grace) {
+        return buildPeriodEndSafeIso(grace.prevYear, grace.prevMonth);
+      }
+
+      const vn = options.vn || (typeof getVietnamDateParts === 'function'
+        ? getVietnamDateParts(nowDate)
+        : { year: nowDate.getFullYear(), month: nowDate.getMonth() + 1, day: nowDate.getDate() });
+      const selY = Number(selectedYear) || Number(vn.year);
+      const selM = Number(selectedMonth) || Number(vn.month);
+      const isSelectedPast = (selY < Number(vn.year)) || (selY === Number(vn.year) && selM < Number(vn.month));
+      const isSelectedLocked = (typeof options.isSelectedLocked === 'boolean')
+        ? options.isSelectedLocked
+        : (typeof currentPeriodLocked !== 'undefined' && Boolean(currentPeriodLocked));
+      if (isSelectedPast && !isSelectedLocked) {
+        return buildPeriodEndSafeIso(selY, selM);
+      }
+
+      return nowDate.toISOString();
+    }
+
     async function syncUserTasksPausePeriodTag(userId, nextStatus, prevStatus) {
       if (!userId || typeof supabase === 'undefined' || !supabase) return;
       const wasLocked = isAccountLockedOrPaused(prevStatus);
@@ -24374,6 +24446,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (isSameAccountOtherDevice || canManagerSeeSenderLiveNotification(p.senderId || p.senderUsername || rawSender, p.senderRole)) {
           showLiveSyncIndicator(sender, p.targetMonth, p.targetYear);
         }
+      }
+
+      if ((p.action === 'tasks_assigned' || p.action === 'task_transferred') && p.targetYear && p.targetMonth) {
+        try {
+          localStorage.removeItem(`ops_matrix_active_cache_${Number(p.targetYear)}_${Number(p.targetMonth)}`);
+        } catch (e) { }
       }
 
       if (isMatchingPeriod && !currentPeriodLocked) {
@@ -30189,10 +30267,27 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (modal) modal.classList.remove('hidden');
       initAssignTasksDragAndDrop();
 
+      const graceInfo = (typeof shouldNewAssignedTaskIncludePrevMonth === 'function')
+        ? shouldNewAssignedTaskIncludePrevMonth(currentSelectedYear, currentSelectedMonth)
+        : null;
       const pBadge = document.getElementById('modalAssignPeriodBadge');
       if (pBadge) {
         const mStr = (currentSelectedMonth < 10 ? '0' : '') + currentSelectedMonth;
-        pBadge.innerText = `Kỳ Tháng ${mStr}/${currentSelectedYear}`;
+        if (graceInfo && Number(currentSelectedYear) === graceInfo.currentYear && Number(currentSelectedMonth) === graceInfo.currentMonth) {
+          pBadge.innerText = `Kỳ Tháng ${mStr}/${currentSelectedYear} · Mở kèm T${String(graceInfo.prevMonth).padStart(2, '0')}`;
+        } else {
+          pBadge.innerText = `Kỳ Tháng ${mStr}/${currentSelectedYear}`;
+        }
+      }
+      const graceNoteEl = document.getElementById('modalAssignGraceNote');
+      if (graceNoteEl) {
+        if (graceInfo) {
+          const prevLabel = `${String(graceInfo.prevMonth).padStart(2, '0')}/${graceInfo.prevYear}`;
+          const curLabel = `${String(graceInfo.currentMonth).padStart(2, '0')}/${graceInfo.currentYear}`;
+          graceNoteEl.innerHTML = `Đang trong thời gian mở sổ (01–04): đầu việc thêm mới sẽ tự động hiển thị ở bảng ma trận cả <b class="text-emerald-700">Tháng ${prevLabel}</b> và <b class="text-slate-700">Tháng ${curLabel}</b>.`;
+        } else {
+          graceNoteEl.innerHTML = `Khi đổi tên hoặc sắp xếp ở kỳ hiện tại, <b class="text-slate-700">các tháng cũ bảo lưu 100%</b> tên và số liệu gốc.`;
+        }
       }
 
       try {
@@ -31893,6 +31988,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
         const formattedGuide = formatTaskGuideWithOrderAndScope(transferData.taskGuide, nextOrder, assignScope);
         const currentPeriodStartDate = `${currentSelectedYear}-${currentSelectedMonth < 10 ? '0' + currentSelectedMonth : currentSelectedMonth}-01`;
+        const transferGraceInfo = (typeof shouldNewAssignedTaskIncludePrevMonth === 'function')
+          ? shouldNewAssignedTaskIncludePrevMonth(currentSelectedYear, currentSelectedMonth)
+          : null;
+        const transferNewTaskCreatedAtIso = (typeof resolveNewAssignedTaskCreatedAt === 'function')
+          ? resolveNewAssignedTaskCreatedAt(currentSelectedYear, currentSelectedMonth)
+          : new Date().toISOString();
 
         if (actionType === 'copy') {
           // ================== SAO CHÉP (COPY) ==================
@@ -31903,7 +32004,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               assigned_user_id: targetUserId,
               task_name: transferData.taskName,
               guide: formattedGuide,
-              created_at: new Date().toISOString()
+              created_at: transferNewTaskCreatedAtIso
             });
 
           if (insErr) throw insErr;
@@ -31996,7 +32097,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                 assigned_user_id: targetUserId,
                 task_name: transferData.taskName,
                 guide: formattedGuide,
-                created_at: new Date().toISOString()
+                created_at: transferNewTaskCreatedAtIso
               });
 
             if (inErr) throw inErr;
@@ -32014,11 +32115,25 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           closeTransferTaskModal();
           cachedPreloadMatrix = null;
           fullPeriodMatrixCache = null;
+          if (typeof clearLocalMatrixActiveCaches === 'function') clearLocalMatrixActiveCaches();
+          const includesPrevGracePeriod = (actionType === 'copy' || !transferData.taskId) && transferGraceInfo;
+          if (includesPrevGracePeriod) {
+            try { localStorage.removeItem(`ops_matrix_snapshot_${transferGraceInfo.prevYear}_${transferGraceInfo.prevMonth}`); } catch (e) { }
+          }
+          const senderDisplayName = currentUser ? (currentUser.full_name || currentUser.username) : 'Quản lý';
           broadcastMatrixChange('task_transferred', {
             targetYear: currentSelectedYear,
             targetMonth: currentSelectedMonth,
-            senderName: currentUser ? (currentUser.full_name || currentUser.username) : 'Quản lý'
+            senderName: senderDisplayName
           });
+          if (includesPrevGracePeriod &&
+            (Number(currentSelectedYear) !== transferGraceInfo.prevYear || Number(currentSelectedMonth) !== transferGraceInfo.prevMonth)) {
+            broadcastMatrixChange('task_transferred', {
+              targetYear: transferGraceInfo.prevYear,
+              targetMonth: transferGraceInfo.prevMonth,
+              senderName: senderDisplayName
+            });
+          }
 
           // Cập nhật lại số lượng badge task
           const countBadge = document.getElementById('modalAssignTaskCountBadge');
@@ -32218,6 +32333,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
 
         const currentPeriodStartDate = `${currentSelectedYear}-${currentSelectedMonth < 10 ? '0' + currentSelectedMonth : currentSelectedMonth}-01`;
+        const assignGraceInfo = (typeof shouldNewAssignedTaskIncludePrevMonth === 'function')
+          ? shouldNewAssignedTaskIncludePrevMonth(currentSelectedYear, currentSelectedMonth)
+          : null;
+        const newTaskCreatedAtIso = (typeof resolveNewAssignedTaskCreatedAt === 'function')
+          ? resolveNewAssignedTaskCreatedAt(currentSelectedYear, currentSelectedMonth)
+          : new Date().toISOString();
+        const hasAddedNewTasks = processedTasks.some(item => !item.taskId);
 
         // TỐI ƯU HÓA SIÊU TỐC: Lưu đồng thời (parallel) toàn bộ danh sách công việc thay vì chạy tuần tự
         await Promise.all(processedTasks.map(async (item) => {
@@ -32334,7 +32456,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                 assigned_user_id: uId,
                 task_name: item.tName,
                 guide: formattedGuide,
-                created_at: new Date().toISOString()
+                created_at: newTaskCreatedAtIso
               });
 
             if (inErr) throw inErr;
@@ -32342,16 +32464,35 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }));
 
         finishProgressHud("Cập nhật thành công!", () => {
-          showToast(isSharedScope ? "Đã cập nhật phân công công việc chung của tổ kho thành công!" : (isShared ? `Đã cập nhật phân công việc cá nhân của ${staffName} thành công!` : "Đã cập nhật phân công công việc thành công!"));
+          const baseSuccessMsg = isSharedScope
+            ? "Đã cập nhật phân công công việc chung của tổ kho thành công!"
+            : (isShared ? `Đã cập nhật phân công việc cá nhân của ${staffName} thành công!` : "Đã cập nhật phân công công việc thành công!");
+          const syncSuffix = (hasAddedNewTasks && assignGraceInfo)
+            ? ` (đã đồng bộ hiển thị ở cả Tháng ${String(assignGraceInfo.prevMonth).padStart(2, '0')}/${assignGraceInfo.prevYear} và Tháng ${String(assignGraceInfo.currentMonth).padStart(2, '0')}/${assignGraceInfo.currentYear})`
+            : "";
+          showToast(baseSuccessMsg + syncSuffix);
           closeAssignModal();
           cachedPreloadMatrix = null;
           fullPeriodMatrixCache = null;
+          if (typeof clearLocalMatrixActiveCaches === 'function') clearLocalMatrixActiveCaches();
+          if (hasAddedNewTasks && assignGraceInfo) {
+            try { localStorage.removeItem(`ops_matrix_snapshot_${assignGraceInfo.prevYear}_${assignGraceInfo.prevMonth}`); } catch (e) { }
+          }
           loadMatrixData(true);
+          const senderDisplayName = currentUser ? (currentUser.full_name || currentUser.username) : 'Quản lý';
           broadcastMatrixChange('tasks_assigned', {
             targetYear: currentSelectedYear,
             targetMonth: currentSelectedMonth,
-            senderName: currentUser ? (currentUser.full_name || currentUser.username) : 'Quản lý'
+            senderName: senderDisplayName
           });
+          if (hasAddedNewTasks && assignGraceInfo &&
+            (Number(currentSelectedYear) !== assignGraceInfo.prevYear || Number(currentSelectedMonth) !== assignGraceInfo.prevMonth)) {
+            broadcastMatrixChange('tasks_assigned', {
+              targetYear: assignGraceInfo.prevYear,
+              targetMonth: assignGraceInfo.prevMonth,
+              senderName: senderDisplayName
+            });
+          }
         }, 80);
       } catch (err) {
         hideProgressHud(100);
