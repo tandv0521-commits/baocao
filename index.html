@@ -15693,6 +15693,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const STANDARDIZED_SYMBOLS = {
       'P': {
         code: 'P',
+        altCodes: ['F'],
         title: 'Nghỉ phép',
         desc: 'Nghỉ phép năm / Phép chế độ',
         bg: '#fffbeb',        // amber-50
@@ -15820,7 +15821,24 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     /**
      * NHẬN DIỆN THÔNG MINH KÝ HIỆU HOẶC LÝ DO NGHỈ ĐỂ THU GỌN THÀNH HUY HIỆU GỌN GÀNG (TỐI ƯU HÓA CACHE O(1))
      */
+    /* CELL_NORMALIZATION_V306: Chuẩn hóa F -> P (Nghỉ phép) và tách riêng số/ký tự cho dòng Tổng số xe phát hàng trong ngày (Việc cá nhân tổ kho) */
     const _smartSymbolCache = new Map();
+    function getExactStandardSymbolCode(raw) {
+      if (raw === undefined || raw === null) return null;
+      const sUpper = String(raw).trim().normalize('NFC').toUpperCase();
+      if (!sUpper) return null;
+      if (Object.prototype.hasOwnProperty.call(STANDARDIZED_SYMBOLS, sUpper)) {
+        return STANDARDIZED_SYMBOLS[sUpper].code;
+      }
+      for (const key in STANDARDIZED_SYMBOLS) {
+        const entry = STANDARDIZED_SYMBOLS[key];
+        if (entry && Array.isArray(entry.altCodes) && entry.altCodes.includes(sUpper)) {
+          return entry.code;
+        }
+      }
+      return null;
+    }
+
     function getSmartSymbolInfo(val) {
       if (val === undefined || val === null) return null;
       const s = String(val).trim();
@@ -15836,21 +15854,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         return null;
       }
 
-      const sUpper = s.toUpperCase();
+      const exactCode = getExactStandardSymbolCode(s);
       const sNorm = removeAccents(s).toLowerCase();
 
       let result = null;
-      // 1. Khớp mã quy chuẩn chính xác
-      if (sUpper === 'P') result = { ...STANDARDIZED_SYMBOLS['P'], raw: s, tooltip: 'P • Nghỉ phép năm / Phép chế độ' };
-      else if (sUpper === 'Ô' || sUpper === 'O') result = { ...STANDARDIZED_SYMBOLS['Ô'], raw: s, tooltip: 'Ô • Nghỉ ốm đau / Đi khám bệnh' };
-      else if (sUpper === 'CT') result = { ...STANDARDIZED_SYMBOLS['CT'], raw: s, tooltip: 'CT • Đi công tác / Đào tạo bên ngoài' };
-      else if (sUpper === 'VR') result = { ...STANDARDIZED_SYMBOLS['VR'], raw: s, tooltip: 'VR • Nghỉ việc riêng có phép' };
-      else if (sUpper === 'HT') result = { ...STANDARDIZED_SYMBOLS['HT'], raw: s, tooltip: 'HT • Nghỉ hàng tuần theo quy định' };
-      else if (sUpper === 'H') result = { ...STANDARDIZED_SYMBOLS['H'], raw: s, tooltip: 'H • Đi học / Tập huấn / Đào tạo nội bộ' };
-      else if (sUpper === 'L') result = { ...STANDARDIZED_SYMBOLS['L'], raw: s, tooltip: 'L • Nghỉ Lễ / Tết theo luật định' };
-      else if (sUpper === 'X') result = { ...STANDARDIZED_SYMBOLS['X'], raw: s, tooltip: 'X • Đạt / Hoàn thành công việc' };
-      else if (sUpper === 'Đ' || sUpper === 'D') result = { ...STANDARDIZED_SYMBOLS['Đ'], raw: s, tooltip: 'Đ • Đang tiến hành / Đạt chuẩn quy định' };
-      else if (sUpper === 'C') result = { ...STANDARDIZED_SYMBOLS['C'], raw: s, tooltip: 'C • Chưa đạt / Cần xem xét' };
+      // 1. Khớp mã quy chuẩn chính xác (bao gồm bí danh: F->P, O->Ô, D->Đ)
+      if (exactCode && STANDARDIZED_SYMBOLS[exactCode]) {
+        const meta = STANDARDIZED_SYMBOLS[exactCode];
+        result = { ...meta, raw: s, tooltip: `${meta.code} • ${meta.desc || meta.title}` };
+      }
 
       // 2. Nhận diện thông minh chữ tiếng Việt / cụm từ
       else if (sNorm.includes('phep') || /^(nghi\s*phep|xin\s*phep)/.test(sNorm)) {
@@ -15884,7 +15896,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     /**
-     * KIỂM TRA GIÁ TRỊ CÓ PHẢI LÀ KÝ HIỆU NGÀY NGHỈ THEO QUY CHUẨN (HT, P, Ô, O, CT, VR, H, L...)
+     * KIỂM TRA GIÁ TRỊ CÓ PHẢI LÀ KÝ HIỆU NGÀY NGHỈ THEO QUY CHUẨN (HT, P/F, Ô/O, CT, VR, H, L...)
      * Các ngày nghỉ mặc định không có công việc phát sinh nên hiển thị trống trong Biểu đồ Nhịp độ
      */
     function isLeaveSymbolValue(val) {
@@ -15898,9 +15910,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (symInfo && symInfo.isLeave) return true;
       }
 
-      // 2. Khớp mã quy chuẩn trực tiếp (viết hoa / thường)
-      const sUpper = s.toUpperCase();
-      if (['P', 'Ô', 'O', 'CT', 'VR', 'HT', 'H', 'L'].includes(sUpper)) {
+      // 2. Khớp mã quy chuẩn trực tiếp (viết hoa / thường, bao gồm F->P, O->Ô)
+      const exactCode = getExactStandardSymbolCode(s);
+      if (exactCode && STANDARDIZED_SYMBOLS[exactCode] && STANDARDIZED_SYMBOLS[exactCode].isLeave) {
         return true;
       }
 
@@ -15918,13 +15930,359 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return false;
     }
 
+    function normalizeTaskTitleForMatch(title) {
+      if (!title) return '';
+      const raw = String(title).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
+      return raw.toLowerCase().trim().replace(/\s+/g, ' ');
+    }
+
+    function isWarehousePersonalVehicleCountTask(taskCtx) {
+      if (!taskCtx) return false;
+      if (taskCtx.isWarehousePersonalVehicleTask === true) return true;
+      const deptName = taskCtx.deptName || taskCtx.department || '';
+      const isWarehouseDept = (taskCtx.isShared === true) || (typeof isSharedGroupDeptClient === 'function' && isSharedGroupDeptClient(deptName));
+      if (!isWarehouseDept) return false;
+      const scope = (typeof parseTaskScope === 'function') ? parseTaskScope(taskCtx.guide || '') : '';
+      const isPersonal = (taskCtx.isPersonalInShared === true) || (scope === 'personal');
+      if (!isPersonal) return false;
+      const title = normalizeTaskTitleForMatch(taskCtx.taskName || taskCtx.task_name || '');
+      return title === 'tong so xe phat hang trong ngay';
+    }
+
+    function extractDefaultNumberFromMixedWarehouseValue(raw) {
+      if (typeof raw === 'number') {
+        return Number.isFinite(raw) ? raw : null;
+      }
+      if (raw === undefined || raw === null) return null;
+      const s = String(raw).trim().replace(/\u2212/g, '-');
+      if (!s || s === '-' || s === '·') return null;
+
+      // Giữ nguyên số độc lập hợp lệ (VD: -7, 1e3, 1,200, 1.200) trước khi tách từ chuỗi hỗn hợp
+      const standaloneClean = s.replace(/,/g, '');
+      if (/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(standaloneClean)) {
+        const standaloneNum = Number(standaloneClean);
+        if (Number.isFinite(standaloneNum)) return standaloneNum;
+      }
+
+      // Tách cụm số đầu tiên (không gắn dấu trừ tách phân cách kiểu HT-3)
+      const match = s.match(/(?:\d+(?:[.,]\d+)*|[.,]\d+)/);
+      if (!match) return null;
+      const tok = match[0];
+      const embedded = (tok !== s);
+      let normalized = '';
+
+      if (/^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/.test(tok)) {
+        normalized = tok.replace(/,/g, '');
+      } else if (/^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/.test(tok) && (embedded || (tok.match(/\./g) || []).length > 1 || tok.includes(','))) {
+        normalized = tok.replace(/\./g, '').replace(/,/g, '.');
+      } else if (/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(tok)) {
+        normalized = tok.replace(/,/g, '.');
+      } else {
+        const lead = tok.match(/^\d+/);
+        if (!lead) return null;
+        normalized = lead[0];
+      }
+
+      const num = Number(normalized);
+      return Number.isFinite(num) ? num : null;
+    }
+
+    function resolveReportingCell(raw, taskCtx = null) {
+      if (raw === undefined || raw === null) {
+        return { kind: 'empty', value: '', display: '', symInfo: null, numV: null, symV: null, textV: null };
+      }
+      const isWhVehicle = isWarehousePersonalVehicleCountTask(taskCtx);
+
+      if (typeof raw === 'number') {
+        if (!Number.isFinite(raw) || raw === 0) {
+          return { kind: 'empty', value: '', display: '', symInfo: null, numV: null, symV: null, textV: null };
+        }
+        return { kind: 'number', value: raw, display: formatNumberWithCommas(raw), symInfo: null, numV: raw, symV: null, textV: null };
+      }
+
+      const s = String(raw).trim();
+      if (!s || s === '-' || s === '·' || s === '0') {
+        return { kind: 'empty', value: '', display: '', symInfo: null, numV: null, symV: null, textV: null };
+      }
+
+      // Ưu tiên trích số cho dòng "Tổng số xe phát hàng trong ngày" của việc cá nhân tổ kho trước khi nhận diện ký hiệu
+      if (isWhVehicle) {
+        const extractedNum = extractDefaultNumberFromMixedWarehouseValue(s);
+        if (extractedNum !== null) {
+          if (extractedNum === 0) {
+            return { kind: 'empty', value: '', display: '', symInfo: null, numV: null, symV: null, textV: null };
+          }
+          return {
+            kind: 'number',
+            value: extractedNum,
+            display: formatNumberWithCommas(extractedNum),
+            symInfo: null,
+            numV: extractedNum,
+            symV: null,
+            textV: null
+          };
+        }
+      }
+
+      const cleanNum = s.replace(/,/g, '');
+      if (cleanNum !== '' && !isNaN(cleanNum) && !isNaN(parseFloat(cleanNum))) {
+        const p = parseFloat(cleanNum);
+        if (p === 0) {
+          return { kind: 'empty', value: '', display: '', symInfo: null, numV: null, symV: null, textV: null };
+        }
+        return { kind: 'number', value: p, display: formatNumberWithCommas(p), symInfo: null, numV: p, symV: null, textV: null };
+      }
+
+      const symInfo = getSmartSymbolInfo(s);
+      if (symInfo) {
+        const exactCode = getExactStandardSymbolCode(s);
+        const keepDetailText = (!exactCode && s !== symInfo.code) ? s : null;
+        return {
+          kind: 'symbol',
+          value: symInfo.code,
+          display: symInfo.code,
+          symInfo: symInfo,
+          numV: null,
+          symV: symInfo.code,
+          textV: keepDetailText
+        };
+      }
+
+      return { kind: 'text', value: s, display: s, symInfo: null, numV: null, symV: null, textV: s };
+    }
+
+    function resolveReportingRecord(record, taskCtx = null) {
+      if (!record || typeof record !== 'object') {
+        return resolveReportingCell(record, taskCtx);
+      }
+      const numVal = (record.num_val !== undefined) ? record.num_val : record.numV;
+      const symVal = (record.sym_val !== undefined) ? record.sym_val : record.symV;
+      const textVal = (record.text_val !== undefined) ? record.text_val : record.textV;
+
+      if (isWarehousePersonalVehicleCountTask(taskCtx)) {
+        if (numVal !== null && numVal !== undefined && numVal !== '' && Number.isFinite(Number(numVal))) {
+          return resolveReportingCell(Number(numVal), taskCtx);
+        }
+        for (const cand of [textVal, symVal, record.valToCache]) {
+          if (cand !== null && cand !== undefined && String(cand).trim() !== '') {
+            const num = extractDefaultNumberFromMixedWarehouseValue(cand);
+            if (num !== null) {
+              return resolveReportingCell(num, taskCtx);
+            }
+          }
+        }
+      }
+
+      if (numVal !== null && numVal !== undefined && numVal !== '') {
+        return resolveReportingCell(numVal, taskCtx);
+      }
+      if (symVal !== null && symVal !== undefined && String(symVal).trim() !== '') {
+        return resolveReportingCell(symVal, taskCtx);
+      }
+      if (textVal !== null && textVal !== undefined && String(textVal).trim() !== '') {
+        return resolveReportingCell(textVal, taskCtx);
+      }
+      if (record.valToCache !== undefined && record.valToCache !== null && String(record.valToCache).trim() !== '') {
+        return resolveReportingCell(record.valToCache, taskCtx);
+      }
+      return resolveReportingCell('', taskCtx);
+    }
+
+    function buildMatrixTaskContext(grp, task) {
+      if (!task && !grp) return null;
+      return {
+        deptName: (grp && grp.department) || (task && task.department) || '',
+        isShared: Boolean((grp && grp.isShared) || (task && task.isShared)),
+        isPersonalInShared: Boolean((grp && grp.isPersonalInShared) || (task && task.isPersonalInShared)),
+        guide: (task && task.guide) || '',
+        taskName: (task && (task.taskName || task.task_name)) || '',
+        isWarehousePersonalVehicleTask: Boolean(task && task.isWarehousePersonalVehicleTask)
+      };
+    }
+
+    function getGroupMergedLeaveSymbol(grp, colIndex) {
+      if (!grp || !Array.isArray(grp.tasks) || grp.tasks.length <= 1) return null;
+      let leaveSym = null;
+      for (let i = 0; i < grp.tasks.length; i++) {
+        const tsk = grp.tasks[i];
+        const taskCtx = buildMatrixTaskContext(grp, tsk);
+        const resolved = resolveReportingCell(tsk && tsk.dailyValues ? tsk.dailyValues[colIndex] : '', taskCtx);
+        if (resolved.kind === 'symbol' && resolved.symInfo && resolved.symInfo.isLeave) {
+          if (!leaveSym) leaveSym = resolved.symInfo;
+        } else if (resolved.kind === 'number' || resolved.kind === 'text' || (resolved.kind === 'symbol' && resolved.symInfo && !resolved.symInfo.isLeave)) {
+          // Bảo toàn các dòng có phát sinh số liệu (VD: Tổng số xe phát hàng trong ngày đã tách ra số)
+          return null;
+        }
+      }
+      return leaveSym;
+    }
+
+    function normalizeMatrixDataInPlace(matrixObj) {
+      if (!matrixObj || !Array.isArray(matrixObj.staffGroups)) return matrixObj;
+      const dayCols = Array.isArray(matrixObj.dayCols) ? matrixObj.dayCols : [];
+      matrixObj.staffGroups.forEach(grp => {
+        if (!grp || !Array.isArray(grp.tasks)) return;
+        grp.tasks.forEach(t => {
+          if (!t) return;
+          const taskCtx = buildMatrixTaskContext(grp, t);
+          t.isWarehousePersonalVehicleTask = isWarehousePersonalVehicleCountTask(taskCtx);
+          if (!t.dailyValues || typeof t.dailyValues !== 'object') t.dailyValues = {};
+          const keys = new Set(Object.keys(t.dailyValues));
+          dayCols.forEach(dc => keys.add(String(dc.colIndex)));
+          keys.forEach(k => {
+            if (Object.prototype.hasOwnProperty.call(t.dailyValues, k)) {
+              const resolved = resolveReportingCell(t.dailyValues[k], taskCtx);
+              t.dailyValues[k] = resolved.value;
+            }
+          });
+          t.monthTotal = calculateSmartRowTotalClient(t.dailyValues, dayCols, taskCtx);
+        });
+      });
+      return matrixObj;
+    }
+
+    function applyMatrixCellInputVisual(inputElem, symInfo) {
+      if (!inputElem) return;
+      const tdElem = inputElem.closest ? inputElem.closest('td') : null;
+      if (symInfo && symInfo.isLeave) {
+        inputElem.style.setProperty('background-color', 'transparent', 'important');
+        inputElem.style.setProperty('color', symInfo.text, 'important');
+        inputElem.style.setProperty('border', 'none', 'important');
+        inputElem.style.setProperty('box-shadow', 'none', 'important');
+        inputElem.style.setProperty('font-weight', '500', 'important');
+        inputElem.style.setProperty('font-size', '10.5px', 'important');
+        inputElem.title = symInfo.tooltip || '';
+        inputElem.classList.add('matrix-badge-cell', 'matrix-leave-badge');
+        if (tdElem) tdElem.style.setProperty('background-color', symInfo.bg, 'important');
+      } else if (symInfo) {
+        inputElem.classList.remove('matrix-leave-badge');
+        inputElem.style.removeProperty('font-size');
+        inputElem.style.setProperty('background-color', symInfo.bg, 'important');
+        inputElem.style.setProperty('color', symInfo.text, 'important');
+        inputElem.style.setProperty('border', `1px solid ${symInfo.border}`, 'important');
+        inputElem.style.setProperty('font-weight', '900', 'important');
+        inputElem.title = symInfo.tooltip || '';
+        inputElem.classList.add('matrix-badge-cell');
+        if (tdElem) tdElem.style.removeProperty('background-color');
+      } else {
+        inputElem.classList.remove('matrix-leave-badge', 'matrix-badge-cell');
+        inputElem.style.removeProperty('font-size');
+        inputElem.style.removeProperty('box-shadow');
+        inputElem.style.backgroundColor = '';
+        inputElem.style.color = '';
+        inputElem.style.border = '';
+        inputElem.style.fontWeight = '';
+        inputElem.title = '';
+        if (tdElem) tdElem.style.removeProperty('background-color');
+      }
+    }
+
+    function findTaskContextForMatrixInput(inputElem) {
+      if (!inputElem || !inputElem.dataset) return null;
+      const taskId = parseInt(inputElem.dataset.taskId, 10);
+      const activeData = (typeof fullPeriodMatrixCache !== 'undefined' && fullPeriodMatrixCache) || (typeof currentMatrixData !== 'undefined' && currentMatrixData) || null;
+      if (taskId && activeData && Array.isArray(activeData.staffGroups)) {
+        for (const grp of activeData.staffGroups) {
+          const t = (grp.tasks || []).find(item => Number(item.taskId) === Number(taskId));
+          if (t) return buildMatrixTaskContext(grp, t);
+        }
+      }
+      if (inputElem.dataset.isWarehouseVehicleTask === 'true') {
+        return { isWarehousePersonalVehicleTask: true };
+      }
+      return null;
+    }
+
+    function applyImmediateSymbolAliasOnInput(input) {
+      if (!input || input.disabled || input.readOnly) return null;
+      if (input.dataset) {
+        delete input.dataset.detailLeaveText;
+        delete input.dataset.explicitScopedClear;
+      }
+      const raw = String(input.value || '');
+      // Bảo toàn trường hợp người dùng thực sự muốn gõ từ bắt đầu bằng f/F (vd: f -> P -> fa)
+      if (input.dataset && input.dataset.fAliasSource) {
+        const srcChar = input.dataset.fAliasSource;
+        if (raw.length === 2 && raw[0] === 'P') {
+          input.value = srcChar + raw.slice(1);
+          delete input.dataset.fAliasSource;
+        } else if (raw.trim() !== 'P') {
+          delete input.dataset.fAliasSource;
+        }
+      }
+
+      const trimmed = String(input.value || '').trim();
+      if (trimmed === 'F' || trimmed === 'f') {
+        input.value = 'P';
+        if (input.dataset) input.dataset.fAliasSource = trimmed;
+        const pSym = { ...STANDARDIZED_SYMBOLS['P'], raw: trimmed, tooltip: 'P • Nghỉ phép năm / Phép chế độ' };
+        if (input.classList && input.classList.contains('matrix-input-cell')) {
+          applyMatrixCellInputVisual(input, pSym);
+        }
+        return pSym;
+      }
+
+      if (trimmed === 'P' || trimmed === 'p') {
+        const pSym = { ...STANDARDIZED_SYMBOLS['P'], raw: trimmed, tooltip: 'P • Nghỉ phép năm / Phép chế độ' };
+        if (input.classList && input.classList.contains('matrix-input-cell')) {
+          applyMatrixCellInputVisual(input, pSym);
+        }
+        return pSym;
+      }
+
+      if (input.classList && input.classList.contains('matrix-input-cell')) {
+        const exactCode = getExactStandardSymbolCode(trimmed);
+        const liveSym = (exactCode && STANDARDIZED_SYMBOLS[exactCode])
+          ? { ...STANDARDIZED_SYMBOLS[exactCode], raw: trimmed, tooltip: `${STANDARDIZED_SYMBOLS[exactCode].code} • ${STANDARDIZED_SYMBOLS[exactCode].desc || STANDARDIZED_SYMBOLS[exactCode].title}` }
+          : null;
+        applyMatrixCellInputVisual(input, liveSym);
+        return liveSym;
+      }
+      return null;
+    }
+
+    function handleModalReportInputBlur(input) {
+      if (!input || input.disabled || input.readOnly) return;
+      if (input.dataset && input.dataset.fAliasSource) delete input.dataset.fAliasSource;
+      const isWhVehicle = !!(input.dataset && input.dataset.isWarehouseVehicleTask === 'true');
+      const rawBeforeBlur = String(input.value || '').trim();
+      const sourceText = (input.dataset && input.dataset.detailLeaveText && rawBeforeBlur === String(resolveReportingCell(input.dataset.detailLeaveText, null).display))
+        ? input.dataset.detailLeaveText
+        : rawBeforeBlur;
+      const resolved = resolveReportingCell(sourceText, isWhVehicle ? { isWarehousePersonalVehicleTask: true } : null);
+      if (input.dataset) {
+        if (resolved.kind === 'symbol' && resolved.textV) {
+          input.dataset.detailLeaveText = resolved.textV;
+        } else {
+          delete input.dataset.detailLeaveText;
+        }
+        if (isWhVehicle && rawBeforeBlur !== '' && resolved.kind === 'empty') {
+          input.dataset.explicitScopedClear = 'true';
+        }
+      }
+      input.value = resolved.display;
+      if (typeof updateDayInputCellStatusLive === 'function') {
+        updateDayInputCellStatusLive(input);
+      }
+      if (typeof triggerDraftAutosave === 'function') {
+        triggerDraftAutosave();
+      }
+      if (input.id && input.id.startsWith('taskDayInput_') && typeof updateTaskModeReportAlertUI === 'function') {
+        updateTaskModeReportAlertUI();
+      }
+    }
+
     /**
      * TỰ ĐỘNG ẨN SỐ 0: NẾU GIÁ TRỊ LÀ 0 THÌ TRẢ VỀ RỖNG (ẨN ĐI)
      */
     function formatNumberWithCommas(val) {
       if (val === undefined || val === null || val === '') return '';
+      if (typeof val === 'number') {
+        if (!Number.isFinite(val) || val === 0) return '';
+        return val.toLocaleString('en-US', { maximumFractionDigits: 6 });
+      }
       let s = String(val).trim();
-      if (s === '0' || s === 0) return '';
+      if (s === '0') return '';
       const symInfo = getSmartSymbolInfo(s);
       if (symInfo) return symInfo.code;
       if (['-', '·'].includes(s)) return s;
@@ -15932,23 +16290,28 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!isNaN(clean) && !isNaN(parseFloat(clean))) {
         let num = parseFloat(clean);
         if (num === 0) return '';
-        return num.toLocaleString('en-US');
+        return num.toLocaleString('en-US', { maximumFractionDigits: 6 });
       }
       return s;
     }
 
     function formatNumberInputLive(input) {
-      let raw = input.value;
-      let clean = raw.replace(/,/g, '').trim();
-      if (/^\d+$/.test(clean)) {
-        let num = parseInt(clean, 10);
-        if (num === 0) {
-          input.value = '';
-        } else {
-          input.value = num.toLocaleString('en-US');
+      if (!input) return;
+      const isWhVehicle = !!(input.dataset && input.dataset.isWarehouseVehicleTask === 'true');
+      const liveSym = applyImmediateSymbolAliasOnInput(input);
+      if (!liveSym && !isWhVehicle) {
+        let raw = input.value;
+        let clean = raw.replace(/,/g, '').trim();
+        if (/^\d+$/.test(clean)) {
+          let num = parseInt(clean, 10);
+          if (num === 0) {
+            input.value = '';
+          } else {
+            input.value = num.toLocaleString('en-US');
+          }
         }
       }
-      if (input && input.classList && input.classList.contains('matrix-input-cell') && typeof scheduleMatrixCellLiveAutosave === 'function') {
+      if (input.classList && input.classList.contains('matrix-input-cell') && typeof scheduleMatrixCellLiveAutosave === 'function') {
         scheduleMatrixCellLiveAutosave(input, 900);
       }
     }
@@ -16437,6 +16800,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (localSaved) {
             const parsed = JSON.parse(localSaved);
             if (parsed && parsed.staffGroups && parsed.staffGroups.length > 0) {
+              normalizeMatrixDataInPlace(parsed);
               applyLocalMatrixWritesToMatrixObj(parsed, y, m);
               setCachedPreloadMatrix(parsed, y, m);
               fullPeriodMatrixCache = parsed;
@@ -20329,7 +20693,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
     }
 
-    function calculateSmartRowTotalClient(dailyValues, dayCols) {
+    function calculateSmartRowTotalClient(dailyValues, dayCols, taskCtx = null) {
       let calculatedSum = 0;
       let hasNumber = false;
       let symbolCounts = { 'X': 0, 'Đ': 0, 'C': 0 };
@@ -20339,32 +20703,32 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         let colIdx = dayCols[d].colIndex;
         let raw = dailyValues[colIdx];
         if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
-          let strVal = String(raw).trim();
-          if (strVal === '-' || strVal === '·' || strVal === '0') continue;
+          const resolved = resolveReportingCell(raw, taskCtx);
+          if (resolved.kind === 'empty') continue;
 
-          let cleanNum = strVal.replace(/,/g, '');
-          if (!isNaN(cleanNum) && !isNaN(parseFloat(cleanNum))) {
-            let n = parseFloat(cleanNum);
+          if (resolved.kind === 'number') {
+            let n = resolved.value;
             if (n !== 0) {
               calculatedSum += n;
               hasNumber = true;
             }
-          } else {
-            const symInfo = getSmartSymbolInfo(strVal);
-            if (symInfo) {
-              if (symInfo.isLeave) {
-                // Bỏ qua tất cả ngày nghỉ (P, Ô, CT, VR, HT, H, L) khỏi tổng số lượng công việc
-                continue;
-              }
-              if (symInfo.code === 'X') { symbolCounts['X']++; totalSymbols++; }
-              else if (symInfo.code === 'Đ') { symbolCounts['Đ']++; totalSymbols++; }
-              else if (symInfo.code === 'C') { symbolCounts['C']++; totalSymbols++; }
+          } else if (resolved.kind === 'symbol' && resolved.symInfo) {
+            const symInfo = resolved.symInfo;
+            if (symInfo.isLeave) {
+              // Bỏ qua tất cả ngày nghỉ (P/F, Ô, CT, VR, HT, H, L) khỏi tổng số lượng công việc
+              continue;
             }
+            if (symInfo.code === 'X') { symbolCounts['X']++; totalSymbols++; }
+            else if (symInfo.code === 'Đ') { symbolCounts['Đ']++; totalSymbols++; }
+            else if (symInfo.code === 'C') { symbolCounts['C']++; totalSymbols++; }
           }
         }
       }
 
-      if (hasNumber) return calculatedSum === 0 ? "-" : calculatedSum;
+      if (hasNumber) {
+        const roundedSum = Math.round(calculatedSum * 1000000) / 1000000;
+        return roundedSum === 0 ? "-" : roundedSum;
+      }
       if (totalSymbols > 0) {
         let parts = [];
         if (symbolCounts['X'] > 0) parts.push(symbolCounts['X'] + 'X');
@@ -20664,12 +21028,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       matrixObj.staffGroups.forEach(grp => {
         if (!grp || !Array.isArray(grp.tasks)) return;
         grp.tasks.forEach(t => {
+          const taskCtx = buildMatrixTaskContext(grp, t);
+          t.isWarehousePersonalVehicleTask = isWarehousePersonalVehicleCountTask(taskCtx);
           let touched = false;
           recentEntries.forEach(ent => {
             if (Number(t.taskId) === Number(ent.taskId) && ent.dayNum) {
               if (!t.dailyValues) t.dailyValues = {};
               const curVal = t.dailyValues[ent.dayNum];
-              const nextVal = (ent.valToCache !== undefined && ent.valToCache !== null) ? ent.valToCache : '';
+              const resolvedEnt = resolveReportingRecord(ent, taskCtx);
+              const nextVal = resolvedEnt.value;
               if (String(curVal ?? '') !== String(nextVal ?? '')) {
                 t.dailyValues[ent.dayNum] = nextVal;
                 touched = true;
@@ -20677,7 +21044,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             }
           });
           if (touched) {
-            t.monthTotal = calculateSmartRowTotalClient(t.dailyValues, matrixObj.dayCols || []);
+            t.monthTotal = calculateSmartRowTotalClient(t.dailyValues, matrixObj.dayCols || [], taskCtx);
           }
         });
       });
@@ -20689,7 +21056,29 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const unsynced = Object.values(localMap).filter(item => item && !item.synced && item.taskId && item.userId && item.reportDate);
       if (unsynced.length === 0) return;
 
-      const records = unsynced.map(item => ({
+      const activeCacheForFlush = fullPeriodMatrixCache || currentMatrixData;
+      const taskCtxMapForFlush = new Map();
+      if (activeCacheForFlush && Array.isArray(activeCacheForFlush.staffGroups)) {
+        activeCacheForFlush.staffGroups.forEach(grp => {
+          (grp.tasks || []).forEach(t => {
+            taskCtxMapForFlush.set(Number(t.taskId), buildMatrixTaskContext(grp, t));
+          });
+        });
+      }
+
+      const normalizedUnsynced = unsynced.map(item => {
+        const tCtx = taskCtxMapForFlush.get(Number(item.taskId)) || null;
+        const resolved = resolveReportingRecord(item, tCtx);
+        return {
+          ...item,
+          valToCache: resolved.value,
+          numV: resolved.numV,
+          symV: resolved.symV,
+          textV: resolved.textV
+        };
+      });
+
+      const records = normalizedUnsynced.map(item => ({
         task_id: item.taskId,
         user_id: item.userId,
         report_date: item.reportDate,
@@ -20704,7 +21093,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           .from('daily_reports')
           .upsert(records, { onConflict: 'task_id,user_id,report_date' });
         if (!error) {
-          recordLocalMatrixWrite(year, month, unsynced.map(item => ({ ...item, synced: true })));
+          recordLocalMatrixWrite(year, month, normalizedUnsynced.map(item => ({ ...item, synced: true })));
         }
       } catch (e) {
         console.warn('[MatrixWriteLedger] Chưa thể đồng bộ lại bản ghi chờ:', e);
@@ -20860,6 +21249,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       });
 
       const reportLookup = {};
+      const reportRecordLookup = {};
       const reportMetaLookup = {};
       const reportsByTaskId = new Map();
       let maxFetchedUpdatedAtMs = 0;
@@ -20883,17 +21273,20 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           const prevMeta = reportMetaLookup[key];
           if (!prevMeta) {
             reportLookup[key] = val;
+            reportRecordLookup[key] = r;
             reportMetaLookup[key] = { val, hasValue, updatedAtMs: rowUpdatedMs, userId: r.user_id };
           } else if (hasValue) {
             // Bản ghi có số liệu thực tế luôn được ưu tiên nếu mới hơn hoặc bản ghi trước là rỗng
             if (!prevMeta.hasValue || rowUpdatedMs >= prevMeta.updatedAtMs) {
               reportLookup[key] = val;
+              reportRecordLookup[key] = r;
               reportMetaLookup[key] = { val, hasValue: true, updatedAtMs: rowUpdatedMs, userId: r.user_id };
             }
           } else {
             // Bản ghi rỗng (xóa số liệu) chỉ ghi đè khi cùng user_id xóa sau hoặc thời gian xóa mới hơn hẳn
             if (prevMeta.hasValue && (String(prevMeta.userId) === String(r.user_id) || rowUpdatedMs > prevMeta.updatedAtMs + 1000) && rowUpdatedMs >= prevMeta.updatedAtMs) {
               reportLookup[key] = '';
+              reportRecordLookup[key] = r;
               reportMetaLookup[key] = { val: '', hasValue: false, updatedAtMs: rowUpdatedMs, userId: r.user_id };
             }
           }
@@ -20933,6 +21326,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const isNewerThanDb = !dbMeta || ((lw.updatedAtMs || 0) >= (dbMeta.updatedAtMs || 0));
         if (isNewerThanDb) {
           reportLookup[key] = (lw.valToCache !== undefined && lw.valToCache !== null) ? lw.valToCache : '';
+          reportRecordLookup[key] = lw;
           reportMetaLookup[key] = {
             val: reportLookup[key],
             hasValue: reportLookup[key] !== '',
@@ -21213,13 +21607,26 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (isUserLockedOrPaused) staffGroupsMap[groupKey].isLocked = true;
         }
 
+        const taskCtx = {
+          deptName: deptName,
+          isShared: isShared,
+          isPersonalInShared: isPersonalInShared,
+          guide: t.guide || "",
+          taskName: t.task_name || ""
+        };
+        const isWhVehicleTask = isWarehousePersonalVehicleCountTask(taskCtx);
+
         const dailyValues = {};
         dayCols.forEach(dc => {
-          const val = reportLookup[`${t.id}_${dc.dayNum}`];
-          dailyValues[dc.colIndex] = (val !== undefined && val !== null) ? val : "";
+          const cellKey = `${t.id}_${dc.dayNum}`;
+          const rawRec = reportRecordLookup[cellKey];
+          const resolvedCell = rawRec !== undefined
+            ? resolveReportingRecord(rawRec, taskCtx)
+            : resolveReportingCell(reportLookup[cellKey], taskCtx);
+          dailyValues[dc.colIndex] = resolvedCell.value;
         });
 
-        const monthTotal = calculateSmartRowTotalClient(dailyValues, dayCols);
+        const monthTotal = calculateSmartRowTotalClient(dailyValues, dayCols, taskCtx);
 
         staffGroupsMap[groupKey].tasks.push({
           taskId: t.id,
@@ -21229,6 +21636,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           mode: t.mode || "numeric",
           isTextMode: t.mode === 'text',
           isSymbolTask: t.mode === 'symbol',
+          isWarehousePersonalVehicleTask: isWhVehicleTask,
           dailyValues: dailyValues,
           monthTotal: monthTotal
         });
@@ -21257,6 +21665,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       const matrixResult = {
         success: true,
+        cellNormalizationVersion: 306,
         queryMonth: month,
         queryYear: year,
         queryDept: "TẤT CẢ",
@@ -21300,10 +21709,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           try {
             const parsed = JSON.parse(savedSnapshot);
             const isCorrupted = !parsed || !parsed.staffGroups || parsed.staffGroups.length === 0 ||
+              parsed.cellNormalizationVersion !== 306 ||
               parsed.staffGroups.some(g => g.staffName === "Chung bộ phận" || g.department === "Chưa phân bộ phận");
             if (isCorrupted) {
               localStorage.removeItem(`ops_matrix_snapshot_${currentSelectedYear}_${currentSelectedMonth}`);
             } else if (parsed && parsed.staffGroups && parsed.staffGroups.length > 0) {
+              normalizeMatrixDataInPlace(parsed);
               parsed.staffGroups = sortStaffGroupsUniformly(parsed.staffGroups);
               fullPeriodMatrixCache = parsed;
               currentMatrixData = parsed;
@@ -21326,6 +21737,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (activeSaved) {
             const parsed = JSON.parse(activeSaved);
             if (parsed && parsed.staffGroups && parsed.staffGroups.length > 0) {
+              normalizeMatrixDataInPlace(parsed);
               applyLocalMatrixWritesToMatrixObj(parsed, currentSelectedYear, currentSelectedMonth);
               parsed.staffGroups = sortStaffGroupsUniformly(parsed.staffGroups);
               fullPeriodMatrixCache = parsed;
@@ -21925,9 +22337,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const staffLeaveSymByCol = {};
         if (totalStaffRows > 1) {
           data.dayCols.forEach(dc => {
-            const sym = grp.tasks
-              .map(tsk => getSmartSymbolInfo(tsk.dailyValues[dc.colIndex]))
-              .find(s => s && s.isLeave);
+            const sym = getGroupMergedLeaveSymbol(grp, dc.colIndex);
             if (sym) staffLeaveSymByCol[dc.colIndex] = sym;
           });
         }
@@ -22008,6 +22418,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                       data-user-id="${grp.userId}" 
                       data-day="${dc.dayNum}" 
                       data-is-leave-merged="true"
+                      data-is-warehouse-vehicle-task="${isWarehousePersonalVehicleCountTask(buildMatrixTaskContext(grp, t)) ? 'true' : 'false'}"
                       data-old-value="${staffLeaveSym.code}"
                       value="${staffLeaveSym.code}" 
                       style="background-color: transparent !important; color: ${staffLeaveSym.text} !important; border: none !important; box-shadow: none !important; font-weight: 500 !important; font-size: 10.5px !important; text-align: center; width: 100%; height: 100%; min-height: 48px; cursor: pointer;"
@@ -22041,12 +22452,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             }
 
             // TRƯỜNG HỢP BÌNH THƯỜNG (KHÔNG GỘP HOẶC NHÂN SỰ CHỈ CÓ 1 ĐẦU VIỆC):
-            const rawVal = t.dailyValues[dc.colIndex] !== undefined ? String(t.dailyValues[dc.colIndex]).trim() : '';
+            const cellTaskCtx = buildMatrixTaskContext(grp, t);
+            const isWhVehicleTask = isWarehousePersonalVehicleCountTask(cellTaskCtx);
+            const resolvedCell = resolveReportingCell(t.dailyValues[dc.colIndex], cellTaskCtx);
             const isToday = dc.isToday;
             const dateObj = new Date(currentSelectedYear, currentSelectedMonth - 1, dc.dayNum);
             const isSunday = (dateObj.getDay() === 0);
 
-            const symInfo = getSmartSymbolInfo(rawVal);
+            const symInfo = resolvedCell.symInfo;
             const isLeaveDay = !!(symInfo && symInfo.isLeave);
 
             let cellBgClass = "";
@@ -22080,8 +22493,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                 badgeStyles = `background-color: ${symInfo.bg} !important; color: ${symInfo.text} !important; border: 1px solid ${symInfo.border} !important; font-weight: 900 !important;`;
                 titleAttr = `title="${escapeHtml(symInfo.tooltip)}"`;
                 extraClasses = 'matrix-badge-cell';
-              } else if (rawVal !== '' && rawVal !== '-' && rawVal !== '·' && rawVal !== '0') {
-                displayVal = rawVal;
+              } else if (resolvedCell.kind === 'number' || resolvedCell.kind === 'text') {
+                displayVal = resolvedCell.display;
               }
 
               cellContentHtml = `
@@ -22093,8 +22506,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                   data-task-id="${t.taskId}" 
                   data-user-id="${grp.userId}" 
                   data-day="${dc.dayNum}" 
-                  data-old-value="${displayVal}"
-                  value="${displayVal}" 
+                  data-is-warehouse-vehicle-task="${isWhVehicleTask ? 'true' : 'false'}"
+                  data-old-value="${escapeHtml(displayVal)}"
+                  value="${escapeHtml(displayVal)}" 
                   style="${badgeStyles}"
                   ${titleAttr}
                   placeholder="" 
@@ -22120,18 +22534,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                     ${symInfo.code}
                   </span>
                 `;
-              } else if (rawVal !== '' && rawVal !== '-' && rawVal !== '0') {
-                let clean = rawVal.replace(/,/g, '');
-                if (!isNaN(clean) && !isNaN(parseFloat(clean))) {
-                  let parsedVal = parseFloat(clean);
-                  if (parsedVal === 0) {
-                    cellContentHtml = '';
-                  } else {
-                    cellContentHtml = `<span class="font-num font-bold text-slate-900 text-xs">${formatNumberWithCommas(rawVal)}</span>`;
-                  }
-                } else {
-                  cellContentHtml = `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold border bg-slate-100 text-slate-700 border-slate-200 max-w-[50px] truncate" title="${escapeHtml(rawVal)}">${escapeHtml(rawVal)}</span>`;
-                }
+              } else if (resolvedCell.kind === 'number') {
+                cellContentHtml = `<span class="font-num font-bold text-slate-900 text-xs">${escapeHtml(resolvedCell.display)}</span>`;
+              } else if (resolvedCell.kind === 'text') {
+                cellContentHtml = `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold border bg-slate-100 text-slate-700 border-slate-200 max-w-[50px] truncate" title="${escapeHtml(resolvedCell.display)}">${escapeHtml(resolvedCell.display)}</span>`;
               } else if (isFuture) {
                 cellContentHtml = `<span class="text-[11px] text-slate-400/80 font-num select-none" title="Chưa đến ngày báo cáo (Chỉ được báo cáo từ ngày 01 đến hôm nay)">·</span>`;
               } else {
@@ -22513,23 +22919,19 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const dayNum = parseInt(inputElem.dataset.day, 10);
       if (!taskId || !dayNum || isFutureDay(dayNum, currentSelectedMonth, currentSelectedYear)) return;
 
-      let rawVal = (inputElem.value || '').trim().replace(/,/g, '');
-      if (rawVal === '0') rawVal = '';
-      const symInfo = getSmartSymbolInfo(rawVal);
-      const valToCache = symInfo ? symInfo.code : rawVal;
-      const oldVal = (inputElem.dataset.oldValue || '').trim();
-      if (oldVal === valToCache) return;
+      const taskCtx = findTaskContextForMatrixInput(inputElem);
+      const isWhVehicle = isWarehousePersonalVehicleCountTask(taskCtx);
+      const rawText = String(inputElem.value || '').trim();
+      if (isWhVehicle && /[.,/\-\s]$/.test(rawText)) return;
 
-      let numV = null, symV = null, textV = null;
-      if (symInfo) {
-        symV = symInfo.code;
-        if (rawVal !== symInfo.code) textV = rawVal;
-      } else if (rawVal !== '' && !isNaN(rawVal) && !isNaN(parseFloat(rawVal))) {
-        const p = parseFloat(rawVal);
-        if (p !== 0) numV = p;
-      } else if (rawVal && rawVal !== '0') {
-        textV = rawVal;
-      }
+      const resolved = resolveReportingCell(rawText, taskCtx);
+      const valToCache = resolved.value;
+      const oldResolved = resolveReportingCell(inputElem.dataset.oldValue || '', taskCtx);
+      if (String(oldResolved.value) === String(valToCache)) return;
+
+      const numV = resolved.numV;
+      const symV = resolved.symV;
+      const textV = resolved.textV;
 
       const activeData = fullPeriodMatrixCache || currentMatrixData;
       let staffGrp = null;
@@ -22563,7 +22965,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             const matchedTask = grp.tasks.find(t => t.taskId === taskId);
             if (matchedTask) {
               matchedTask.dailyValues[dayNum] = valToCache;
-              matchedTask.monthTotal = calculateSmartRowTotalClient(matchedTask.dailyValues, targetCache.dayCols);
+              matchedTask.monthTotal = calculateSmartRowTotalClient(matchedTask.dailyValues, targetCache.dayCols, buildMatrixTaskContext(grp, matchedTask));
             }
           });
         }
@@ -22585,11 +22987,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const target = _matrixCellLiveAutosaveTarget;
         _matrixCellLiveAutosaveTarget = null;
         if (!target || !document.body.contains(target)) return;
-        const rawVal = (target.value || '').trim().replace(/,/g, '');
-        const symInfo = getSmartSymbolInfo(rawVal === '0' ? '' : rawVal);
+        const taskCtx = findTaskContextForMatrixInput(target);
+        const isWhVehicle = isWarehousePersonalVehicleCountTask(taskCtx);
+        const rawText = String(target.value || '').trim();
+        // Tránh tự động ngắt khi người dùng đang gõ dở dấu phân cách (1,, 12., HT/)
+        if (isWhVehicle && /[.,/\-\s]$/.test(rawText)) return;
+        const resolved = resolveReportingCell(rawText, taskCtx);
         const wasLeaveMerged = (target.dataset.isLeaveMerged === 'true');
         // Với ký hiệu nghỉ gộp nhiều dòng, đợi người dùng rời ô hoặc nhấn Enter để tránh nhảy dòng khi đang gõ
-        if ((symInfo && symInfo.isLeave) || wasLeaveMerged) return;
+        if ((resolved.symInfo && resolved.symInfo.isLeave) || wasLeaveMerged) return;
         handleMatrixCellBlur(target);
       }, delayMs);
     }
@@ -22623,56 +23029,25 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         _matrixCellLiveAutosaveTimer = null;
         _matrixCellLiveAutosaveTarget = null;
       }
-      const oldVal = (inputElem.dataset.oldValue || "").trim();
-      let rawVal = inputElem.value.trim().replace(/,/g, '');
-
-      if (rawVal === '0') rawVal = '';
-
-      const symInfo = getSmartSymbolInfo(rawVal);
-      const normalizedVal = symInfo ? symInfo.code : rawVal;
-
-      const tdElem = inputElem.closest('td');
-      if (symInfo && symInfo.isLeave) {
-        inputElem.value = symInfo.code;
-        inputElem.style.setProperty('background-color', 'transparent', 'important');
-        inputElem.style.setProperty('color', symInfo.text, 'important');
-        inputElem.style.setProperty('border', 'none', 'important');
-        inputElem.style.setProperty('box-shadow', 'none', 'important');
-        inputElem.style.setProperty('font-weight', '500', 'important');
-        inputElem.style.setProperty('font-size', '10.5px', 'important');
-        inputElem.title = symInfo.tooltip;
-        inputElem.classList.add('matrix-badge-cell', 'matrix-leave-badge');
-        if (tdElem) tdElem.style.setProperty('background-color', symInfo.bg, 'important');
-      } else if (symInfo) {
-        inputElem.value = symInfo.code;
-        inputElem.classList.remove('matrix-leave-badge');
-        inputElem.style.removeProperty('font-size');
-        inputElem.style.setProperty('background-color', symInfo.bg, 'important');
-        inputElem.style.setProperty('color', symInfo.text, 'important');
-        inputElem.style.setProperty('border', `1px solid ${symInfo.border}`, 'important');
-        inputElem.style.setProperty('font-weight', '900', 'important');
-        inputElem.title = symInfo.tooltip;
-        inputElem.classList.add('matrix-badge-cell');
-        if (tdElem) tdElem.style.removeProperty('background-color');
-      } else {
-        inputElem.classList.remove('matrix-leave-badge');
-        inputElem.style.removeProperty('font-size');
-        inputElem.style.backgroundColor = '';
-        inputElem.style.color = '';
-        inputElem.style.border = '';
-        inputElem.style.fontWeight = '';
-        inputElem.title = '';
-        inputElem.classList.remove('matrix-badge-cell');
-        if (tdElem) tdElem.style.removeProperty('background-color');
+      if (inputElem && inputElem.dataset && inputElem.dataset.fAliasSource) {
+        delete inputElem.dataset.fAliasSource;
       }
 
-      if (oldVal === normalizedVal) return;
+      const taskCtx = findTaskContextForMatrixInput(inputElem);
+      const oldResolved = resolveReportingCell(inputElem.dataset.oldValue || "", taskCtx);
+      const rawInputVal = String(inputElem.value || "").trim();
+      const resolved = resolveReportingCell(rawInputVal, taskCtx);
+
+      inputElem.value = resolved.display;
+      applyMatrixCellInputVisual(inputElem, resolved.symInfo);
+
+      if (String(oldResolved.value) === String(resolved.value)) return;
 
       const taskId = parseInt(inputElem.dataset.taskId, 10);
       const userId = parseInt(inputElem.dataset.userId, 10);
       const dayNum = parseInt(inputElem.dataset.day, 10);
 
-      await saveSingleMatrixCellReport(taskId, userId, dayNum, rawVal, inputElem);
+      await saveSingleMatrixCellReport(taskId, userId, dayNum, rawInputVal, inputElem);
     }
 
     async function saveSingleMatrixCellReport(taskId, userId, dayNum, val, inputElem) {
@@ -22695,27 +23070,26 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const dFormatted = (dayNum < 10 ? '0' : '') + dayNum;
       const reportDate = `${currentSelectedYear}-${mFormatted}-${dFormatted}`;
 
-      let numV = null, symV = null, textV = null;
-      const symInfo = getSmartSymbolInfo(val);
-      const valToCache = symInfo ? symInfo.code : val;
-
-      if (symInfo) {
-        symV = symInfo.code;
-        if (val !== symInfo.code) {
-          textV = val; // Giữ lý do giải trình chi tiết
-        }
-      } else if (val !== '' && !isNaN(val) && !isNaN(parseFloat(val))) {
-        let p = parseFloat(val);
-        if (p !== 0) numV = p;
-      } else if (val && val !== '0') {
-        textV = val;
-      }
-
       const activeData = fullPeriodMatrixCache || currentMatrixData;
       let staffGrp = null;
+      let matchedTaskObj = null;
       if (activeData && activeData.staffGroups) {
         staffGrp = activeData.staffGroups.find(g => (g.tasks || []).some(t => t.taskId === taskId));
+        if (staffGrp) {
+          matchedTaskObj = (staffGrp.tasks || []).find(t => t.taskId === taskId) || null;
+        }
       }
+
+      const taskCtx = (staffGrp || matchedTaskObj)
+        ? buildMatrixTaskContext(staffGrp, matchedTaskObj)
+        : findTaskContextForMatrixInput(inputElem);
+      const resolved = resolveReportingCell(val, taskCtx);
+      const symInfo = resolved.symInfo;
+      const valToCache = resolved.value;
+      const displayAfterSave = resolved.display;
+      const numV = resolved.numV;
+      const symV = resolved.symV;
+      const textV = resolved.textV;
       const effectiveUserId = Number(userId) || (staffGrp && Number(staffGrp.userId)) || (currentUser ? Number(currentUser.id) : null);
       const saveYear = currentSelectedYear;
       const saveMonth = currentSelectedMonth;
@@ -22723,16 +23097,24 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const nowMs = Date.now();
       _lastKnownReportUpdatedAt = Math.max(_lastKnownReportUpdatedAt || 0, nowMs);
 
-      // TRƯỜNG HỢP 1: ĐIỀN KÝ HIỆU NGÀY NGHỈ (7 KÝ HIỆU: P, Ô, CT, VR, HT, H, L)
+      // TRƯỜNG HỢP 1: ĐIỀN KÝ HIỆU NGÀY NGHỈ (7 KÝ HIỆU: P/F, Ô, CT, VR, HT, H, L)
       // Tự động gộp cả cột của nhân sự đó trong ngày và áp dụng ký hiệu cho toàn bộ đầu việc
-      if (symInfo && symInfo.isLeave && staffGrp && staffGrp.tasks.length > 1) {
+      // (không ghi đè nếu nhân sự có dòng Tổng số xe phát hàng trong ngày đã nhập số trên ngày đó)
+      const hasProtectedSiblingVehicleCount = !!(staffGrp && staffGrp.tasks.length > 1 && staffGrp.tasks.some(t => {
+        if (Number(t.taskId) === Number(taskId)) return false;
+        const sibCtx = buildMatrixTaskContext(staffGrp, t);
+        if (!isWarehousePersonalVehicleCountTask(sibCtx)) return false;
+        const sibRes = resolveReportingCell(t.dailyValues ? t.dailyValues[dayNum] : '', sibCtx);
+        return sibRes.kind === 'number';
+      }));
+      if (symInfo && symInfo.isLeave && staffGrp && staffGrp.tasks.length > 1 && !hasProtectedSiblingVehicleCount) {
         const recordsToUpsert = staffGrp.tasks.map(t => ({
           task_id: t.taskId,
           user_id: staffGrp.userId || effectiveUserId,
           report_date: reportDate,
           num_val: null,
           sym_val: symInfo.code,
-          text_val: (val !== symInfo.code) ? val : null,
+          text_val: textV,
           updated_at: nowIso
         }));
 
@@ -22744,7 +23126,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           valToCache: symInfo.code,
           numV: null,
           symV: symInfo.code,
-          textV: (val !== symInfo.code) ? val : null,
+          textV: textV,
           updatedAtIso: nowIso,
           updatedAtMs: nowMs,
           synced: false
@@ -22767,7 +23149,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               if (mg) {
                 mg.tasks.forEach(t => {
                   t.dailyValues[dayNum] = symInfo.code;
-                  t.monthTotal = calculateSmartRowTotalClient(t.dailyValues, targetCache.dayCols);
+                  t.monthTotal = calculateSmartRowTotalClient(t.dailyValues, targetCache.dayCols, buildMatrixTaskContext(mg, t));
                 });
               }
             }
@@ -22879,7 +23261,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                   } else {
                     t.dailyValues[dayNum] = "";
                   }
-                  t.monthTotal = calculateSmartRowTotalClient(t.dailyValues, targetCache.dayCols);
+                  t.monthTotal = calculateSmartRowTotalClient(t.dailyValues, targetCache.dayCols, buildMatrixTaskContext(mg, t));
                 });
               }
             }
@@ -22947,7 +23329,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             const matchedTask = grp.tasks.find(t => t.taskId === taskId);
             if (matchedTask) {
               matchedTask.dailyValues[dayNum] = valToCache;
-              matchedTask.monthTotal = calculateSmartRowTotalClient(matchedTask.dailyValues, targetCache.dayCols);
+              matchedTask.monthTotal = calculateSmartRowTotalClient(matchedTask.dailyValues, targetCache.dayCols, buildMatrixTaskContext(grp, matchedTask));
             }
           });
         }
@@ -22966,33 +23348,24 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         recordLocalMatrixWrite(saveYear, saveMonth, [{ ...singleLocalEntry, synced: true }]);
         _lastKnownReportUpdatedAt = Math.max(_lastKnownReportUpdatedAt || 0, Date.now());
 
-        inputElem.dataset.oldValue = valToCache;
-        inputElem.value = valToCache;
         inputElem.classList.remove('cell-saving');
-
-        if (symInfo && symInfo.isLeave) {
-          inputElem.style.setProperty('background-color', 'transparent', 'important');
-          inputElem.style.setProperty('color', symInfo.text, 'important');
-          inputElem.style.setProperty('border', 'none', 'important');
-          inputElem.style.setProperty('box-shadow', 'none', 'important');
-          inputElem.style.setProperty('font-weight', '500', 'important');
-          inputElem.style.setProperty('font-size', '10.5px', 'important');
-          inputElem.title = symInfo.tooltip;
-          inputElem.classList.add('matrix-badge-cell', 'matrix-leave-badge');
-          const tdElem = inputElem.closest('td');
-          if (tdElem) tdElem.style.setProperty('background-color', symInfo.bg, 'important');
-        } else if (symInfo) {
-          inputElem.classList.remove('matrix-leave-badge');
-          inputElem.style.removeProperty('font-size');
-          inputElem.style.setProperty('background-color', symInfo.bg, 'important');
-          inputElem.style.setProperty('color', symInfo.text, 'important');
-          inputElem.style.setProperty('border', `1px solid ${symInfo.border}`, 'important');
-          inputElem.style.setProperty('font-weight', '900', 'important');
-          inputElem.title = symInfo.tooltip;
-          inputElem.classList.add('matrix-badge-cell');
-        } else {
-          inputElem.classList.remove('matrix-leave-badge');
-          inputElem.style.removeProperty('font-size');
+        // Luôn cập nhật mốc đã lưu thành công lên máy chủ để không bị sót chỉnh sửa mới hơn
+        inputElem.dataset.oldValue = displayAfterSave;
+        const liveRawNow = String(inputElem.value || '').trim();
+        const liveNowResolved = resolveReportingCell(liveRawNow, taskCtx);
+        if (String(liveNowResolved.value) === String(valToCache)) {
+          inputElem.value = displayAfterSave;
+          applyMatrixCellInputVisual(inputElem, symInfo);
+        } else if (document.activeElement !== inputElem && !(isWarehousePersonalVehicleCountTask(taskCtx) && /[.,/\-\s]$/.test(liveRawNow))) {
+          setTimeout(() => {
+            if (document.body.contains(inputElem)) {
+              const latestNow = resolveReportingCell(inputElem.value, taskCtx);
+              const latestOld = resolveReportingCell(inputElem.dataset.oldValue || '', taskCtx);
+              if (String(latestNow.value) !== String(latestOld.value)) {
+                saveSingleMatrixCellReport(taskId, userId, dayNum, String(inputElem.value || '').trim(), inputElem);
+              }
+            }
+          }, 0);
         }
 
         // Đồng bộ giá trị mới vào cả fullPeriodMatrixCache, currentMatrixData và localStorage
@@ -23002,7 +23375,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               const matchedTask = grp.tasks.find(t => t.taskId === taskId);
               if (matchedTask) {
                 matchedTask.dailyValues[dayNum] = valToCache;
-                matchedTask.monthTotal = calculateSmartRowTotalClient(matchedTask.dailyValues, targetCache.dayCols);
+                matchedTask.monthTotal = calculateSmartRowTotalClient(matchedTask.dailyValues, targetCache.dayCols, buildMatrixTaskContext(grp, matchedTask));
               }
             });
           }
@@ -23686,7 +24059,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const taskMap = new Map();
       activeMatrix.staffGroups.forEach(grp => {
         (grp.tasks || []).forEach(t => {
-          taskMap.set(Number(t.taskId), t);
+          taskMap.set(Number(t.taskId), { task: t, taskCtx: buildMatrixTaskContext(grp, t) });
         });
       });
 
@@ -23700,18 +24073,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         seenTaskDay.add(cellKey);
 
         if (unsyncedLocal[cellKey] || activeEditingKey === cellKey) continue;
-        const taskObj = taskMap.get(Number(r.task_id));
-        if (!taskObj) continue;
+        const entry = taskMap.get(Number(r.task_id));
+        if (!entry || !entry.task) continue;
 
-        let dbVal = '';
-        if (r.num_val !== null && r.num_val !== undefined) dbVal = r.num_val;
-        else if (r.sym_val !== null && r.sym_val !== undefined && r.sym_val !== '') dbVal = r.sym_val;
-        else if (r.text_val !== null && r.text_val !== undefined && r.text_val !== '') dbVal = r.text_val;
-
-        const curVal = (taskObj.dailyValues && taskObj.dailyValues[dayNum] !== undefined && taskObj.dailyValues[dayNum] !== null)
-          ? taskObj.dailyValues[dayNum]
+        const dbResolved = resolveReportingRecord(r, entry.taskCtx);
+        const curRaw = (entry.task.dailyValues && entry.task.dailyValues[dayNum] !== undefined && entry.task.dailyValues[dayNum] !== null)
+          ? entry.task.dailyValues[dayNum]
           : '';
-        if (String(curVal).trim() !== String(dbVal).trim()) {
+        const curResolved = resolveReportingCell(curRaw, entry.taskCtx);
+        if (String(curResolved.value) !== String(dbResolved.value)) {
           return true;
         }
       }
@@ -24843,18 +25213,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           let lastActiveValDisplay = '';
           let todayValDisplay = '';
 
+          const taskCtx = buildMatrixTaskContext(grp, t);
           dayCols.forEach(dc => {
-            const raw = dailyValues[dc.colIndex];
-            const strVal = (raw !== undefined && raw !== null) ? String(raw).trim() : '';
-            const isValidEntry = (strVal !== '' && strVal !== '-' && strVal !== '·' && strVal !== '0');
-            const isLeave = isValidEntry && isLeaveSymbolValue(strVal);
+            const resolved = resolveReportingCell(dailyValues[dc.colIndex], taskCtx);
+            const isValidEntry = (resolved.kind !== 'empty');
+            const isLeave = (resolved.kind === 'symbol' && !!(resolved.symInfo && resolved.symInfo.isLeave));
             const isWork = isValidEntry && !isLeave;
             const isEval = dc.dayNum <= targetDayNum;
             const isToday = isCurrentPeriod && (dc.dayNum === currentDayNum);
 
             if (isToday && isValidEntry) {
-              const sym = getSmartSymbolInfo(strVal);
-              todayValDisplay = sym ? sym.code : (!t.isTextMode && !isNaN(parseFloat(strVal.replace(/,/g, ''))) ? formatNumberWithCommas(parseFloat(strVal.replace(/,/g, ''))) : strVal);
+              todayValDisplay = resolved.display;
             }
 
             if (isLeave && isEval) {
@@ -24866,10 +25235,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               if (isEval) {
                 activeDaysEval++;
                 lastActiveLabel = dc.label;
-                lastActiveValDisplay = strVal;
+                lastActiveValDisplay = resolved.display;
               }
-              const cleanNum = parseFloat(strVal.replace(/,/g, ''));
-              if (!t.isTextMode && !isNaN(cleanNum)) {
+              if (resolved.kind === 'number' && (!t.isTextMode || isWarehousePersonalVehicleCountTask(taskCtx))) {
+                const cleanNum = resolved.value;
                 if (isEval) {
                   numericSumEval += cleanNum;
                   numericCountEval++;
@@ -25451,6 +25820,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               key: `t_${gIdx}_${tIdx}_${t.taskId || tIdx}`,
               taskId: t.taskId,
               taskName: tName,
+              guide: t.guide || '',
+              isShared: !!grp.isShared,
+              isPersonalInShared: isPersonalInShared,
+              isWarehousePersonalVehicleTask: isWarehousePersonalVehicleCountTask(buildMatrixTaskContext(grp, t)),
               isTextMode: !!t.isTextMode,
               dailyValues: t.dailyValues || {},
               monthTotal: t.monthTotal,
@@ -25539,10 +25912,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           let lastActiveValStr = '-';
 
           dayCols.forEach(dc => {
-            const raw = curTask.dailyValues[dc.colIndex];
-            const strVal = (raw !== undefined && raw !== null) ? String(raw).trim() : '';
-            const isValid = (strVal !== '' && strVal !== '-' && strVal !== '·' && strVal !== '0');
-            const isLeave = isValid && isLeaveSymbolValue(strVal);
+            const resolved = resolveReportingCell(curTask.dailyValues[dc.colIndex], curTask);
+            const isValid = (resolved.kind !== 'empty');
+            const isLeave = (resolved.kind === 'symbol' && !!(resolved.symInfo && resolved.symInfo.isLeave));
             const isWork = isValid && !isLeave;
             const isEval = dc.dayNum <= targetDayNum;
 
@@ -25557,11 +25929,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               if (isEval) activeDaysEvalCount++;
               if (isCurrentPeriod && dc.dayNum === currentDayNum) todayActiveWorkFlag = 1;
               lastActiveDay = dc.label;
-              lastActiveValStr = strVal;
+              lastActiveValStr = resolved.display;
 
-              const cleanStr = strVal.replace(/,/g, '').trim();
-              const num = parseFloat(cleanStr);
-              if (!isNaN(num) && !curTask.isTextMode) {
+              if (resolved.kind === 'number' && (!curTask.isTextMode || curTask.isWarehousePersonalVehicleTask)) {
+                const num = resolved.value;
                 numericSum += num;
                 numericCount++;
                 if (num > maxVal) {
@@ -25664,10 +26035,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
           let html = '';
           dayCols.forEach(dc => {
-            const raw = curTask.dailyValues[dc.colIndex];
-            const strVal = (raw !== undefined && raw !== null) ? String(raw).trim() : '';
-            const isLeave = isLeaveSymbolValue(strVal);
-            const hasData = (strVal !== '' && strVal !== '-' && strVal !== '·' && strVal !== '0' && !isLeave);
+            const resolved = resolveReportingCell(curTask.dailyValues[dc.colIndex], curTask);
+            const isLeave = (resolved.kind === 'symbol' && !!(resolved.symInfo && resolved.symInfo.isLeave));
+            const hasData = (resolved.kind !== 'empty' && !isLeave);
             const st = dayStatusByCol[dc.colIndex] || {};
             const isToday = st.isToday;
             const isFuture = st.isFuture;
@@ -25680,56 +26050,45 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             let statusTooltipLine = 'Chưa phát sinh số liệu';
 
             if (hasData) {
-              if (!curTask.isTextMode) {
-                const num = parseFloat(strVal.replace(/,/g, ''));
-                if (!isNaN(num)) {
-                  displayVal = formatNumberWithCommas(num);
-                  const isPeak = (num === maxVal && maxVal > 0);
-                  heightPercent = maxVal > 0 ? Math.max(16, Math.round((num / maxVal) * 65) + 12) : 16;
-                  statusTooltipLine = `Số liệu nhập vào: ${displayVal}`;
+              if (resolved.kind === 'number' && (!curTask.isTextMode || curTask.isWarehousePersonalVehicleTask)) {
+                const num = resolved.value;
+                displayVal = resolved.display;
+                const isPeak = (num === maxVal && maxVal > 0);
+                heightPercent = maxVal > 0 ? Math.max(16, Math.round((num / maxVal) * 65) + 12) : 16;
+                statusTooltipLine = `Số liệu nhập vào: ${displayVal}`;
 
-                  if (isPeak) {
-                    barColor = 'bg-gradient-to-t from-amber-500 to-amber-400 group-hover:from-amber-600 shadow-xs shadow-amber-500/25';
-                    topLabelHtml = `<span class="text-[10px] font-num font-black text-amber-800 leading-none">${displayVal}</span>`;
-                  } else if (isToday) {
-                    barColor = 'bg-gradient-to-t from-emerald-600 to-teal-500 ring-2 ring-emerald-500 ring-offset-1 shadow-xs';
-                    topLabelHtml = `<span class="text-[10px] font-num font-black text-emerald-800 leading-none">${displayVal}</span>`;
-                  } else {
-                    barColor = 'bg-gradient-to-t from-emerald-500 to-teal-400 group-hover:from-emerald-600 shadow-xs shadow-emerald-500/20';
-                    topLabelHtml = `<span class="text-[9px] font-num font-bold text-slate-700 leading-none">${displayVal}</span>`;
-                  }
+                if (isPeak) {
+                  barColor = 'bg-gradient-to-t from-amber-500 to-amber-400 group-hover:from-amber-600 shadow-xs shadow-amber-500/25';
+                  topLabelHtml = `<span class="text-[10px] font-num font-black text-amber-800 leading-none">${displayVal}</span>`;
+                } else if (isToday) {
+                  barColor = 'bg-gradient-to-t from-emerald-600 to-teal-500 ring-2 ring-emerald-500 ring-offset-1 shadow-xs';
+                  topLabelHtml = `<span class="text-[10px] font-num font-black text-emerald-800 leading-none">${displayVal}</span>`;
                 } else {
-                  const symInfo = getSmartSymbolInfo(strVal);
-                  heightPercent = 18;
-                  barColor = isToday
-                    ? 'bg-gradient-to-t from-teal-500 to-emerald-400 ring-2 ring-emerald-400 shadow-xs'
-                    : 'bg-teal-400/80 group-hover:bg-teal-500';
-                  displayVal = symInfo ? symInfo.code : strVal;
-                  statusTooltipLine = `Ký hiệu ghi nhận: ${symInfo ? `${symInfo.code} (${symInfo.title})` : strVal}`;
-                  topLabelHtml = symInfo
-                    ? `<span class="inline-flex items-center justify-center px-1 py-0.5 rounded text-[8.5px] font-black border leading-none shadow-2xs" style="background-color: ${symInfo.bg}; color: ${symInfo.text}; border-color: ${symInfo.border};">${symInfo.code}</span>`
-                    : `<span class="text-[9px] font-black text-teal-800 px-1 py-0.5 rounded bg-teal-100 border border-teal-300 leading-none shadow-2xs">${escapeHtml(displayVal)}</span>`;
+                  barColor = 'bg-gradient-to-t from-emerald-500 to-teal-400 group-hover:from-emerald-600 shadow-xs shadow-emerald-500/20';
+                  topLabelHtml = `<span class="text-[9px] font-num font-bold text-slate-700 leading-none">${displayVal}</span>`;
                 }
               } else {
-                const symInfo = getSmartSymbolInfo(strVal);
+                const symInfo = resolved.symInfo;
                 heightPercent = 18;
                 barColor = isToday
                   ? 'bg-gradient-to-t from-teal-600 to-emerald-500 ring-2 ring-emerald-400 shadow-xs'
-                  : 'bg-gradient-to-t from-teal-500 to-emerald-400 group-hover:from-teal-600';
-                displayVal = symInfo ? symInfo.code : strVal;
-                statusTooltipLine = `Ký hiệu hoàn thành: ${symInfo ? `${symInfo.code} (${symInfo.title})` : strVal}`;
+                  : 'bg-teal-400/80 group-hover:bg-teal-500';
+                displayVal = resolved.display;
+                statusTooltipLine = `Ký hiệu ghi nhận: ${symInfo ? `${symInfo.code} (${symInfo.title})` : displayVal}`;
                 topLabelHtml = symInfo
                   ? `<span class="inline-flex items-center justify-center px-1 py-0.5 rounded text-[8.5px] font-black border leading-none shadow-2xs" style="background-color: ${symInfo.bg}; color: ${symInfo.text}; border-color: ${symInfo.border};">${symInfo.code}</span>`
                   : `<span class="text-[9px] font-black text-teal-800 px-1 py-0.5 rounded bg-teal-100 border border-teal-300 leading-none shadow-2xs">${escapeHtml(displayVal)}</span>`;
               }
             } else if (isLeave) {
-              const symInfo = getSmartSymbolInfo(strVal);
-              const code = symInfo ? symInfo.code : strVal.toUpperCase();
-              displayVal = symInfo ? `${symInfo.code} (${symInfo.title || 'Nghỉ'})` : strVal;
+              const symInfo = resolved.symInfo;
+              const code = symInfo ? symInfo.code : resolved.display.toUpperCase();
+              displayVal = symInfo ? `${symInfo.code} (${symInfo.title || 'Nghỉ'})` : resolved.display;
               statusTooltipLine = `Nghỉ theo quy chuẩn: ${displayVal}`;
               heightPercent = 18;
-              barColor = 'bg-indigo-100/90 border border-indigo-300/90 group-hover:bg-indigo-200/90';
-              topLabelHtml = `<span class="inline-flex items-center justify-center px-1 py-0.2 rounded text-[8px] font-black bg-indigo-50 text-indigo-800 border border-indigo-200 leading-none">${escapeHtml(code)}</span>`;
+              barColor = (symInfo && symInfo.badgeClass) ? `${symInfo.badgeClass} border` : 'bg-indigo-100/90 border border-indigo-300/90 group-hover:bg-indigo-200/90';
+              topLabelHtml = symInfo
+                ? `<span class="inline-flex items-center justify-center px-1 py-0.2 rounded text-[8px] font-black border leading-none" style="background-color: ${symInfo.bg}; color: ${symInfo.text}; border-color: ${symInfo.border};">${escapeHtml(code)}</span>`
+                : `<span class="inline-flex items-center justify-center px-1 py-0.2 rounded text-[8px] font-black bg-indigo-50 text-indigo-800 border border-indigo-200 leading-none">${escapeHtml(code)}</span>`;
             } else if (isMissingEval) {
               heightPercent = 20;
               barColor = 'bg-rose-50 border border-dashed border-rose-400 group-hover:bg-rose-100';
@@ -26007,15 +26366,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const symMap = new Map();
       for (const task of (tasks || [])) {
         const rawVal = task && task.dailyValues ? task.dailyValues[dc.colIndex] : undefined;
-        if (rawVal === undefined || rawVal === null) continue;
-        const s = String(rawVal).trim();
-        if (!s || s === '-' || s === '·' || s === '0') continue;
+        const resolved = resolveReportingCell(rawVal, task);
+        if (resolved.kind === 'empty') continue;
 
         result.loggedTasksCount++;
-        if (isLeaveSymbolValue(s)) {
-          const info = (typeof getSmartSymbolInfo === 'function') ? getSmartSymbolInfo(s) : null;
-          let code = String((info && info.code) || s).trim().toUpperCase().normalize('NFC');
-          if (code === 'O') code = 'Ô';
+        if (resolved.kind === 'symbol' && resolved.symInfo && resolved.symInfo.isLeave) {
+          const info = resolved.symInfo;
+          let code = getExactStandardSymbolCode((info && info.code) || resolved.display) || String((info && info.code) || resolved.display).trim().toUpperCase().normalize('NFC');
           const meta = symbolCatalog[code];
           if (!symMap.has(code)) {
             symMap.set(code, {
@@ -26054,9 +26411,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const dayEntry = days.get(dayKey);
         const rawList = Array.isArray(d.symbols) && d.symbols.length > 0 ? d.symbols : (d.code ? [d] : []);
         for (const raw of rawList) {
-          let code = String(typeof raw === 'string' ? raw : (raw && raw.code ? raw.code : '')).trim().toUpperCase().normalize('NFC');
-          if (!code) continue;
-          if (code === 'O') code = 'Ô';
+          const rawCodeStr = String(typeof raw === 'string' ? raw : (raw && raw.code ? raw.code : '')).trim();
+          if (!rawCodeStr) continue;
+          let code = getExactStandardSymbolCode(rawCodeStr) || rawCodeStr.toUpperCase().normalize('NFC');
           const meta = symbolCatalog[code];
           dayEntry.symbols.set(code, {
             code,
@@ -27387,10 +27744,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               let hasNumericValuesInRow = false;
               let rowNumericSum = 0;
 
+              const excelTaskCtx = buildMatrixTaskContext(grp, t);
+              const isExcelWhVehicle = isWarehousePersonalVehicleCountTask(excelTaskCtx);
               dayCols.forEach((dc, dayIdx) => {
-                const staffLeaveSym = grp.tasks
-                  .map(tsk => getSmartSymbolInfo(tsk.dailyValues[dc.colIndex]))
-                  .find(s => s && s.isLeave);
+                const staffLeaveSym = getGroupMergedLeaveSymbol(grp, dc.colIndex);
 
                 if (staffLeaveSym && staffTaskCount > 1) {
                   // Ngày nghỉ gộp cột trong Excel: Dòng đầu nhận ký hiệu, các dòng sau để trống để chuẩn bị mergeCells
@@ -27402,29 +27759,20 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                   return;
                 }
 
-                const val = t.dailyValues[dc.colIndex];
-                if (val !== undefined && val !== null && String(val).trim() !== '') {
-                  let strVal = String(val).trim();
-                  if (strVal === '0' || strVal === '-' || strVal === '·') {
-                    rowData.push('');
-                  } else {
-                    const num = parseFloat(strVal.replace(/,/g, ''));
-                    if (!isNaN(num) && !t.isTextMode) {
-                      if (num === 0) {
-                        rowData.push('');
-                      } else {
-                        rowData.push(num);
-                        hasNumericValuesInRow = true;
-                        rowNumericSum += num;
-                        dailyNumericSums[dayIdx] += num;
-                        grandNumericTotal += num;
-                      }
-                    } else {
-                      rowData.push(strVal.toUpperCase());
-                    }
-                  }
-                } else {
+                const resolvedCell = resolveReportingCell(t.dailyValues[dc.colIndex], excelTaskCtx);
+                if (resolvedCell.kind === 'empty') {
                   rowData.push('');
+                } else if (resolvedCell.kind === 'number' && (!t.isTextMode || isExcelWhVehicle)) {
+                  const num = resolvedCell.value;
+                  rowData.push(num);
+                  hasNumericValuesInRow = true;
+                  rowNumericSum += num;
+                  dailyNumericSums[dayIdx] += num;
+                  grandNumericTotal += num;
+                } else if (resolvedCell.kind === 'symbol' && resolvedCell.symInfo) {
+                  rowData.push(resolvedCell.symInfo.code);
+                } else {
+                  rowData.push(resolvedCell.display.toUpperCase());
                 }
               });
 
@@ -27433,9 +27781,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               const endDayColLetter = getExcelColumnLetter(3 + dayCols.length);
 
               if (hasNumericValuesInRow) {
+                const roundedRowSum = Math.round(rowNumericSum * 1000000) / 1000000;
                 rowData.push({
                   formula: `SUM(${startDayColLetter}${currentRowNum}:${endDayColLetter}${currentRowNum})`,
-                  result: (typeof t.monthTotal === 'number' && t.monthTotal > 0) ? t.monthTotal : rowNumericSum
+                  result: roundedRowSum
                 });
               } else if (typeof t.monthTotal === 'number' && t.monthTotal > 0) {
                 rowData.push(t.monthTotal);
@@ -27505,7 +27854,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                     cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: sColor } };
                   } else if (typeof v === 'number') {
                     cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
-                    cell.numFmt = '#,##0';
+                    cell.numFmt = Number.isInteger(v) ? '#,##0' : '#,##0.##';
                   }
                 }
               });
@@ -27520,9 +27869,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
               // ================= GỘP CÁC Ô HÀNG DỌC CỦA NGÀY NGHỈ (7 KÝ HIỆU) VÀ CHỈ THỂ HIỆN 1 KÝ HIỆU TRONG EXCEL =================
               dayCols.forEach((dc, dayIdx) => {
-                const staffLeaveSym = grp.tasks
-                  .map(tsk => getSmartSymbolInfo(tsk.dailyValues[dc.colIndex]))
-                  .find(s => s && s.isLeave);
+                const staffLeaveSym = getGroupMergedLeaveSymbol(grp, dc.colIndex);
 
                 if (staffLeaveSym) {
                   const colNum = 4 + dayIdx;
@@ -27691,15 +28038,25 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const key = getDraftStorageKey();
         const draftData = {};
 
+        const formatDraftVal = (el, taskCtx) => {
+          const raw = (el.dataset && el.dataset.detailLeaveText) ? el.dataset.detailLeaveText : String(el.value || '').trim();
+          if (isWarehousePersonalVehicleCountTask(taskCtx) && /[.,/\-\s]$/.test(raw)) {
+            return raw;
+          }
+          const res = resolveReportingCell(raw, taskCtx);
+          if (res.kind === 'symbol' && res.textV) return res.textV;
+          return res.display;
+        };
+
         if (currentReportInputMode === 'day') {
           currentDayEntryTasks.forEach((t, idx) => {
             const el = document.getElementById(`dayInput_${idx}`);
-            if (el) draftData[idx] = el.value.trim();
+            if (el) draftData[idx] = formatDraftVal(el, t);
           });
         } else {
           currentTaskEntryDays.forEach((d, idx) => {
             const el = document.getElementById(`taskDayInput_${idx}`);
-            if (el) draftData[idx] = el.value.trim();
+            if (el) draftData[idx] = formatDraftVal(el, currentTaskEntryMeta);
           });
         }
 
@@ -27740,14 +28097,22 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           currentDayEntryTasks.forEach((t, idx) => {
             if (draftData[idx] !== undefined) {
               const el = document.getElementById(`dayInput_${idx}`);
-              if (el) { el.value = draftData[idx]; restoredCount++; }
+              if (el) {
+              el.value = draftData[idx];
+              handleModalReportInputBlur(el);
+              restoredCount++;
+            }
             }
           });
         } else {
           currentTaskEntryDays.forEach((d, idx) => {
             if (draftData[idx] !== undefined) {
               const el = document.getElementById(`taskDayInput_${idx}`);
-              if (el) { el.value = draftData[idx]; restoredCount++; }
+              if (el) {
+                el.value = draftData[idx];
+                handleModalReportInputBlur(el);
+                restoredCount++;
+              }
             }
           });
         }
@@ -27927,6 +28292,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (snap) {
           const p = JSON.parse(snap);
           if (p && p.staffGroups && p.staffGroups.length > 0) {
+            normalizeMatrixDataInPlace(p);
             periodMatrixMemoryCache.set(key, p);
             return p;
           }
@@ -27935,6 +28301,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (act) {
           const p = JSON.parse(act);
           if (p && p.staffGroups && p.staffGroups.length > 0) {
+            normalizeMatrixDataInPlace(p);
             periodMatrixMemoryCache.set(key, p);
             return p;
           }
@@ -27959,29 +28326,58 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function updateDayInputCellStatusLive(input) {
       if (!input) return;
       const val = (input.value || '').trim();
-      const hasVal = val !== '' && val !== '0' && val !== '-';
+      const isWhVehicle = !!(input.dataset && input.dataset.isWarehouseVehicleTask === 'true');
+      const resolved = resolveReportingCell(val, isWhVehicle ? { isWarehousePersonalVehicleTask: true } : null);
+      const hasVal = val !== '' && val !== '0' && val !== '-' && val !== '·';
+      const symInfo = resolved.symInfo;
       const container = input.parentElement;
       let checkIcon = container ? container.querySelector('.day-input-check-icon') : null;
 
-      if (hasVal) {
+      if (hasVal && symInfo && symInfo.isLeave) {
+        input.classList.remove('border-slate-300', 'bg-white', 'text-slate-800', 'border-emerald-500', 'bg-emerald-50/20', 'text-emerald-950');
+        input.classList.add('font-bold');
+        input.style.backgroundColor = symInfo.bg;
+        input.style.color = symInfo.text;
+        input.style.borderColor = symInfo.border;
+        input.style.paddingLeft = '1.75rem';
+        input.title = symInfo.tooltip || '';
+        if (!checkIcon && container) {
+          checkIcon = document.createElement('span');
+          checkIcon.className = 'day-input-check-icon absolute left-2.5 top-1/2 -translate-y-1/2 font-black text-xs pointer-events-none z-10';
+          checkIcon.innerText = '✓';
+          container.insertBefore(checkIcon, input);
+        }
+        if (checkIcon) {
+          checkIcon.style.color = symInfo.text;
+          checkIcon.classList.remove('hidden');
+        }
+      } else if (hasVal) {
         input.classList.remove('border-slate-300', 'bg-white', 'text-slate-800');
         input.classList.add('border-emerald-500', 'bg-emerald-50/20', 'text-emerald-950', 'font-bold');
+        input.style.backgroundColor = '';
+        input.style.color = '';
         input.style.borderColor = '#10b981';
         input.style.paddingLeft = '1.75rem';
+        input.title = symInfo ? (symInfo.tooltip || '') : '';
         if (!checkIcon && container) {
           checkIcon = document.createElement('span');
           checkIcon.className = 'day-input-check-icon absolute left-2.5 top-1/2 -translate-y-1/2 text-emerald-600 font-black text-xs pointer-events-none z-10';
           checkIcon.innerText = '✓';
           container.insertBefore(checkIcon, input);
         } else if (checkIcon) {
+          checkIcon.style.color = '';
           checkIcon.classList.remove('hidden');
         }
       } else {
         input.classList.add('border-slate-300', 'bg-white', 'text-slate-800');
         input.classList.remove('border-emerald-500', 'bg-emerald-50/20', 'text-emerald-950', 'font-bold');
+        input.style.backgroundColor = '';
+        input.style.color = '';
         input.style.borderColor = '';
         input.style.paddingLeft = '';
+        input.title = '';
         if (checkIcon) {
+          checkIcon.style.color = '';
           checkIcon.classList.add('hidden');
         }
       }
@@ -28194,7 +28590,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               else if (dr.sym_val) v = dr.sym_val;
               else if (dr.text_val) v = dr.text_val;
               if (v !== '' || directDayReportsMap[dr.task_id] === undefined || String(dr.user_id) === String(currentUser.id)) {
-                directDayReportsMap[dr.task_id] = v;
+                directDayReportsMap[dr.task_id] = dr;
               }
             });
           }
@@ -28230,10 +28626,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
           if (isMatch) {
             grp.tasks.forEach(t => {
-              let curVal = (directDayReportsMap[t.taskId] !== undefined)
-                ? directDayReportsMap[t.taskId]
-                : ((t.dailyValues && t.dailyValues[dateCol] !== undefined) ? t.dailyValues[dateCol] : "");
-              if (curVal === '-' || curVal === '·') curVal = "";
+              const taskCtx = buildMatrixTaskContext(grp, t);
+              const isWhVehicleTask = isWarehousePersonalVehicleCountTask(taskCtx);
+              const resolvedDay = (directDayReportsMap[t.taskId] !== undefined)
+                ? resolveReportingRecord(directDayReportsMap[t.taskId], taskCtx)
+                : resolveReportingCell((t.dailyValues && t.dailyValues[dateCol] !== undefined) ? t.dailyValues[dateCol] : "", taskCtx);
+              const curVal = resolvedDay.value;
 
               tasksForDay.push({
                 taskId: t.taskId,
@@ -28242,6 +28640,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                 colIndex: dateCol,
                 taskName: t.taskName,
                 guide: t.guide,
+                department: grp.department,
+                isShared: !!grp.isShared,
+                isPersonalInShared: !!grp.isPersonalInShared,
+                isWarehousePersonalVehicleTask: isWhVehicleTask,
                 isTextMode: t.isTextMode,
                 isSymbolTask: t.isSymbolTask,
                 currentValue: curVal,
@@ -28398,11 +28800,19 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
 
           if (isMatch) {
-            targetUserId = grp.userId || currentUser.id || 1;
+            const grpUid = grp.userId || currentUser.id || 1;
             grp.tasks.forEach(t => {
-              allTaskList.push(t);
+              const tCtx = buildMatrixTaskContext(grp, t);
+              const enriched = Object.assign({}, t, {
+                userId: grpUid,
+                department: grp.department,
+                isShared: !!grp.isShared,
+                isPersonalInShared: !!grp.isPersonalInShared,
+                isWarehousePersonalVehicleTask: isWarehousePersonalVehicleCountTask(tCtx)
+              });
+              allTaskList.push(enriched);
               if (targetRowIndex && t.rowIndex == targetRowIndex) {
-                targetTask = t;
+                targetTask = enriched;
               }
             });
           }
@@ -28413,6 +28823,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
 
         if (targetTask) {
+          targetUserId = targetTask.userId || currentUser.id || 1;
           currentTaskEntryMeta = targetTask;
           currentTaskEntryMeta.userId = targetUserId;
           document.getElementById('modeTaskCurrentTitle').innerText = targetTask.taskName;
@@ -28441,7 +28852,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                 else if (mr.sym_val) v = mr.sym_val;
                 else if (mr.text_val) v = mr.text_val;
                 if (v !== '' || directMonthReportsMap[dayNum] === undefined || String(mr.user_id) === String(currentUser.id)) {
-                  directMonthReportsMap[dayNum] = v;
+                  directMonthReportsMap[dayNum] = mr;
                 }
               });
             }
@@ -28450,16 +28861,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
 
           const days = activeData.dayCols.map(dc => {
-            let dVal = (directMonthReportsMap[dc.dayNum] !== undefined)
-              ? directMonthReportsMap[dc.dayNum]
-              : ((targetTask.dailyValues && targetTask.dailyValues[dc.colIndex] !== undefined) ? targetTask.dailyValues[dc.colIndex] : "");
-            if (dVal === '-' || dVal === '·') dVal = "";
+            const resolvedDay = (directMonthReportsMap[dc.dayNum] !== undefined)
+              ? resolveReportingRecord(directMonthReportsMap[dc.dayNum], targetTask)
+              : resolveReportingCell((targetTask.dailyValues && targetTask.dailyValues[dc.colIndex] !== undefined) ? targetTask.dailyValues[dc.colIndex] : "", targetTask);
             return {
               colIndex: dc.colIndex,
               dayNum: dc.dayNum,
               label: dc.label,
               isToday: dc.isToday,
-              value: dVal
+              value: resolvedDay.value
             };
           });
 
@@ -28522,8 +28932,16 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       res.tasks.forEach((t, idx) => {
         const item = document.createElement('div');
-        const hasVal = (t.currentValue !== undefined && t.currentValue !== null && String(t.currentValue).trim() !== '' && String(t.currentValue).trim() !== '0');
-        const formattedVal = t.isSymbolTask ? t.currentValue : formatNumberWithCommas(t.currentValue);
+        const resolvedTaskVal = resolveReportingCell(t.currentValue, t);
+        const hasVal = (resolvedTaskVal.kind !== 'empty');
+        const symTask = resolvedTaskVal.symInfo;
+        const isLeaveVal = !!(symTask && symTask.isLeave);
+        const formattedVal = resolvedTaskVal.display;
+        const isWhVehicleAttr = isWarehousePersonalVehicleCountTask(t) ? 'true' : 'false';
+        const inlineInputStyle = isLeaveVal
+          ? `background-color: ${symTask.bg}; color: ${symTask.text}; border-color: ${symTask.border};`
+          : (hasVal ? 'border-color: #10b981;' : '');
+        const checkStyle = isLeaveVal ? `style="color: ${symTask.text};"` : '';
 
         item.className = "modal-entry-card p-3 sm:p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition hover:bg-slate-100/70 select-none";
 
@@ -28532,8 +28950,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           inputControl = `
             <div class="w-full sm:w-72 flex items-center gap-1.5">
               <div class="relative flex-1">
-                ${hasVal ? `<span class="day-input-check-icon absolute left-2.5 top-1/2 -translate-y-1/2 text-emerald-600 font-black text-xs pointer-events-none z-10">✓</span>` : ''}
-                <input type="text" id="dayInput_${idx}" value="${formattedVal}" placeholder="${isReadOnly ? 'Chỉ xem' : 'Nhập báo cáo công việc'}" ${isReadOnly ? 'readonly disabled' : ''} oninput="triggerDraftAutosave(); updateDayInputCellStatusLive(this);" onkeydown="handleModalInputKeydown(event, ${idx}, 'dayInput_')" class="w-full h-10 ${hasVal ? 'pl-7 pr-8 border-2 border-emerald-500 bg-emerald-50/20 text-emerald-950 font-bold' : 'pl-3 pr-8 border border-slate-300 bg-white text-slate-800'} rounded-xl text-center sm:text-left font-bold text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none uppercase transition shadow-2xs placeholder:italic placeholder:font-normal placeholder:text-[11px] placeholder:text-slate-400 ${isReadOnly ? 'bg-slate-100 cursor-not-allowed' : ''}" style="${hasVal ? 'border-color: #10b981;' : ''}" />
+                ${hasVal ? `<span class="day-input-check-icon absolute left-2.5 top-1/2 -translate-y-1/2 ${isLeaveVal ? '' : 'text-emerald-600'} font-black text-xs pointer-events-none z-10" ${checkStyle}>✓</span>` : ''}
+                <input type="text" id="dayInput_${idx}" data-is-warehouse-vehicle-task="${isWhVehicleAttr}" value="${escapeHtml(formattedVal)}" placeholder="${isReadOnly ? 'Chỉ xem' : 'Nhập báo cáo công việc'}" ${isReadOnly ? 'readonly disabled' : ''} oninput="applyImmediateSymbolAliasOnInput(this); triggerDraftAutosave(); updateDayInputCellStatusLive(this);" onblur="handleModalReportInputBlur(this)" onkeydown="handleModalInputKeydown(event, ${idx}, 'dayInput_')" class="w-full h-10 ${hasVal ? 'pl-7 pr-8 border-2 font-bold' : 'pl-3 pr-8 border border-slate-300 bg-white text-slate-800'} ${hasVal && !isLeaveVal ? 'border-emerald-500 bg-emerald-50/20 text-emerald-950' : ''} rounded-xl text-center sm:text-left font-bold text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none uppercase transition shadow-2xs placeholder:italic placeholder:font-normal placeholder:text-[11px] placeholder:text-slate-400 ${isReadOnly ? 'bg-slate-100 cursor-not-allowed' : ''}" style="${inlineInputStyle}" />
                 ${!isReadOnly ? `
                   <button type="button" id="voiceBtn_day_${idx}" onclick="toggleVoiceInput('dayInput_${idx}', this)" class="absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 active:scale-95 transition cursor-pointer" title="Nói để nhập báo cáo">
                     <i class="fa-solid fa-microphone text-xs"></i>
@@ -28551,8 +28969,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           inputControl = `
             <div class="w-full sm:w-72 flex items-center gap-1.5">
               <div class="relative flex-1">
-                ${hasVal ? `<span class="day-input-check-icon absolute left-2.5 top-1/2 -translate-y-1/2 text-emerald-600 font-black text-xs pointer-events-none z-10">✓</span>` : ''}
-                <input type="text" id="dayInput_${idx}" value="${formattedVal}" placeholder="${isReadOnly ? 'Chỉ xem' : 'Nhập báo cáo công việc'}" ${isReadOnly ? 'readonly disabled' : ''} oninput="formatNumberInputLive(this); triggerDraftAutosave(); updateDayInputCellStatusLive(this);" onkeydown="handleModalInputKeydown(event, ${idx}, 'dayInput_')" class="w-full h-10 ${hasVal ? 'pl-7 pr-8 border-2 border-emerald-500 bg-emerald-50/20 text-emerald-950 font-bold' : 'pl-3 pr-8 border border-slate-300 bg-white text-slate-800'} rounded-xl text-xs sm:text-sm font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none transition shadow-2xs placeholder:italic placeholder:font-normal placeholder:text-[11px] placeholder:text-slate-400 ${isReadOnly ? 'bg-slate-100 cursor-not-allowed' : ''}" style="${hasVal ? 'border-color: #10b981;' : ''}" />
+                ${hasVal ? `<span class="day-input-check-icon absolute left-2.5 top-1/2 -translate-y-1/2 ${isLeaveVal ? '' : 'text-emerald-600'} font-black text-xs pointer-events-none z-10" ${checkStyle}>✓</span>` : ''}
+                <input type="text" id="dayInput_${idx}" data-is-warehouse-vehicle-task="${isWhVehicleAttr}" value="${escapeHtml(formattedVal)}" placeholder="${isReadOnly ? 'Chỉ xem' : 'Nhập báo cáo công việc'}" ${isReadOnly ? 'readonly disabled' : ''} oninput="formatNumberInputLive(this); triggerDraftAutosave(); updateDayInputCellStatusLive(this);" onblur="handleModalReportInputBlur(this)" onkeydown="handleModalInputKeydown(event, ${idx}, 'dayInput_')" class="w-full h-10 ${hasVal ? 'pl-7 pr-8 border-2 font-bold' : 'pl-3 pr-8 border border-slate-300 bg-white text-slate-800'} ${hasVal && !isLeaveVal ? 'border-emerald-500 bg-emerald-50/20 text-emerald-950' : ''} rounded-xl text-xs sm:text-sm font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none transition shadow-2xs placeholder:italic placeholder:font-normal placeholder:text-[11px] placeholder:text-slate-400 ${isReadOnly ? 'bg-slate-100 cursor-not-allowed' : ''}" style="${inlineInputStyle}" />
                 ${!isReadOnly ? `
                   <button type="button" id="voiceBtn_day_${idx}" onclick="toggleVoiceInput('dayInput_${idx}', this)" class="absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 active:scale-95 transition cursor-pointer" title="Nói để nhập số liệu">
                     <i class="fa-solid fa-microphone text-xs"></i>
@@ -28704,22 +29122,26 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const targetM = currentModalPeriodMonth || currentSelectedMonth;
       const targetY = currentModalPeriodYear || currentSelectedYear;
 
+      const isTaskWhVehicleAttr = isWarehousePersonalVehicleCountTask(task) ? 'true' : 'false';
       res.days.forEach((d, idx) => {
         const item = document.createElement('div');
-        const hasVal = (d.value !== undefined && d.value !== null && String(d.value).trim() !== '' && String(d.value).trim() !== '-' && String(d.value).trim() !== '0');
-        const sym = getSmartSymbolInfo(d.value);
+        const resolvedDay = resolveReportingCell(d.value, task);
+        const hasVal = (resolvedDay.kind !== 'empty');
+        const sym = resolvedDay.symInfo;
         const isLeave = !!(sym && sym.isLeave);
         const isFuture = isFutureDay(d.dayNum, targetM, targetY);
         const isDayReadOnly = isReadOnly || isFuture;
 
         let rowHighlightClass = "bg-white border-slate-200";
+        let rowInlineStyle = "";
         if (isFuture) {
           rowHighlightClass = "opacity-60 bg-slate-50/70 border-slate-200 cursor-not-allowed";
         } else if (d.isToday) {
           // Ngày hôm nay: Viền trái emerald nổi bật, nền xanh dịu, không bị gắt, cân đối hoàn hảo
           rowHighlightClass = "border-emerald-400 border-l-[3.5px] border-l-emerald-600 bg-emerald-50/35 shadow-xs";
         } else if (isLeave) {
-          rowHighlightClass = "border-teal-300 bg-teal-50/50";
+          rowHighlightClass = "border";
+          rowInlineStyle = `background-color: ${sym.bg}; border-color: ${sym.border};`;
         } else if (hasVal) {
           rowHighlightClass = "border-emerald-300/80 bg-emerald-50/20";
         } else {
@@ -28728,13 +29150,18 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
         // Layout cân đối, khoảng cách gap vừa vặn trên điện thoại
         item.className = `modal-entry-card p-2.5 sm:p-3 border rounded-2xl flex items-center justify-between gap-2 sm:gap-3 shadow-2xs hover:border-slate-300 transition select-none ${rowHighlightClass}`;
+        if (rowInlineStyle) item.setAttribute('style', rowInlineStyle);
         item.setAttribute('data-day-num', d.dayNum);
         if (d.isToday) {
           item.id = "taskEntryTodayRow";
         }
 
         const placeholderText = isFuture ? 'Chưa đến ngày' : (isReadOnly ? 'Chỉ xem' : 'Nhập báo cáo công việc');
-        const formattedVal = isSymbol ? d.value : formatNumberWithCommas(d.value);
+        const formattedVal = resolvedDay.display;
+        const inlineTaskInputStyle = isLeave
+          ? `background-color: ${sym.bg}; color: ${sym.text}; border-color: ${sym.border};`
+          : (hasVal ? 'border-color: #10b981;' : '');
+        const taskCheckStyle = isLeave ? `style="color: ${sym.text};"` : '';
 
         // Chiều rộng input tối ưu trên mobile: w-36 (144px) giúp cột thông tin bên trái luôn rộng rãi, không bị rớt dòng
         let inputControl = '';
@@ -28742,8 +29169,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           inputControl = `
             <div class="flex items-center gap-1.5 shrink-0">
               <div class="relative w-36 sm:w-56 shrink-0">
-                ${hasVal ? `<span class="day-input-check-icon absolute left-2.5 top-1/2 -translate-y-1/2 text-emerald-600 font-black text-xs pointer-events-none z-10">✓</span>` : ''}
-                <input type="text" id="taskDayInput_${idx}" data-day-num="${d.dayNum}" value="${formattedVal}" placeholder="${placeholderText}" ${isDayReadOnly ? 'readonly disabled' : ''} oninput="triggerDraftAutosave(); updateDayInputCellStatusLive(this); updateTaskModeReportAlertUI();" onkeydown="handleModalInputKeydown(event, ${idx}, 'taskDayInput_')" class="w-full h-9 ${hasVal ? 'pl-7 pr-7 border-2 border-emerald-500 bg-emerald-50/20 text-emerald-950 font-bold' : 'pl-2.5 pr-7 border border-slate-300 bg-white text-slate-800'} rounded-xl text-center sm:text-left font-bold text-xs sm:text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none uppercase transition placeholder:italic placeholder:font-normal placeholder:text-[11px] placeholder:text-slate-400 ${isDayReadOnly ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''}" style="${hasVal ? 'border-color: #10b981;' : ''}" />
+                ${hasVal ? `<span class="day-input-check-icon absolute left-2.5 top-1/2 -translate-y-1/2 ${isLeave ? '' : 'text-emerald-600'} font-black text-xs pointer-events-none z-10" ${taskCheckStyle}>✓</span>` : ''}
+                <input type="text" id="taskDayInput_${idx}" data-day-num="${d.dayNum}" data-is-warehouse-vehicle-task="${isTaskWhVehicleAttr}" value="${escapeHtml(formattedVal)}" placeholder="${placeholderText}" ${isDayReadOnly ? 'readonly disabled' : ''} oninput="applyImmediateSymbolAliasOnInput(this); triggerDraftAutosave(); updateDayInputCellStatusLive(this); updateTaskModeReportAlertUI();" onblur="handleModalReportInputBlur(this)" onkeydown="handleModalInputKeydown(event, ${idx}, 'taskDayInput_')" class="w-full h-9 ${hasVal ? 'pl-7 pr-7 border-2 font-bold' : 'pl-2.5 pr-7 border border-slate-300 bg-white text-slate-800'} ${hasVal && !isLeave ? 'border-emerald-500 bg-emerald-50/20 text-emerald-950' : ''} rounded-xl text-center sm:text-left font-bold text-xs sm:text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none uppercase transition placeholder:italic placeholder:font-normal placeholder:text-[11px] placeholder:text-slate-400 ${isDayReadOnly ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''}" style="${inlineTaskInputStyle}" />
                 ${!isDayReadOnly ? `
                   <button type="button" id="voiceBtn_task_${idx}" onclick="toggleVoiceInput('taskDayInput_${idx}', this)" class="absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 active:scale-95 transition cursor-pointer" title="Nói để nhập báo cáo">
                     <i class="fa-solid fa-microphone text-[10px]"></i>
@@ -28756,8 +29183,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           inputControl = `
             <div class="flex items-center gap-1.5 shrink-0">
               <div class="relative w-36 sm:w-56 shrink-0">
-                ${hasVal ? `<span class="day-input-check-icon absolute left-2.5 top-1/2 -translate-y-1/2 text-emerald-600 font-black text-xs pointer-events-none z-10">✓</span>` : ''}
-                <input type="text" id="taskDayInput_${idx}" data-day-num="${d.dayNum}" value="${formattedVal}" placeholder="${placeholderText}" ${isDayReadOnly ? 'readonly disabled' : ''} oninput="formatNumberInputLive(this); triggerDraftAutosave(); updateDayInputCellStatusLive(this); updateTaskModeReportAlertUI();" onkeydown="handleModalInputKeydown(event, ${idx}, 'taskDayInput_')" class="w-full h-9 ${hasVal ? 'pl-7 pr-7 border-2 border-emerald-500 bg-emerald-50/20 text-emerald-950 font-bold' : 'pl-2.5 pr-7 border border-slate-300 bg-slate-50 text-slate-800'} rounded-xl text-xs sm:text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition placeholder:italic placeholder:font-normal placeholder:text-[11px] placeholder:text-slate-400 ${isDayReadOnly ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''}" style="${hasVal ? 'border-color: #10b981;' : ''}" />
+                ${hasVal ? `<span class="day-input-check-icon absolute left-2.5 top-1/2 -translate-y-1/2 ${isLeave ? '' : 'text-emerald-600'} font-black text-xs pointer-events-none z-10" ${taskCheckStyle}>✓</span>` : ''}
+                <input type="text" id="taskDayInput_${idx}" data-day-num="${d.dayNum}" data-is-warehouse-vehicle-task="${isTaskWhVehicleAttr}" value="${escapeHtml(formattedVal)}" placeholder="${placeholderText}" ${isDayReadOnly ? 'readonly disabled' : ''} oninput="formatNumberInputLive(this); triggerDraftAutosave(); updateDayInputCellStatusLive(this); updateTaskModeReportAlertUI();" onblur="handleModalReportInputBlur(this)" onkeydown="handleModalInputKeydown(event, ${idx}, 'taskDayInput_')" class="w-full h-9 ${hasVal ? 'pl-7 pr-7 border-2 font-bold' : 'pl-2.5 pr-7 border border-slate-300 bg-slate-50 text-slate-800'} ${hasVal && !isLeave ? 'border-emerald-500 bg-emerald-50/20 text-emerald-950' : ''} rounded-xl text-xs sm:text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition placeholder:italic placeholder:font-normal placeholder:text-[11px] placeholder:text-slate-400 ${isDayReadOnly ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''}" style="${inlineTaskInputStyle}" />
                 ${!isDayReadOnly ? `
                   <button type="button" id="voiceBtn_task_${idx}" onclick="toggleVoiceInput('taskDayInput_${idx}', this)" class="absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 active:scale-95 transition cursor-pointer" title="Nói để nhập số liệu">
                     <i class="fa-solid fa-microphone text-[10px]"></i>
@@ -28928,7 +29355,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
       currentDayEntryTasks.forEach((t, idx) => {
         const el = document.getElementById(`dayInput_${idx}`);
-        if (el) el.value = val;
+        if (el) {
+          el.value = val;
+          updateDayInputCellStatusLive(el);
+        }
       });
       triggerDraftAutosave();
     }
@@ -28984,54 +29414,104 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
 
         updates = currentDayEntryTasks.map((t, idx) => {
-          let val = document.getElementById(`dayInput_${idx}`).value.trim().replace(/,/g, '');
-          if (val === '0') val = '';
+          const inp = document.getElementById(`dayInput_${idx}`);
+          const displayValNow = inp ? String(inp.value || '').trim() : '';
+          const rawVal = (inp && inp.dataset && inp.dataset.detailLeaveText) ? inp.dataset.detailLeaveText : displayValNow;
+          const prevRes = resolveReportingCell(t.currentValue ?? t.currentVal ?? '', t);
+          const resolved = resolveReportingCell(rawVal, t);
+          const wasExplicitClear = !!(inp && inp.dataset && inp.dataset.explicitScopedClear === 'true');
+          if (inp) inp.value = resolved.display;
+          const didChange = (String(prevRes.value) !== String(resolved.value)) || (String(prevRes.textV || '') !== String(resolved.textV || ''));
           return {
             taskId: t.taskId,
             userId: t.userId,
             reportDate: curDate,
             dayNum: targetDay,
-            value: val
+            rawValue: rawVal,
+            value: resolved.value,
+            resolved: resolved,
+            taskCtx: t,
+            didChange: didChange,
+            isExplicitScopedSubmit: isWarehousePersonalVehicleCountTask(t) && (resolved.kind === 'number' || ((rawVal !== '' || wasExplicitClear) && resolved.kind === 'empty'))
           };
         });
       } else {
         if (!currentTaskEntryMeta || currentTaskEntryDays.length === 0) return;
         const mFormatted = (targetMonth < 10 ? '0' : '') + targetMonth;
+        const isMetaWhVehicle = isWarehousePersonalVehicleCountTask(currentTaskEntryMeta);
 
         updates = currentTaskEntryDays
           .filter(d => !isFutureDay(d.dayNum, targetMonth, targetYear))
           .map((d, idx) => {
             const inp = document.getElementById(`taskDayInput_${idx}`);
-            let val = inp ? inp.value.trim().replace(/,/g, '') : '';
-            if (val === '0') val = '';
+            const displayValNow = inp ? String(inp.value || '').trim() : '';
+            const rawVal = (inp && inp.dataset && inp.dataset.detailLeaveText) ? inp.dataset.detailLeaveText : displayValNow;
+            const prevRes = resolveReportingCell(d.value ?? '', currentTaskEntryMeta);
+            const resolved = resolveReportingCell(rawVal, currentTaskEntryMeta);
+            const wasExplicitClear = !!(inp && inp.dataset && inp.dataset.explicitScopedClear === 'true');
+            if (inp) inp.value = resolved.display;
             const dFormatted = (d.dayNum < 10 ? '0' : '') + d.dayNum;
+            const didChange = (String(prevRes.value) !== String(resolved.value)) || (String(prevRes.textV || '') !== String(resolved.textV || ''));
             return {
               taskId: currentTaskEntryMeta.taskId,
               userId: currentTaskEntryMeta.userId,
               reportDate: `${targetYear}-${mFormatted}-${dFormatted}`,
               dayNum: d.dayNum,
-              value: val
+              rawValue: rawVal,
+              value: resolved.value,
+              resolved: resolved,
+              taskCtx: currentTaskEntryMeta,
+              didChange: didChange,
+              isExplicitScopedSubmit: isMetaWhVehicle && (resolved.kind === 'number' || ((rawVal !== '' || wasExplicitClear) && resolved.kind === 'empty'))
             };
           });
       }
 
-      // ĐỒNG BỘ 7 KÝ HIỆU NGÀY NGHỈ (P, Ô, CT, VR, HT, H, L):
-      // Khi điền ký hiệu nghỉ ở 1 ô thì cả cột ngày đó của nhân sự được gộp lại và đồng bộ cho tất cả đầu việc
+      // ĐỒNG BỘ 7 KÝ HIỆU NGÀY NGHỈ (P/F, Ô, CT, VR, HT, H, L):
+      // Ưu tiên ký hiệu nghỉ MỚI NHẬP trong lượt lưu này để tránh ký hiệu cũ ở dòng khác ghi đè lên ký hiệu mới,
+      // và bảo toàn dòng Tổng số xe phát hàng trong ngày nếu đã nhập số hoặc chủ động xóa/0 trong lượt lưu này.
       const activeDataForModal = periodMatrixMemoryCache.get(targetYear + '_' + targetMonth) || fullPeriodMatrixCache || currentMatrixData;
       if (activeDataForModal && activeDataForModal.staffGroups) {
         const leaveUpdates = [];
+        const hasAnyChangedLeaveForGroupDay = new Set();
         updates.forEach(u => {
-          const sym = getSmartSymbolInfo(u.value);
+          const sym = u.resolved ? u.resolved.symInfo : getSmartSymbolInfo(u.value);
+          if (u.didChange && sym && sym.isLeave) {
+            const staffGrp = activeDataForModal.staffGroups.find(g => (g.tasks || []).some(t => t.taskId === u.taskId));
+            if (staffGrp) hasAnyChangedLeaveForGroupDay.add(`${staffGrp.userId}_${u.dayNum}`);
+          }
+        });
+        updates.forEach(u => {
+          const sym = u.resolved ? u.resolved.symInfo : getSmartSymbolInfo(u.value);
           if (sym && sym.isLeave) {
             const staffGrp = activeDataForModal.staffGroups.find(g => (g.tasks || []).some(t => t.taskId === u.taskId));
             if (staffGrp && staffGrp.tasks.length > 1) {
+              const groupDayKey = `${staffGrp.userId}_${u.dayNum}`;
+              // Nếu nhóm đã có ký hiệu nghỉ mới được sửa trong lượt này, không để ký hiệu cũ chưa sửa ghi đè ngược lại
+              if (hasAnyChangedLeaveForGroupDay.has(groupDayKey) && !u.didChange) {
+                return;
+              }
               staffGrp.tasks.forEach(t => {
+                const siblingCtx = buildMatrixTaskContext(staffGrp, t);
+                const existingUpd = updates.find(x => x.taskId === t.taskId && x.dayNum === u.dayNum);
+                if (existingUpd && (existingUpd.isExplicitScopedSubmit || (existingUpd.resolved && existingUpd.resolved.kind === 'number'))) {
+                  return;
+                }
+                const existingMatrixVal = resolveReportingCell(t.dailyValues ? t.dailyValues[u.dayNum] : '', siblingCtx);
+                if (!existingUpd && isWarehousePersonalVehicleCountTask(siblingCtx) && existingMatrixVal.kind === 'number') {
+                  return;
+                }
+                const leaveSource = (Number(t.taskId) === Number(u.taskId) && u.resolved && u.resolved.textV) ? u.resolved.textV : sym.code;
+                const leaveRes = resolveReportingCell(leaveSource, siblingCtx);
                 leaveUpdates.push({
                   taskId: t.taskId,
                   userId: staffGrp.userId || u.userId,
                   reportDate: u.reportDate,
                   dayNum: u.dayNum,
-                  value: sym.code
+                  rawValue: leaveSource,
+                  value: leaveRes.value,
+                  resolved: leaveRes,
+                  taskCtx: siblingCtx
                 });
               });
             }
@@ -29042,6 +29522,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             const existingIdx = updates.findIndex(x => x.taskId === lu.taskId && x.dayNum === lu.dayNum);
             if (existingIdx >= 0) {
               updates[existingIdx].value = lu.value;
+              updates[existingIdx].resolved = lu.resolved;
             } else {
               updates.push(lu);
             }
@@ -29078,11 +29559,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             targetCache.staffGroups.forEach(grp => {
               const matchedTask = grp.tasks.find(t => t.taskId === u.taskId);
               if (matchedTask) {
-                const symInfo = getSmartSymbolInfo(u.value);
-                const valToCache = symInfo ? symInfo.code : u.value;
+                const taskCtx = buildMatrixTaskContext(grp, matchedTask);
+                const resolved = u.resolved || resolveReportingCell(u.value, taskCtx);
+                const valToCache = resolved.value;
                 if (!matchedTask.dailyValues) matchedTask.dailyValues = {};
                 matchedTask.dailyValues[u.dayNum] = valToCache;
-                matchedTask.monthTotal = calculateSmartRowTotalClient(matchedTask.dailyValues, targetCache.dayCols || []);
+                matchedTask.monthTotal = calculateSmartRowTotalClient(matchedTask.dailyValues, targetCache.dayCols || [], taskCtx);
               }
             });
           });
@@ -29145,20 +29627,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const effectiveUpdatesForDb = filteredUpdates.length > 0 ? filteredUpdates : updates.slice(0, 1);
 
       const dbRecords = effectiveUpdatesForDb.map(u => {
-        let numV = null, symV = null, textV = null;
-        const symInfo = getSmartSymbolInfo(u.value);
-        const valToCache = symInfo ? symInfo.code : u.value;
-        if (symInfo) {
-          symV = symInfo.code;
-          if (u.value !== symInfo.code) {
-            textV = u.value;
-          }
-        } else if (u.value !== '' && !isNaN(u.value) && !isNaN(parseFloat(u.value))) {
-          let p = parseFloat(u.value);
-          if (p !== 0) numV = p;
-        } else if (u.value && u.value !== '0') {
-          textV = u.value;
-        }
+        const resolved = u.resolved || resolveReportingCell(u.value, u.taskCtx || null);
+        const valToCache = resolved.value;
+        const numV = resolved.numV;
+        const symV = resolved.symV;
+        const textV = resolved.textV;
 
         localModalEntries.push({
           taskId: u.taskId,
