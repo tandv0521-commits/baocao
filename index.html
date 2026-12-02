@@ -4776,6 +4776,15 @@
       -webkit-transform: translateZ(0);
     }
 
+    #loginScreen #loginPasswordInput[type="text"] {
+      -webkit-text-security: none !important;
+      letter-spacing: normal !important;
+    }
+
+    #loginScreen #btnToggleLoginPassword {
+      z-index: 3;
+    }
+
     #loginScreen #loginPasswordInput[type="password"]::placeholder {
       font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif !important;
       letter-spacing: normal !important;
@@ -14924,6 +14933,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
         } else {
           pInput.style.webkitTextSecurity = 'none';
+          pInput.style.removeProperty('-webkit-text-security');
+          void pInput.offsetHeight;
         }
       } catch (e) { }
     }
@@ -17597,18 +17608,33 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function togglePasswordVisibility() {
       const pInput = document.getElementById('loginPasswordInput');
+      if (!pInput) return;
       const icon = document.getElementById('eyeIcon');
       const toggleBtn = document.getElementById('btnToggleLoginPassword');
       if (pInput.type === 'password') {
         pInput.type = 'text';
+        pInput.style.webkitTextSecurity = 'none';
         if (icon) icon.className = "fa-regular fa-eye-slash text-sm";
         if (toggleBtn) toggleBtn.setAttribute('aria-label', 'Ẩn mật khẩu');
       } else {
         pInput.type = 'password';
+        pInput.style.webkitTextSecurity = 'disc';
         if (icon) icon.className = "fa-regular fa-eye text-sm";
         if (toggleBtn) toggleBtn.setAttribute('aria-label', 'Hiện mật khẩu');
-        if (typeof syncLoginPasswordDotsPaint === 'function') syncLoginPasswordDotsPaint();
       }
+      if (typeof syncLoginPasswordDotsPaint === 'function') syncLoginPasswordDotsPaint();
+    }
+
+    function resetLoginPasswordVisibilityState() {
+      const pInput = document.getElementById('loginPasswordInput');
+      const icon = document.getElementById('eyeIcon');
+      const toggleBtn = document.getElementById('btnToggleLoginPassword');
+      if (pInput) {
+        pInput.type = 'password';
+        pInput.style.webkitTextSecurity = 'disc';
+      }
+      if (icon) icon.className = "fa-regular fa-eye text-sm";
+      if (toggleBtn) toggleBtn.setAttribute('aria-label', 'Hiện mật khẩu');
     }
 
     function hideLoginError() {
@@ -25518,9 +25544,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (mainDash) mainDash.classList.add('hidden');
       if (loginScr) loginScr.classList.remove('hidden');
 
-      // 5. Xóa mật khẩu đã điền trên form login để tránh tự submit lại bằng mật khẩu cũ
+      // 5. Xóa mật khẩu đã điền trên form login và đưa mắt xem về trạng thái ẩn mặc định
       const pInput = document.getElementById('loginPasswordInput');
       if (pInput) pInput.value = '';
+      if (typeof resetLoginPasswordVisibilityState === 'function') resetLoginPasswordVisibilityState();
 
       // Nếu mật khẩu đã đổi trên thiết bị khác, xóa luôn mật khẩu trong ops_portal_remembered_auth_v49
       if (reason === 'PASSWORD_CHANGED') {
@@ -53588,6 +53615,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (typeof updateLoginScale === 'function') updateLoginScale();
       }
 
+      if (typeof resetLoginPasswordVisibilityState === 'function') resetLoginPasswordVisibilityState();
       // Điền lại tài khoản / mật khẩu đã lưu vào form đăng nhập để người dùng sẵn sàng bấm đăng nhập khi cần
       checkAndFillRememberedPassword();
       if (typeof requestAnimationFrame === 'function' && typeof syncLoginPasswordDotsPaint === 'function') {
