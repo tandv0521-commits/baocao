@@ -19116,9 +19116,31 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       };
     }
 
+    function syncSelectedPeriodLockFromEffectiveState() {
+      if (!currentUser || !currentSelectedYear || !currentSelectedMonth) return;
+      if (typeof isPeriodEffectivelyLocked !== 'function') return;
+      const select = document.getElementById('reportPeriodSelect');
+      if (select && select.options && select.options.length > 0) {
+        for (let i = 0; i < select.options.length; i++) {
+          const opt = select.options[i];
+          const parts = String(opt.value || '').split('_');
+          const mNum = parseInt(parts[0], 10);
+          const yNum = parseInt(parts[1], 10);
+          if (mNum && yNum) {
+            opt.dataset.locked = isPeriodEffectivelyLocked(yNum, mNum) ? 'true' : 'false';
+          }
+        }
+      }
+      const effectiveLocked = Boolean(isPeriodEffectivelyLocked(currentSelectedYear, currentSelectedMonth));
+      if (effectiveLocked !== Boolean(currentPeriodLocked) && typeof updatePeriodLockUI === 'function') {
+        updatePeriodLockUI(effectiveLocked);
+      }
+    }
+
     function handlePeriodClosingNoticeClockTick() {
       const state = refreshPeriodClosingNotice({ bindLifecycle: false });
       if (!currentUser) return state;
+      syncSelectedPeriodLockFromEffectiveState();
       if (state && state.vn && state.vn.day >= 5) {
         const isViewingPrev = Number(currentSelectedMonth) === state.prevMonth && Number(currentSelectedYear) === state.prevYear;
         if (isViewingPrev) {
@@ -19154,6 +19176,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function _onPeriodClosingNoticeVisibilityOrPageShow() {
       if (document.hidden) return;
       refreshPeriodClosingNotice({ bindLifecycle: false });
+      syncSelectedPeriodLockFromEffectiveState();
       if (typeof updateDateNavButtons === 'function') {
         try { updateDateNavButtons(true); } catch (e) { }
       }
@@ -19164,6 +19187,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!e || !e.key) return;
       if (e.key.startsWith('ops_period_lock_') || e.key.startsWith('ops_period_notice_dismissed:')) {
         refreshPeriodClosingNotice({ bindLifecycle: false });
+        if (e.key.startsWith('ops_period_lock_')) {
+          syncSelectedPeriodLockFromEffectiveState();
+        }
       }
     }
 
@@ -20732,8 +20758,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         console.warn("Lỗi dọn dẹp cache:", e);
       }
 
-      _pwReminderDismissedInSession = false;
-      _pwReminderAutoShownInSession = false;
+      if (typeof resetPersonalWorkspaceLoginReminderState === 'function') {
+        resetPersonalWorkspaceLoginReminderState({ hideNotebookToast: false });
+      } else {
+        _pwReminderDismissedInSession = false;
+        _pwReminderAutoShownInSession = false;
+      }
 
       if (typeof syncPcClientClass === 'function') syncPcClientClass();
       const btnDayEntry = document.getElementById('btnOpenDayEntry');
@@ -20841,12 +20871,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         postEntryRan = true;
         if (!currentUser) return;
         try { updatePersonalWorkspaceReminders(); } catch (e) { console.warn("Lỗi updatePersonalWorkspaceReminders:", e); }
-        try { checkPersonalWorkspaceRemindersOnLogin(); } catch (e) { console.warn("Lỗi checkPersonalWorkspaceRemindersOnLogin:", e); }
         try {
           if (typeof fetchPersonalTasksFromSupabase === 'function') fetchPersonalTasksFromSupabase(false);
         } catch (e) { console.warn("Lỗi fetchPersonalTasksFromSupabase on login:", e); }
         try { updatePersonalWorkspaceEntryCardStats(); } catch (e) { console.warn("Lỗi updatePersonalWorkspaceEntryCardStats:", e); }
-        try { showPersonalTaskReminderOnLogin(); } catch (e) { console.warn("Lỗi showPersonalTaskReminderOnLogin:", e); }
         try { if (typeof refreshPeriodClosingNotice === 'function') refreshPeriodClosingNotice({ bindLifecycle: true }); } catch (e) { console.warn("Lỗi refreshPeriodClosingNotice:", e); }
         try { if (typeof updateInboxUnreadBadgeCount === 'function') updateInboxUnreadBadgeCount(); } catch (e) { console.warn("Lỗi updateInboxUnreadBadgeCount:", e); }
         try {
@@ -25560,8 +25588,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       // 2. Dọn sạch toàn bộ polling & Realtime channels khi rời Dashboard
       stopDashboardBackgroundSync();
-      _pwReminderDismissedInSession = false;
-      _pwReminderAutoShownInSession = false;
+      if (typeof resetPersonalWorkspaceLoginReminderState === 'function') {
+        resetPersonalWorkspaceLoginReminderState({ hideNotebookToast: true });
+      } else {
+        _pwReminderDismissedInSession = false;
+        _pwReminderAutoShownInSession = false;
+      }
 
       // 3. Đóng tất cả các modal đang mở (nếu có)
       const openModals = document.querySelectorAll('.fixed.inset-0:not(.hidden)');
@@ -26193,14 +26225,31 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (p.action === 'personal_task_mutation') {
         if (p.clientId && p.clientId === MATRIX_CLIENT_INSTANCE_ID) return;
         if (!currentUser) return;
+        const reqEpoch = _authSessionEpoch;
         const myId = String(currentUser.id ?? '');
-        const isSelfEvent = p.userId != null && String(p.userId) === myId;
+        const actorId = (p.actorId != null && p.actorId !== '')
+          ? String(p.actorId)
+          : ((p.senderId != null && p.senderId !== '') ? String(p.senderId) : '');
+        const isSelfActor = actorId !== ''
+          ? (actorId === myId)
+          : (!p.isDelegated && p.userId != null && String(p.userId) === myId);
+        const isOwnTaskEvent = p.userId != null && String(p.userId) === myId;
         const isAssignerEvent = p.assignerId != null && String(p.assignerId) === myId;
         const isAssigneeEvent = p.assigneeId != null && String(p.assigneeId) === myId;
-        if (isSelfEvent || isAssignerEvent || isAssigneeEvent) {
+        if (isOwnTaskEvent || isAssignerEvent || isAssigneeEvent) {
           if (typeof fetchPersonalTasksFromSupabase === 'function') {
             fetchPersonalTasksFromSupabase(true).then(() => {
-              if (p.isDelegated && !isSelfEvent && typeof notifyCrossParticipantDelegationEvent === 'function') {
+              if (reqEpoch !== _authSessionEpoch || !currentUser || String(currentUser.id ?? '') !== myId) return;
+              if (!p.isDelegated || isSelfActor || typeof notifyCrossParticipantDelegationEvent !== 'function') return;
+              let shouldNotifyParticipant = false;
+              if (p.mutationKind === 'create' || p.mutationKind === 'core' || p.mutationKind === 'cancel') {
+                shouldNotifyParticipant = isAssigneeEvent;
+              } else if (p.mutationKind === 'receipt' || p.mutationKind === 'progress') {
+                shouldNotifyParticipant = isAssignerEvent;
+              } else {
+                shouldNotifyParticipant = isAssignerEvent || isAssigneeEvent;
+              }
+              if (shouldNotifyParticipant) {
                 notifyCrossParticipantDelegationEvent(p);
               }
             }).catch(() => { });
@@ -38712,7 +38761,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function fromSupabaseTaskRow(r) {
       if (!r) return null;
-      const isFinished = (r.is_completed === true || r.status === 'done' || r.status === 'completed' || r.status === 'approved_executed' || r.status === 'resolved' || r.status === 'processed' || r.status === 'approved');
+      const normalizedStatus = String(r.status || '').toLowerCase().trim();
+      const isFinished = (
+        r.is_completed === true ||
+        normalizedStatus === 'done' ||
+        normalizedStatus === 'completed' ||
+        normalizedStatus === 'approved_executed' ||
+        normalizedStatus === 'resolved' ||
+        normalizedStatus === 'processed' ||
+        normalizedStatus === 'approved' ||
+        normalizedStatus === 'closed'
+      );
       const decoded = decodePersonalTaskFeedback(r.feedback_response, r.id, r.user_id);
       const baseItem = {
         id: r.id,
@@ -38870,6 +38929,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       let allRows = [];
       const seenIds = new Set();
       let offset = 0;
+      let complete = true;
+      const targetIdStr = uId != null ? String(uId).trim() : '';
+      const targetUserStr = uName != null ? String(uName).trim().toLowerCase() : '';
 
       for (let page = 0; page < MAX_PAGES; page++) {
         let query = supabase.from('personal_tasks').select('*');
@@ -38879,10 +38941,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (typeof query.neq === 'function') {
           query = query.neq('id', _sysCfgId).neq('user_id', _sysCfgOwner);
         }
-        if (uId && uName && uId !== uName) {
-          query = query.or(`user_id.eq.${uId},username.eq.${uName}`);
+        if (targetIdStr && uName && targetIdStr !== String(uName)) {
+          query = query.or(`user_id.eq.${targetIdStr},username.eq.${uName}`);
         } else {
-          query = query.eq('user_id', uId || uName);
+          query = query.eq('user_id', targetIdStr || uName);
         }
         const { data, error } = await query
           .order('created_at', { ascending: false })
@@ -38892,23 +38954,43 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (error) {
           if (page === 0) throw error;
           console.warn('[PersonalTasksPagination] Lỗi tải trang tiếp theo:', error);
+          complete = false;
           break;
         }
         const batch = data || [];
         batch.forEach(item => {
-          if (!item || item.id === _sysCfgId || item.user_id === _sysCfgOwner || item.username === _sysCfgOwner || item.type === _sysCfgType) return;
-          const idKey = String(item.id || '');
-          if (idKey && !seenIds.has(idKey)) {
-            seenIds.add(idKey);
+          if (!item) return;
+          const rowId = String(item.id || '');
+          const rowOwner = String(item.user_id ?? '').trim();
+          const rowUser = String(item.username ?? '').trim().toLowerCase();
+          if (
+            rowId === _sysCfgId ||
+            rowId.startsWith('__sys_config_') ||
+            rowOwner === _sysCfgOwner ||
+            rowUser === String(_sysCfgOwner).toLowerCase() ||
+            item.type === _sysCfgType
+          ) {
+            return;
+          }
+          if (targetIdStr) {
+            const matchesId = rowOwner === targetIdStr;
+            const matchesLegacy = (!rowOwner || (targetUserStr && rowOwner.toLowerCase() === targetUserStr)) && Boolean(targetUserStr && rowUser === targetUserStr);
+            if (!matchesId && !matchesLegacy) return;
+          } else if (targetUserStr && rowUser !== targetUserStr && rowOwner.toLowerCase() !== targetUserStr) {
+            return;
+          }
+          if (rowId && !seenIds.has(rowId)) {
+            seenIds.add(rowId);
             allRows.push(item);
-          } else if (!idKey) {
+          } else if (!rowId) {
             allRows.push(item);
           }
         });
         if (batch.length < PAGE_SIZE) break;
+        if (page === MAX_PAGES - 1) complete = false;
         offset += PAGE_SIZE;
       }
-      return allRows;
+      return { rows: allRows, complete };
     }
 
     async function fetchAllOutgoingPersonalTasksForUser(uId) {
@@ -38951,6 +39033,66 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return { rows: allRows, complete };
     }
 
+    function getPersonalTaskPendingDeletesKey(user = currentUser) {
+      const uid = user ? (user.id || user.username || 'default') : 'default';
+      return `ops_pw_pending_deletes_v1_${uid}`;
+    }
+
+    function getPersonalTaskPendingDeleteIds(user = currentUser) {
+      try {
+        const raw = localStorage.getItem(getPersonalTaskPendingDeletesKey(user));
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed.map(x => String(x)).filter(Boolean) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function savePersonalTaskPendingDeleteIds(ids, user = currentUser) {
+      try {
+        const unique = Array.from(new Set((ids || []).map(x => String(x)).filter(Boolean)));
+        const key = getPersonalTaskPendingDeletesKey(user);
+        if (unique.length === 0) localStorage.removeItem(key);
+        else localStorage.setItem(key, JSON.stringify(unique));
+      } catch (e) { }
+    }
+
+    function addPersonalTaskPendingDeleteId(itemId, user = currentUser) {
+      if (!itemId || !user) return;
+      const list = getPersonalTaskPendingDeleteIds(user);
+      const idStr = String(itemId);
+      if (!list.includes(idStr)) {
+        list.push(idStr);
+        savePersonalTaskPendingDeleteIds(list, user);
+      }
+    }
+
+    function removePersonalTaskPendingDeleteId(itemId, user = currentUser) {
+      if (!itemId || !user) return;
+      const idStr = String(itemId);
+      const list = getPersonalTaskPendingDeleteIds(user).filter(x => x !== idStr);
+      savePersonalTaskPendingDeleteIds(list, user);
+    }
+
+    function setPersonalTaskOfflineDirtyFlag(itemId, user, isDirty, expectedUpdatedAt) {
+      if (!itemId || !user) return;
+      try {
+        const ws = getPersonalWorkspaceData(user);
+        const list = Array.isArray(ws.items) ? ws.items : [];
+        const target = list.find(it => it && String(it.id) === String(itemId));
+        if (!target) return;
+        if (isDirty) {
+          target._offlineDirty = true;
+        } else {
+          if (expectedUpdatedAt && target.updatedAt && String(target.updatedAt) !== String(expectedUpdatedAt)) {
+            return;
+          }
+          delete target._offlineDirty;
+        }
+        savePersonalWorkspaceData(ws, user);
+      } catch (e) { }
+    }
+
     async function replayPendingDelegationIntentsForUser(user = currentUser) {
       if (!supabase || !user || pwCloudAvailable === false) return;
       const intents = getPendingDelegationIntents(user);
@@ -38984,25 +39126,40 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     async function fetchPersonalTasksFromSupabase(isSilentSync = false) {
       if (!supabase || !currentUser) return;
       const reqGen = ++_pwFetchGeneration;
+      const reqEpoch = _authSessionEpoch;
       const reqUserId = String(currentUser.id || '');
       const reqUserName = String(currentUser.username || '');
-      const isSameSession = () => reqGen === _pwFetchGeneration && currentUser && String(currentUser.id || '') === reqUserId;
+      const isSameSession = () => reqGen === _pwFetchGeneration && reqEpoch === _authSessionEpoch && currentUser && String(currentUser.id || '') === reqUserId;
 
       try {
+        const pendingDeletes = getPersonalTaskPendingDeleteIds(currentUser);
+        if (pendingDeletes.length > 0) {
+          for (const delId of pendingDeletes) {
+            try {
+              const { error } = await supabase.from('personal_tasks').delete().eq('id', delId);
+              if (!error) removePersonalTaskPendingDeleteId(delId, { id: reqUserId, username: reqUserName });
+            } catch (e) { }
+            if (!isSameSession()) return;
+          }
+        }
+
         await replayPendingDelegationIntentsForUser(currentUser);
         if (!isSameSession()) return;
 
-        let data;
+        let ownResult;
         try {
-          data = await fetchAllPersonalTasksForUser(reqUserId, reqUserName);
+          ownResult = await fetchAllPersonalTasksForUser(reqUserId, reqUserName);
         } catch (error) {
-          if (error.code === 'PGRST205') {
+          if (error && error.code === 'PGRST205') {
             pwCloudAvailable = false;
             updateCloudSyncBadge(false);
           }
           return;
         }
         if (!isSameSession()) return;
+
+        const data = Array.isArray(ownResult) ? ownResult : (ownResult && Array.isArray(ownResult.rows) ? ownResult.rows : []);
+        const ownComplete = Array.isArray(ownResult) ? true : Boolean(ownResult && ownResult.complete);
 
         let outgoingResult = { rows: [], complete: true };
         try {
@@ -39015,6 +39172,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
         pwCloudAvailable = true;
         updateCloudSyncBadge(true);
+        if (ownComplete) _pwCloudVerifiedForSession = true;
+        if (outgoingResult.complete) _pwOutgoingCloudVerifiedForSession = true;
 
         if (outgoingResult.complete && Array.isArray(outgoingResult.rows)) {
           const validOutgoing = outgoingResult.rows
@@ -39025,10 +39184,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
         if (Array.isArray(data)) {
           const pendingQueue = new Set(getPendingDelegationIntents(currentUser).map(x => String(x.taskId)));
+          const pendingDeleteSet = new Set(getPersonalTaskPendingDeleteIds(currentUser).map(String));
+          const _sysCfgId = (typeof LOGIN_THEME_SENTINEL_ID !== 'undefined') ? LOGIN_THEME_SENTINEL_ID : '__sys_config_login_theme__';
           const cloudItems = data
             .map(fromSupabaseTaskRow)
             .filter(it => {
               if (!it || isSampleTaskItem(it)) return false;
+              const idStr = String(it.id || '');
+              if (idStr === _sysCfgId || idStr.startsWith('__sys_config_') || pendingDeleteSet.has(idStr)) return false;
               if (isDelegatedTaskItem(it)) {
                 return String(it.userId || '') === reqUserId;
               }
@@ -39038,17 +39201,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           const localData = getPersonalWorkspaceData(currentUser);
           const localItems = (localData.items || []).filter(it => it && !isSampleTaskItem(it));
 
-          if (cloudItems.length === 0 && localItems.length === 0) {
-            localData.items = [];
-            savePersonalWorkspaceData(localData, currentUser);
-            renderPersonalWorkspaceUI();
-            updatePersonalWorkspaceEntryCardStats();
-            updatePersonalWorkspaceReminders(localData);
-            showPersonalTaskReminderOnLogin(!isSilentSync && !_pwReminderDismissedInSession ? false : true);
-            return;
-          }
-
-          // HỢP NHẤT THÔNG MINH DỮ LIỆU: BẢO VỆ 100% CÔNG VIỆC VỪA HOÀN THÀNH & CÔ LẬP TUYỆT ĐỐI DÒNG GIAO VIỆC KHỎI BULK UPSERT
+          // HỢP NHẤT CHUẨN CLOUD-AUTHORITATIVE:
+          // - Supabase Cloud là nguồn chân lý duy nhất cho dữ liệu đã đồng bộ (không để bản cache cũ ghi đè hay hồi sinh việc đã xóa/đã xong)
+          // - Chỉ giữ/đẩy lên Cloud những thay đổi cục bộ thực sự có cờ _offlineDirty (tạo/sửa khi offline hoặc lỗi mạng)
           const mergedMap = new Map();
           cloudItems.forEach(ci => {
             if (!isSampleTaskItem(ci)) {
@@ -39059,6 +39214,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           const itemsToSyncToCloud = [];
           localItems.forEach(li => {
             if (isSampleTaskItem(li)) return;
+            if (pendingDeleteSet.has(String(li.id || ''))) return;
 
             // DÒNG GIAO VIỆC (pwa1.): Tuyệt đối không đưa vào luồng bulk upsert / không tái sinh bản cũ ở local nếu không nằm trong hàng đợi offline
             if (isDelegatedTaskItem(li)) {
@@ -39078,8 +39234,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             }
 
             if (!mergedMap.has(li.id)) {
-              mergedMap.set(li.id, li);
-              itemsToSyncToCloud.push(li);
+              if (li._offlineDirty === true) {
+                mergedMap.set(li.id, li);
+                itemsToSyncToCloud.push(li);
+              } else if (!ownComplete) {
+                mergedMap.set(li.id, li);
+              }
+              // Nếu ownComplete === true và !li._offlineDirty: việc đã bị xóa trên Cloud -> không hồi sinh
             } else {
               const ci = mergedMap.get(li.id);
               const isMgrMerge = isUserReportManagerOrLeadership(currentUser);
@@ -39091,7 +39252,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               const cloudTime = ci.updatedAt ? new Date(ci.updatedAt).getTime() : 0;
               const localTime = li.updatedAt ? new Date(li.updatedAt).getTime() : 0;
 
-              if (localTime > cloudTime + 300) {
+              if (li._offlineDirty === true && localTime >= cloudTime) {
                 mergedMap.set(li.id, li);
                 itemsToSyncToCloud.push(li);
               }
@@ -39102,7 +39263,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             const safeOrdinaryItems = itemsToSyncToCloud.filter(u => !isDelegatedTaskItem(u));
             if (safeOrdinaryItems.length > 0) {
               const rows = safeOrdinaryItems.map(u => toSupabaseTaskRow(u, currentUser));
-              supabase.from('personal_tasks').upsert(rows).then(() => { }).catch(() => { });
+              supabase.from('personal_tasks').upsert(rows).then(({ error }) => {
+                if (!error && isSameSession()) {
+                  safeOrdinaryItems.forEach(u => setPersonalTaskOfflineDirtyFlag(u.id, currentUser, false, u.updatedAt));
+                }
+              }).catch(() => { });
             }
           }
 
@@ -39121,7 +39286,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           updatePersonalWorkspaceEntryCardStats();
           updatePersonalWorkspaceReminders(localData);
 
-          if (!isSilentSync && !_pwReminderDismissedInSession) {
+          if ((ownComplete || outgoingResult.complete) && typeof checkPersonalWorkspaceRemindersOnLogin === 'function') {
+            checkPersonalWorkspaceRemindersOnLogin({
+              fromCloudSync: true,
+              ownVerified: _pwCloudVerifiedForSession,
+              outgoingVerified: _pwOutgoingCloudVerifiedForSession
+            });
+          }
+
+          if (!isSilentSync && !_pwReminderDismissedInSession && !_pwReminderAutoShownInSession) {
             showPersonalTaskReminderOnLogin(false);
           } else {
             showPersonalTaskReminderOnLogin(true);
@@ -39133,22 +39306,50 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     async function savePersonalTaskToSupabase(item) {
-      if (!supabase || !currentUser || pwCloudAvailable === false) return;
-      if (!item || typeof item !== 'object' || isDelegatedTaskItem(item) || isDelegatedTaskId(item.id)) return;
+      if (!currentUser) return { ok: false, reason: 'auth' };
+      if (!item || typeof item !== 'object' || isDelegatedTaskItem(item) || isDelegatedTaskId(item.id)) return { ok: false, reason: 'delegated' };
+      const targetUser = { id: currentUser.id, username: currentUser.username };
+      const expectedUpdatedAt = item.updatedAt;
+      if (!supabase || pwCloudAvailable === false) {
+        item._offlineDirty = true;
+        setPersonalTaskOfflineDirtyFlag(item.id, targetUser, true, expectedUpdatedAt);
+        return { ok: false, offline: true };
+      }
       try {
         const row = toSupabaseTaskRow(item, currentUser);
-        await supabase.from('personal_tasks').upsert(row);
+        const { error } = await supabase.from('personal_tasks').upsert(row);
+        if (error) {
+          item._offlineDirty = true;
+          setPersonalTaskOfflineDirtyFlag(item.id, targetUser, true, expectedUpdatedAt);
+          return { ok: false, error };
+        }
+        delete item._offlineDirty;
+        setPersonalTaskOfflineDirtyFlag(item.id, targetUser, false, expectedUpdatedAt);
         pwCloudAvailable = true;
         updateCloudSyncBadge(true);
-      } catch (e) { }
+        return { ok: true };
+      } catch (e) {
+        item._offlineDirty = true;
+        setPersonalTaskOfflineDirtyFlag(item.id, targetUser, true, expectedUpdatedAt);
+        return { ok: false, error: e };
+      }
     }
 
     async function deletePersonalTaskFromSupabase(itemId) {
-      if (!supabase || !currentUser || pwCloudAvailable === false) return;
-      if (!itemId || isDelegatedTaskId(itemId)) return;
+      if (!currentUser || !itemId || isDelegatedTaskId(itemId)) return { ok: false };
+      const targetUser = { id: currentUser.id, username: currentUser.username };
+      addPersonalTaskPendingDeleteId(itemId, targetUser);
+      if (!supabase || pwCloudAvailable === false) return { ok: false, offline: true };
       try {
-        await supabase.from('personal_tasks').delete().eq('id', itemId);
-      } catch (e) { }
+        const { error } = await supabase.from('personal_tasks').delete().eq('id', itemId);
+        if (!error) {
+          removePersonalTaskPendingDeleteId(itemId, targetUser);
+          return { ok: true };
+        }
+        return { ok: false, error };
+      } catch (e) {
+        return { ok: false, error: e };
+      }
     }
 
     async function fetchFreshDelegationUser(userId) {
@@ -39632,8 +39833,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const incomingActivePending = [];
       const incomingCoreUpdated = [];
       inItems.forEach(it => {
-        const isPendingReceipt = it.delegation?.receipt?.status !== 'accepted';
         const isDone = isPersonalTaskFinished(it);
+        const isPendingReceipt = !isDone && it.delegation?.receipt?.status !== 'accepted';
         if (isPendingReceipt) incomingPendingReceipt.push(it);
         if (!isDone) incomingActivePending.push(it);
         const ack = getEffectivePersonalDelegationAcks(it, user);
@@ -39647,7 +39848,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const alertSeen = new Set();
       const outgoingAlertItems = [];
       outItems.forEach(it => {
-        const isPendingReceipt = it.delegation?.receipt?.status !== 'accepted';
+        const isDone = isPersonalTaskFinished(it);
+        const isPendingReceipt = !isDone && it.delegation?.receipt?.status !== 'accepted';
         const ack = getEffectivePersonalDelegationAcks(it, user);
         const rRev = Number(it.delegation?.receiptRev || 0);
         const pRev = Number(it.delegation?.progressRev || 0);
@@ -39925,7 +40127,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!user || typeof isUserReportManagerOrLeadership !== 'function' || !isUserReportManagerOrLeadership(user)) {
         return [];
       }
-      const records = (typeof getRpBoxSenderRecords === 'function') ? getRpBoxSenderRecords(true, true) : [];
+      const records = (typeof getRpBoxSenderRecords === 'function') ? getRpBoxSenderRecords(true, true, user) : [];
       const unread = records.filter(rec => {
         if (!rec || !rec.report || rec.report.id == null) return false;
         if (typeof isSenderOfReport === 'function' && isSenderOfReport(user, rec.report)) return false;
@@ -40084,7 +40286,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         });
         if (!isCurrent()) return false;
         const mergedList = Array.from(merged.values());
-        saveLeadershipReportsShared(mergedList)
+        _pwReportsCloudVerifiedForSession = true;
+        saveLeadershipReportsShared(mergedList);
         if (typeof syncPersonalTasksIntoSharedReports === 'function') syncPersonalTasksIntoSharedReports(true);
         if (currentUser && typeof syncReportTransferStatusForPersonalTasks === 'function') {
           const userWsData = getPersonalWorkspaceData(currentUser);
@@ -40508,6 +40711,41 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     // 4. Modal Nhắc Nhở Công Việc Chưa Làm / Đến Hạn Khi Đăng Nhập Hoặc Khởi Động
     let _pwReminderDismissedInSession = false;
     let _pwReminderAutoShownInSession = false;
+    let _pwLoginToastShownInSession = false;
+    let _pwCloudVerifiedForSession = false;
+    let _pwOutgoingCloudVerifiedForSession = false;
+    let _pwReportsCloudVerifiedForSession = false;
+
+    function resetPersonalWorkspaceLoginReminderState(opts = {}) {
+      if (window._pwReminderOpenTimer) {
+        clearTimeout(window._pwReminderOpenTimer);
+        window._pwReminderOpenTimer = null;
+      }
+      if (window._pwReminderToastTimer) {
+        clearTimeout(window._pwReminderToastTimer);
+        window._pwReminderToastTimer = null;
+      }
+      _pwReminderDismissedInSession = false;
+      _pwReminderAutoShownInSession = false;
+      _pwLoginToastShownInSession = false;
+      _pwCloudVerifiedForSession = false;
+      _pwOutgoingCloudVerifiedForSession = false;
+      _pwReportsCloudVerifiedForSession = false;
+      const modal = document.getElementById('personalTaskReminderModal');
+      if (modal) modal.classList.add('hidden');
+      if (opts && opts.hideNotebookToast) {
+        const toastMsg = document.getElementById('toastMsg');
+        const toastEl = document.getElementById('toastNotification');
+        if (toastMsg && toastEl && String(toastMsg.innerText || '').includes('Sổ tay công việc')) {
+          if (window._toastTimeout) {
+            clearTimeout(window._toastTimeout);
+            window._toastTimeout = null;
+          }
+          toastEl.classList.add('translate-y-[-80px]', 'opacity-0', 'pointer-events-none');
+          toastEl.classList.remove('translate-y-0', 'opacity-100');
+        }
+      }
+    }
 
     function openIncomingDelegationsFromLoginReminder() {
       if (typeof closePersonalTaskReminderModal === 'function') closePersonalTaskReminderModal();
@@ -40520,12 +40758,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
     }
 
-    function showPersonalTaskReminderOnLogin(onlyUpdateIfOpen = false) {
+    function showPersonalTaskReminderOnLogin(onlyUpdateIfOpen = false, options = {}) {
       if (!currentUser) return;
       const modal = document.getElementById('personalTaskReminderModal');
       if (!modal) return;
 
       const isModalOpen = !modal.classList.contains('hidden');
+      const isManualOpen = Boolean(options && options.manual);
 
       // 1. Nếu người dùng đang ở trong trang Sổ tay công việc -> TUYỆT ĐỐI KHÔNG BẬT POPUP ĐÈ LÊN
       const pwPage = document.getElementById('personalWorkspacePageView');
@@ -40545,15 +40784,32 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         return;
       }
 
+      const requireVerified = !isModalOpen && !onlyUpdateIfOpen && !isManualOpen;
+      if (requireVerified) {
+        const mainDashEl = document.getElementById('mainDashboard');
+        const loginScrEl = document.getElementById('loginScreen');
+        if (!mainDashEl || mainDashEl.classList.contains('hidden') || (loginScrEl && !loginScrEl.classList.contains('hidden'))) {
+          return;
+        }
+        if (!_pwCloudVerifiedForSession && !_pwOutgoingCloudVerifiedForSession && !_pwReportsCloudVerifiedForSession) {
+          return;
+        }
+      }
+
       const data = getPersonalWorkspaceData(currentUser);
       const items = (data.items || []).filter(it => !(typeof isDelegatedTaskCancelled === 'function' && isDelegatedTaskCancelled(it)));
 
-      const pendingItems = items.filter(it => !isPersonalTaskFinished(it));
-      const delegSummary = (typeof computePersonalDelegationAlertSummary === 'function')
+      const pendingItems = (!requireVerified || _pwCloudVerifiedForSession)
+        ? items.filter(it => !isPersonalTaskFinished(it))
+        : [];
+      const rawDelegSummary = (typeof computePersonalDelegationAlertSummary === 'function')
         ? computePersonalDelegationAlertSummary(currentUser)
         : { incomingPendingReceipt: [], incomingActivePending: [], outgoingAlertItems: [], outgoingAwaitingReceipt: [], outgoingUnreadUpdates: [] };
-      const unreadInboxRecords = (typeof getUnreadInboxSenderRecords === 'function')
-        ? getUnreadInboxSenderRecords(currentUser)
+      const delegSummary = (!requireVerified || _pwOutgoingCloudVerifiedForSession)
+        ? rawDelegSummary
+        : { ...rawDelegSummary, outgoingAlertItems: [], outgoingAwaitingReceipt: [], outgoingUnreadUpdates: [] };
+      const unreadInboxRecords = (!requireVerified || _pwReportsCloudVerifiedForSession)
+        ? ((typeof getUnreadInboxSenderRecords === 'function') ? getUnreadInboxSenderRecords(currentUser) : [])
         : [];
       const hasUnreadInbox = unreadInboxRecords.length > 0;
 
@@ -40896,7 +41152,21 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       if (window._pwReminderOpenTimer) clearTimeout(window._pwReminderOpenTimer);
+      const scheduledEpoch = _authSessionEpoch;
+      const scheduledUserId = String(currentUser.id || '');
+      const scheduledManualOpen = isManualOpen;
       window._pwReminderOpenTimer = setTimeout(() => {
+        window._pwReminderOpenTimer = null;
+        if (scheduledEpoch !== _authSessionEpoch || !currentUser || String(currentUser.id || '') !== scheduledUserId) {
+          if (modal) modal.classList.add('hidden');
+          return;
+        }
+        const mainDashCheck = document.getElementById('mainDashboard');
+        const loginScrCheck = document.getElementById('loginScreen');
+        if (!mainDashCheck || mainDashCheck.classList.contains('hidden') || (loginScrCheck && !loginScrCheck.classList.contains('hidden'))) {
+          if (modal) modal.classList.add('hidden');
+          return;
+        }
         // Nếu trong lúc chờ người dùng đã mở Sổ tay công việc hoặc đã đóng thì dừng ngay không mở popup đè lên
         const pwPageCheck = document.getElementById('personalWorkspacePageView');
         if (pwPageCheck && !pwPageCheck.classList.contains('hidden')) {
@@ -40904,26 +41174,31 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           return;
         }
 
-        if (_pwReminderDismissedInSession) {
+        if (_pwReminderDismissedInSession && !scheduledManualOpen) {
           if (modal) modal.classList.add('hidden');
           return;
         }
 
+        const allowPending = scheduledManualOpen || _pwCloudVerifiedForSession;
+        const allowOutgoing = scheduledManualOpen || _pwOutgoingCloudVerifiedForSession;
+        const allowInbox = scheduledManualOpen || _pwReportsCloudVerifiedForSession;
+
         const checkData = getPersonalWorkspaceData(currentUser);
-        const checkPending = (checkData.items || []).filter(it => !(typeof isDelegatedTaskCancelled === 'function' && isDelegatedTaskCancelled(it)) && !isPersonalTaskFinished(it));
-        const checkDeleg = (typeof computePersonalDelegationAlertSummary === 'function')
+        const checkPending = allowPending
+          ? (checkData.items || []).filter(it => !(typeof isDelegatedTaskCancelled === 'function' && isDelegatedTaskCancelled(it)) && !isPersonalTaskFinished(it))
+          : [];
+        const checkDeleg = (allowOutgoing && typeof computePersonalDelegationAlertSummary === 'function')
           ? computePersonalDelegationAlertSummary(currentUser)
           : { outgoingAlertItems: [] };
-        const checkUnreadInbox = (typeof getUnreadInboxSenderRecords === 'function')
+        const checkUnreadInbox = (allowInbox && typeof getUnreadInboxSenderRecords === 'function')
           ? getUnreadInboxSenderRecords(currentUser)
           : [];
         if (checkPending.length > 0 || checkDeleg.outgoingAlertItems.length > 0 || checkUnreadInbox.length > 0) {
-          _pwReminderAutoShownInSession = true;
+          if (!scheduledManualOpen) _pwReminderAutoShownInSession = true;
           modal.classList.remove('hidden');
         } else {
           modal.classList.add('hidden');
         }
-        window._pwReminderOpenTimer = null;
       }, 250);
     }
 
@@ -40941,7 +41216,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function openPersonalTaskReminderModal() {
       _pwReminderDismissedInSession = false;
       _pwReminderAutoShownInSession = false;
-      showPersonalTaskReminderOnLogin(false);
+      showPersonalTaskReminderOnLogin(false, { manual: true });
     }
 
     function openPersonalWorkspaceFromReminder() {
@@ -42841,7 +43116,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function calculatePlanTimelineStatus(item) {
-      if (item.isCompleted || item.is_completed === true || item.status === 'completed' || item.status === 'done') {
+      const isFinished = (typeof isPersonalTaskFinished === 'function')
+        ? isPersonalTaskFinished(item)
+        : Boolean(item && (item.isCompleted || item.is_completed === true || item.status === 'completed' || item.status === 'done'));
+      if (isFinished) {
         return {
           code: 'completed',
           urgency: 'completed',
@@ -42853,7 +43131,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           rowTintClass: ''
         };
       }
-      if (!item.dueDate) {
+      if (!item || !item.dueDate) {
         return {
           code: 'upcoming',
           urgency: 'none',
@@ -42866,14 +43144,32 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         };
       }
 
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const parts = String(item.dueDate).split('-');
-      const due = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-      due.setHours(0, 0, 0, 0);
-
-      const diffTime = due.getTime() - today.getTime();
-      const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+      let todayUtcMs;
+      if (typeof getVietnamDateParts === 'function') {
+        const vnNow = getVietnamDateParts();
+        todayUtcMs = Date.UTC(vnNow.year, vnNow.month - 1, vnNow.day);
+      } else {
+        const nowLocal = new Date();
+        todayUtcMs = Date.UTC(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate());
+      }
+      const parts = String(item.dueDate).trim().split('-');
+      const dueY = parseInt(parts[0], 10);
+      const dueM = parseInt(parts[1], 10);
+      const dueD = parseInt(parts[2], 10);
+      if (!dueY || !dueM || !dueD) {
+        return {
+          code: 'upcoming',
+          urgency: 'none',
+          isDueSoon: false,
+          label: 'Sẽ làm',
+          badgeClass: 'bg-slate-100 text-slate-700 border-slate-200 font-semibold not-italic',
+          icon: 'fa-regular fa-calendar text-slate-500',
+          accentClass: 'bg-sky-400',
+          rowTintClass: ''
+        };
+      }
+      const dueUtcMs = Date.UTC(dueY, dueM - 1, dueD);
+      const diffDays = Math.round((dueUtcMs - todayUtcMs) / (1000 * 60 * 60 * 24));
 
       if (diffDays < 0) {
         return {
@@ -43389,7 +43685,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const globalTotalPending = allUserItems.filter(it => !isPersonalTaskFinished(it)).length;
         const assignedTotal = incomingInPeriod.length;
         const assignedPending = incomingInPeriod.filter(it => !isPersonalTaskFinished(it)).length;
-        const pendingIncomingReceiptCount = incomingInPeriod.filter(it => it.delegation?.receipt?.status !== 'accepted').length;
+        const pendingIncomingReceiptCount = incomingInPeriod.filter(it => !isPersonalTaskFinished(it) && it.delegation?.receipt?.status !== 'accepted').length;
 
         // Cập nhật số liệu & phân cấp thị giác động (0 dịu nhẹ vs >0 nổi bật theo màu ngữ nghĩa) trên 6 Thẻ tổng quan đầu trang
         const elAssignedCount = document.getElementById('pwStatAssignedCount');
@@ -45363,6 +45659,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
         item.isImportant = !item.isImportant;
         item.updatedAt = new Date().toISOString();
+        item._offlineDirty = true;
         savePersonalWorkspaceData(data, currentUser);
         savePersonalTaskToSupabase(item);
         renderPersonalWorkspaceUI();
@@ -45508,12 +45805,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       item.updatedAt = new Date().toISOString();
+      item._offlineDirty = true;
       savePersonalWorkspaceData(data, currentUser);
       savePersonalTaskToSupabase(item);
       renderPersonalWorkspaceUI();
       updatePersonalWorkspaceEntryCardStats();
       showPersonalTaskReminderOnLogin(true);
-      broadcastMatrixChange('personal_task_mutation', { userId: currentUser.id });
+      broadcastMatrixChange('personal_task_mutation', { userId: currentUser.id, actorId: currentUser.id });
       showToast(`Đã chuyển trạng thái: ${newStatusLabel}`);
     }
 
@@ -46937,8 +47235,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           existing.isImportant = isImportant;
           existing.status = statusVal;
           existing.isCompleted = isCompletedVal;
+          existing.is_completed = isCompletedVal;
           existing.selectedForReport = isLockedExisting ? false : selectedForReport;
           existing.updatedAt = nowIso;
+          existing._offlineDirty = true;
         }
       } else {
         const newItem = {
@@ -46953,9 +47253,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           isImportant: isImportant,
           status: statusVal,
           isCompleted: isCompletedVal,
+          is_completed: isCompletedVal,
           selectedForReport: selectedForReport,
           createdAt: nowIso,
-          updatedAt: nowIso
+          updatedAt: nowIso,
+          _offlineDirty: true
         };
         data.items.unshift(newItem);
 
@@ -47001,7 +47303,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       renderPersonalWorkspaceUI();
       updatePersonalWorkspaceEntryCardStats();
       showPersonalTaskReminderOnLogin(true);
-      broadcastMatrixChange('personal_task_mutation', { userId: currentUser.id });
+      broadcastMatrixChange('personal_task_mutation', { userId: currentUser.id, actorId: currentUser.id });
       showToast("Đã lưu mục công việc cá nhân thành công!");
     }
 
@@ -47109,7 +47411,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       renderPersonalWorkspaceUI();
       updatePersonalWorkspaceEntryCardStats();
       showPersonalTaskReminderOnLogin(true);
-      broadcastMatrixChange('personal_task_mutation', { userId: currentUser.id });
+      broadcastMatrixChange('personal_task_mutation', { userId: currentUser.id, actorId: currentUser.id });
       showToast("🗑️ Đã xóa mục công việc khỏi sổ tay.");
     }
 
@@ -47655,6 +47957,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           it.reportedReportId = reportId;
           it.selectedForReport = false;
           it.updatedAt = now.toISOString();
+          if (!(typeof isDelegatedTaskItem === 'function' && isDelegatedTaskItem(it))) {
+            it._offlineDirty = true;
+          }
         }
       });
       savePersonalWorkspaceData(userWsData, currentUser);
@@ -48732,19 +49037,28 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       // ================= BẢO TOÀN NGUYÊN VẸN CÁC ĐẦU VIỆC GỐC TRONG SỔ TAY CÔNG VIỆC =================
       // CHỈ THỰC HIỆN SAO CHÉP: KHÔNG xóa, KHÔNG di chuyển mất, KHÔNG đổi trạng thái của đầu việc gốc trong sổ tay
+      const copiedOrdinaryItems = [];
+      const copiedDelegatedIds = [];
       data.items.forEach(it => {
         if (it.selectedForReport) {
           it.selectedForReport = false; // Bỏ tích chọn sau khi đã sao chép để người dùng tiếp tục làm việc thuận tiện
           it.copiedToInboxAt = now.toISOString();
           it.updatedAt = now.toISOString();
           if (typeof isDelegatedTaskItem === 'function' && isDelegatedTaskItem(it)) {
-            if (typeof updateAssignmentReportSelection === 'function') updateAssignmentReportSelection(it.id, false);
+            copiedDelegatedIds.push(it.id);
           } else {
-            savePersonalTaskToSupabase(it);
+            it._offlineDirty = true;
+            copiedOrdinaryItems.push(it);
           }
         }
       });
       savePersonalWorkspaceData(data, currentUser);
+      copiedDelegatedIds.forEach(delegId => {
+        if (typeof updateAssignmentReportSelection === 'function') updateAssignmentReportSelection(delegId, false);
+      });
+      copiedOrdinaryItems.forEach(ordinaryIt => {
+        savePersonalTaskToSupabase(ordinaryIt);
+      });
 
       // Đưa vào danh sách báo cáo chung & Supabase
       const sharedReports = getLeadershipReportsShared();
@@ -50057,13 +50371,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     // Danh sách các lượt gửi (theo đúng phân quyền: gửi đến ai thì tài khoản đó mới thấy)
-    function getRpBoxSenderRecords(ignoreMonthFilter = false, ignoreDeptFilter = false) {
-      if (!currentUser) return [];
-      const isManagerOrAbove = isUserReportManagerOrLeadership(currentUser);
-      let reports = getLeadershipReportsShared().filter(r => r && (!isRpBoxSummaryReport(r) || !isSenderOfReport(currentUser, r)));
-      reports = reports.filter(r => canUserAccessReport(currentUser, r));
+    function getRpBoxSenderRecords(ignoreMonthFilter = false, ignoreDeptFilter = false, targetUser = currentUser) {
+      const activeUser = targetUser || currentUser;
+      if (!activeUser) return [];
+      const isManagerOrAbove = isUserReportManagerOrLeadership(activeUser);
+      let reports = getLeadershipReportsShared().filter(r => r && (!isRpBoxSummaryReport(r) || !isSenderOfReport(activeUser, r)));
+      reports = reports.filter(r => canUserAccessReport(activeUser, r));
       if (!isManagerOrAbove) {
-        reports = reports.filter(r => isSenderOfReport(currentUser, r));
+        reports = reports.filter(r => isSenderOfReport(activeUser, r));
       }
 
       if (!ignoreDeptFilter) {
@@ -53381,28 +53696,60 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return;
     }
 
-    function checkPersonalWorkspaceRemindersOnLogin() {
+    function checkPersonalWorkspaceRemindersOnLogin(opts = {}) {
       if (!currentUser) return;
-      const data = getPersonalWorkspaceData(currentUser);
-      const items = (data.items || []).filter(it => !(typeof isDelegatedTaskCancelled === 'function' && isDelegatedTaskCancelled(it)));
-      let overdue = 0, dueToday = 0;
-      items.forEach(it => {
-        if (it.type === 'plan' && !it.isCompleted) {
-          const t = calculatePlanTimelineStatus(it);
-          if (t.code === 'overdue') overdue++;
-          else if (t.code === 'duetoday') dueToday++;
+      const fromCloudSync = Boolean(opts && opts.fromCloudSync);
+      const forceShow = Boolean(opts && opts.force);
+      const ownVerified = Object.prototype.hasOwnProperty.call(opts, 'ownVerified') ? Boolean(opts.ownVerified) : _pwCloudVerifiedForSession;
+      const outgoingVerified = Object.prototype.hasOwnProperty.call(opts, 'outgoingVerified') ? Boolean(opts.outgoingVerified) : _pwOutgoingCloudVerifiedForSession;
+      if (!forceShow && (!fromCloudSync || (!ownVerified && !outgoingVerified))) return;
+      if (_pwLoginToastShownInSession && !forceShow) return;
+
+      if (window._pwReminderToastTimer) {
+        clearTimeout(window._pwReminderToastTimer);
+        window._pwReminderToastTimer = null;
+      }
+
+      const scheduledEpoch = _authSessionEpoch;
+      const scheduledUserId = String(currentUser.id || '');
+      const delayMs = (opts && typeof opts.delayMs === 'number') ? Math.max(0, opts.delayMs) : 400;
+
+      window._pwReminderToastTimer = setTimeout(() => {
+        window._pwReminderToastTimer = null;
+        if (scheduledEpoch !== _authSessionEpoch || !currentUser || String(currentUser.id || '') !== scheduledUserId) return;
+        if (_pwLoginToastShownInSession && !forceShow) return;
+        const mainDash = document.getElementById('mainDashboard');
+        const loginScr = document.getElementById('loginScreen');
+        const pwPage = document.getElementById('personalWorkspacePageView');
+        if (!mainDash || mainDash.classList.contains('hidden')) return;
+        if (loginScr && !loginScr.classList.contains('hidden')) return;
+        if (pwPage && !pwPage.classList.contains('hidden')) return;
+
+        const canReadOwn = forceShow || ownVerified || _pwCloudVerifiedForSession;
+        const canReadOut = forceShow || outgoingVerified || _pwOutgoingCloudVerifiedForSession;
+
+        let overdue = 0, dueToday = 0;
+        if (canReadOwn) {
+          const data = getPersonalWorkspaceData(currentUser);
+          const items = (data.items || []).filter(it => !(typeof isDelegatedTaskCancelled === 'function' && isDelegatedTaskCancelled(it)));
+          items.forEach(it => {
+            if (it.type === 'plan' && !isPersonalTaskFinished(it)) {
+              const t = calculatePlanTimelineStatus(it);
+              if (t.code === 'overdue') overdue++;
+              else if (t.code === 'duetoday') dueToday++;
+            }
+          });
         }
-      });
 
-      const delegSummary = (typeof computePersonalDelegationAlertSummary === 'function')
-        ? computePersonalDelegationAlertSummary(currentUser)
-        : { incomingPendingReceipt: [], outgoingAwaitingReceipt: [], outgoingUnreadUpdates: [] };
-      const inWaitCount = delegSummary.incomingPendingReceipt.length;
-      const outWaitCount = delegSummary.outgoingAwaitingReceipt.length;
-      const outUpdateCount = delegSummary.outgoingUnreadUpdates.length;
+        const delegSummary = (typeof computePersonalDelegationAlertSummary === 'function')
+          ? computePersonalDelegationAlertSummary(currentUser)
+          : { incomingPendingReceipt: [], outgoingAwaitingReceipt: [], outgoingUnreadUpdates: [] };
+        const inWaitCount = canReadOwn ? delegSummary.incomingPendingReceipt.length : 0;
+        const outWaitCount = canReadOut ? delegSummary.outgoingAwaitingReceipt.length : 0;
+        const outUpdateCount = canReadOut ? delegSummary.outgoingUnreadUpdates.length : 0;
 
-      if (overdue > 0 || dueToday > 0 || inWaitCount > 0 || outWaitCount > 0 || outUpdateCount > 0) {
-        setTimeout(() => {
+        if (overdue > 0 || dueToday > 0 || inWaitCount > 0 || outWaitCount > 0 || outUpdateCount > 0) {
+          _pwLoginToastShownInSession = true;
           const parts = [];
           if (overdue > 0) parts.push(`${overdue} việc quá hạn`);
           if (dueToday > 0) parts.push(`${dueToday} việc đến hạn hôm nay`);
@@ -53412,8 +53759,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (parts.length > 0) {
             showToast(`💡 Nhắc nhở: Bạn có ${parts.join(', ')} trong Sổ tay công việc!`, overdue > 0 || inWaitCount > 0);
           }
-        }, 1500);
-      }
+        } else if (canReadOwn && canReadOut) {
+          _pwLoginToastShownInSession = true;
+        }
+      }, delayMs);
     }
 
     function exportPersonalWorkspaceToExcel() {
@@ -53618,8 +53967,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (typeof applyHeaderUserIdentity === 'function') {
         applyHeaderUserIdentity(null);
       }
-      _pwReminderDismissedInSession = false;
-      _pwReminderAutoShownInSession = false;
+      if (typeof resetPersonalWorkspaceLoginReminderState === 'function') {
+        resetPersonalWorkspaceLoginReminderState({ hideNotebookToast: true });
+      } else {
+        _pwReminderDismissedInSession = false;
+        _pwReminderAutoShownInSession = false;
+      }
       currentUser = null;
       _matrixDashboardEntryKey = null;
       _matrixCrossMonthAnchor = null;
