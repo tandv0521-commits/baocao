@@ -55,6 +55,8 @@ const ASSETS_ALLOWLIST = [
   'assets/noel-window/v284/img/window-frame-desktop.svg',
   'assets/noel-window/v284/img/window-frame-mobile.svg',
   'assets/noel-window/v284/img/window-visitors-rig.png',
+  'assets/noel-window/v284/noel-interior.css',
+  'assets/noel-window/v284/noel-interior.js',
   'assets/noel-window/v284/noel-window.css',
   'assets/noel-window/v284/noel-window.js',
 
@@ -67,6 +69,8 @@ const ASSETS_ALLOWLIST = [
 ];
 
 const NOEL_REQUIRED_DYNAMIC_ASSETS = [
+  'assets/noel-window/v284/noel-interior.css',
+  'assets/noel-window/v284/noel-interior.js',
   'assets/noel-window/v284/noel-window.css',
   'assets/noel-window/v284/noel-window.js',
   'assets/noel-window/v284/audio/jingle-bells.mp3',
