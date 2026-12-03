@@ -49,10 +49,6 @@
           <stop offset="1" stop-color="#78131d"/>
         </radialGradient>
       </defs>
-      <symbol id="ni-star" viewBox="0 0 20 20">
-        <path d="m10 1.2 2.6 5.4 6 .9-4.3 4.2 1 6-5.3-2.9-5.3 2.9 1-6L1.4 7.5l6-.9Z" fill="url(#ni-gold)" stroke="#c79541" stroke-width=".52" stroke-linejoin="round"/>
-        <path d="M10 2.6V10L3.1 7.9l4.7-.7ZM10 10l4.9 6.2-4.9-2.6-4.5 2.5Z" fill="#fff4c7" opacity=".74"/>
-      </symbol>
       <symbol id="ni-crystal" viewBox="0 0 24 24">
         <g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.2">
           <path d="M12 1v22m9.5-16.5-19 11m0-11 19 11M9 3.8l3 3 3-3m-6 16.4 3-3 3 3M3.4 10.5l4.1-1.1L6.4 5.3m11.2 13.4-1.1-4.1 4.1-1.1M3.4 13.5l4.1 1.1-1.1 4.1m11.2-13.4-1.1 4.1 4.1 1.1"/>
@@ -121,23 +117,177 @@
         <path d="M6.9 16.2a7.4 7.4 0 0 1 4.1-4.5" fill="none" stroke="#ffd5d4" stroke-width="1.15" stroke-linecap="round" opacity=".76"/>
         <path d="M5.8 23.8c4.6 1.4 10.5-.3 15.2-3.2" fill="none" stroke="#ecc17e" stroke-width=".6" opacity=".74"/>
       </symbol>
-      <symbol id="ni-ribbon-stars" viewBox="0 0 1320 13" preserveAspectRatio="none">
-        <g color="#f5dcac">
-          <use href="#ni-spark" x="116" y="3.4" width="5" height="5" opacity=".62"/>
-          <use href="#ni-spark" x="335" y="3.9" width="4" height="4" opacity=".53"/>
-          <use href="#ni-spark" x="642" y="2.9" width="6" height="6" opacity=".7"/>
-          <use href="#ni-spark" x="954" y="3.9" width="4" height="4" opacity=".54"/>
-          <use href="#ni-spark" x="1193" y="3.4" width="5" height="5" opacity=".62"/>
+      <defs>
+        <radialGradient id="pa10-scene-halo">
+          <stop stop-color="#ffd0be" stop-opacity=".68"/>
+          <stop offset=".56" stop-color="#ffe5d6" stop-opacity=".43"/>
+          <stop offset="1" stop-color="#fff4e9" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="pa10-scene-snow" cx=".33" cy=".25" r=".77">
+          <stop offset=".33" stop-color="#fffdfb"/>
+          <stop offset=".67" stop-color="#f6f4f6"/>
+          <stop offset="1" stop-color="#c2cbd7"/>
+        </radialGradient>
+        <linearGradient id="pa10-scene-gold" x2="1" y2=".2">
+          <stop stop-color="#a65a22"/>
+          <stop offset=".22" stop-color="#e9ad58"/>
+          <stop offset=".43" stop-color="#fff0b3"/>
+          <stop offset=".59" stop-color="#f0c46c"/>
+          <stop offset=".83" stop-color="#bd772f"/>
+          <stop offset="1" stop-color="#8e4c25"/>
+        </linearGradient>
+        <linearGradient id="pa10-scene-ruby" x2=".85" y2="1">
+          <stop stop-color="#cd5263"/>
+          <stop offset=".45" stop-color="#a82a49"/>
+          <stop offset="1" stop-color="#69213b"/>
+        </linearGradient>
+        <linearGradient id="pa10-scene-pine" x2=".85" y2="1">
+          <stop stop-color="#649a79"/>
+          <stop offset="1" stop-color="#214d45"/>
+        </linearGradient>
+        <linearGradient id="pa10-scene-ivory" x2=".85" y2="1">
+          <stop stop-color="#fff8dc"/>
+          <stop offset="1" stop-color="#d9aa63"/>
+        </linearGradient>
+        <linearGradient id="pa10-scene-hat" x2=".85" y2="1">
+          <stop stop-color="#55434e"/>
+          <stop offset="1" stop-color="#29232f"/>
+        </linearGradient>
+        <linearGradient id="pa10-scene-bank">
+          <stop stop-color="#e9c0b5" stop-opacity="0"/>
+          <stop offset=".28" stop-color="#e9c0b5" stop-opacity=".82"/>
+          <stop offset=".69" stop-color="#c7c9d4" stop-opacity=".74"/>
+          <stop offset="1" stop-color="#e5c3bb" stop-opacity="0"/>
+        </linearGradient>
+        <path id="pa10-scene-star" d="M0-4.8C.45-1.1 1.1-.45 4.8 0 1.1.45.45 1.1 0 4.8-.45 1.1-1.1.45-4.8 0-1.1-.45-.45-1.1 0-4.8Z"/>
+        <g id="pa10-scene-flake" fill="none" stroke="currentColor" stroke-width=".62" stroke-linecap="round">
+          <path d="M0-4V4M-3.46-2l6.92 4m0-4-6.92 4"/>
+          <path d="m-1.2-3.12 1.2 1.1 1.2-1.1m-2.4 6.24 1.2-1.1 1.2 1.1m-4.1-4.2 1.57-.32-.34-1.5M2.9 1.08l-1.57.32.34 1.5m1.23-3.98-1.57-.32.34-1.5M-2.9 1.08l1.57.32-.34 1.5"/>
         </g>
-        <g fill="#fff3d1" opacity=".33">
-          <circle cx="238" cy="7.2" r=".68"/><circle cx="473" cy="5.1" r=".54"/>
-          <circle cx="805" cy="7.1" r=".57"/><circle cx="1071" cy="5.1" r=".65"/>
+        <g id="pa10-scene-bell">
+          <path d="M-1.3 1.55V.46a1.3 1.3 0 0 1 2.6 0v1.09" fill="none" stroke="#a66b33" stroke-width=".8"/>
+          <circle cy="13.4" r="1.23" fill="#a66228"/>
+          <path d="M0 1.35c-2.8 0-4.1 2.13-4.23 4.5-.18 2.87-.64 4.15-1.99 5.69-.3.35-.15.72.19.84 3.65 1.14 8.41 1.14 12.06 0 .34-.12.49-.49.19-.84-1.35-1.54-1.81-2.82-1.99-5.69C4.1 3.48 2.8 1.35 0 1.35Z" fill="url(#pa10-scene-gold)" stroke="#a56530" stroke-width=".39"/>
+          <path d="M-2.06 3.85c-.67 1.09-.81 2.36-.92 3.86m-2 2.4c3.03.62 6.93.62 9.96 0" fill="none" stroke="#fff0bf" stroke-width=".53" stroke-linecap="round" opacity=".88"/>
+          <path d="M-5.75 11.96c3.45.83 8.05.83 11.5 0" fill="none" stroke="#9c5728" stroke-width=".52" stroke-linecap="round"/>
         </g>
-      </symbol>
-      <symbol id="ni-hanging-stars" viewBox="0 0 52 33">
-        <path d="M14 0v12m25-12v20" fill="none" stroke="#b8935b" stroke-width=".65" opacity=".85"/>
-        <use href="#ni-star" x="9.5" y="11.5" width="9" height="9"/>
-        <use href="#ni-star" x="33" y="19.5" width="12" height="12"/>
+      </defs>
+
+      <symbol id="pa10-festive-scene" viewBox="0 0 210 78">
+        <ellipse cx="120" cy="50" rx="87" ry="27" fill="url(#pa10-scene-halo)"/>
+        <g>
+          <use href="#pa10-scene-flake" transform="translate(18 43) scale(.86)" color="#99a7b9" opacity=".8"/>
+          <use href="#pa10-scene-star" transform="translate(71 24) scale(.92)" fill="#ce9653"/>
+          <use href="#pa10-scene-flake" transform="translate(147 15) scale(.88)" color="#a2aabb" opacity=".78"/>
+          <use href="#pa10-scene-star" transform="translate(180 27) scale(.7)" fill="#c99a64"/>
+          <use href="#pa10-scene-star" transform="translate(202 33) scale(.42)" fill="#b1bac8"/>
+          <circle cx="7" cy="56" r=".85" fill="#d9a681"/>
+          <circle cx="62" cy="39" r="1" fill="#c2adb0"/>
+          <circle cx="90" cy="13" r=".82" fill="#dfae86"/>
+          <circle cx="164" cy="23" r=".82" fill="#dbb191"/>
+          <circle cx="196" cy="55" r=".85" fill="#b6c0c6"/>
+        </g>
+
+        <!-- Đôi chuông treo trên trục chéo. -->
+        <path d="M46.9 2.5c-2.8 3.1-2.55 6.43-1.06 9.18" fill="none" stroke="#b47e48" stroke-width=".61" stroke-linecap="round"/>
+        <path d="M44.4 11.8c-.47 3.68-2.3 6.71-4.6 8.7m6.9-8.03c2.45 1.2 4.04 3.48 4.33 6.19" fill="none" stroke="#97304a" stroke-width=".8" stroke-linecap="round"/>
+        <use href="#pa10-scene-bell" transform="translate(42.55 14.7) rotate(23) scale(1.01)"/>
+        <use href="#pa10-scene-bell" transform="translate(47.8 17.05) rotate(-22) scale(1.08)"/>
+        <path d="M45.37 11.32c-1.4-2.95-4.48-5.04-6.73-3.85-2.29 1.22.33 5.59 6.7 4.49m.44-.38c2.12-2.97 5.75-3.9 7.26-2.29 1.63 2.04-2.29 4.43-7.24 3.02" fill="url(#pa10-scene-ruby)" stroke="#8c2c46" stroke-width=".36"/>
+        <path d="M40.25 8.43c1.75-.02 3.14 1.16 4.2 2.87m2.52.26c1.66-1.24 3.27-1.8 4.8-1.38" fill="none" stroke="#f9ac9e" stroke-opacity=".78" stroke-width=".5" stroke-linecap="round"/>
+        <path d="M44.51 11.02c.65-.43 1.82-.33 2.45.28.37.62.09 1.24-.59 1.52-.74.18-1.78-.04-2.12-.6-.22-.43-.12-.85.26-1.2Z" fill="#b33750"/>
+
+        <!-- Nền tuyết, lá thông và quả tầm xuân. -->
+        <path d="M25 75.2c12.4-1.82 20.9-.84 30.8-2.52 18-3.05 38.92-.38 62.96-1.64 19.46-1.02 44.97-3.2 72.33 1.67l10.2 2.28c-41.4-1.86-57.04 1.59-86.79 1.23-29.93-.37-51.98.45-89.5-1.02Z" fill="url(#pa10-scene-bank)"/>
+        <path d="M34 74.5c29.6-1.74 33.3-1.14 49.2-2.12m72.5-.44c20.5-1.3 29.4-.61 40.6 1.82" fill="none" stroke="#fffaf5" stroke-width=".9" stroke-linecap="round"/>
+        <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M153.5 68.5c14-7.1 24.9-20.85 42.58-28.48m-32.89 24.01c9.66 1.53 18.85.61 30.03-1.72m-25.99-1.78c3.36-6.36 6.06-12.28 7.88-19.5" stroke="#496757" stroke-width=".94"/>
+          <path d="M166.3 60.91c2.03-4.41 3.12-10.14 2.42-15.16m.33 12.76c2.57-5.44 4.08-11.41 4.13-16.73m-.69 13.34c3.11-5.99 5.89-10.23 7.52-14.55m-4.18 11.39c3.82-5.53 7.49-9.22 10.82-12.41m-7.15 9.46c4.77-4.84 8.28-7.58 12.3-9.98m-8.86 7.89 13.56-4.16m-16.75 6.32c6.49-1.4 11.6-1.61 15.12-1.43m-17.85 4.08c5.84-.41 9.67-.19 13.99.46m-17.63 2.74c4.85.13 8.96.87 11.93 1.87m-14.76.86c4.88.18 7.47.86 10.7 1.97" stroke="#43775e" stroke-width="1.05"/>
+          <path d="M166.17 63c3.1-.54 5.73-1.75 8.45-3.5m-4.88 4.86c4.23-.63 7.53-2.11 10.73-3.6m-6.71 3.8c4.24-.26 8.65-.66 12.95-2.95m-7.03 2.96c3.36.66 6.3.73 9.04.56m-5.26-.98c4.13-.03 8.34.61 10.64 1.31" stroke="#739d79" stroke-width=".85"/>
+          <path d="M169 66.5c7.09-3.87 11.67-7.64 14.63-11.54m-4.3 5.03 5.69-.1m-3.65-2.18 1.28-5.36" stroke="#87624d" stroke-width=".72"/>
+        </g>
+        <g fill="url(#pa10-scene-ruby)" stroke="#8d3248" stroke-width=".31">
+          <ellipse cx="183.86" cy="54.9" rx="2.12" ry="2.77" transform="rotate(36 183.86 54.9)"/>
+          <ellipse cx="182.45" cy="52.5" rx="1.64" ry="2.11" transform="rotate(8 182.45 52.5)"/>
+          <ellipse cx="186.42" cy="59.74" rx="2.43" ry="1.68" transform="rotate(-13 186.42 59.74)"/>
+        </g>
+        <g fill="#f2aba1" opacity=".9">
+          <ellipse cx="184.31" cy="53.7" rx=".5" ry=".7" transform="rotate(34 184.31 53.7)"/>
+          <circle cx="182.66" cy="51.54" r=".46"/>
+          <ellipse cx="187.05" cy="59.26" rx=".69" ry=".43"/>
+        </g>
+
+        <!-- Người tuyết với mũ nỉ nghiêng và khăn len đỏ rượu. -->
+        <g fill="none" stroke="#815f4d" stroke-width="1.22" stroke-linecap="round">
+          <path d="M98.4 55.18c-3.49-.62-6.57-2.64-9.2-5.12m4.41 3.01-.8-4.34"/>
+          <path d="M125.32 54.13c4.92-1.07 7.65-4.2 10.13-7.13m-4.43 4.41 1.03-4.49"/>
+        </g>
+        <ellipse cx="112.17" cy="72.23" rx="17.3" ry="1.82" fill="#997883" opacity=".19"/>
+        <path d="M112.57 43.7c-9.78-.25-17.96 6.63-18.11 15.23-.16 8.79 8.16 13.33 18.71 13.31 10.69-.02 18.3-4.1 18.3-13.04 0-8.41-8.28-15.24-18.9-15.5Z" fill="url(#pa10-scene-snow)" stroke="#b8c0cf" stroke-width=".57"/>
+        <path d="M99.01 60.34c.64 4.16 3.61 6.69 7.99 7.62" fill="none" stroke="#fff" stroke-opacity=".83" stroke-width=".98" stroke-linecap="round"/>
+        <path d="M111.76 25.85c-7.96.12-13.51 5.3-13.39 11.57.13 6.58 6.12 10.26 13.76 10.02 7.42-.23 13.81-4.29 13.67-10.72-.15-6.85-6.67-11-14.04-10.87Z" fill="url(#pa10-scene-snow)" stroke="#bcc4d0" stroke-width=".58"/>
+        <path d="M106.13 30.15c-2.55 1.06-4.08 3.08-4.5 5.29" fill="none" stroke="#fff" stroke-width=".96" stroke-linecap="round"/>
+        <g transform="rotate(-13 110 27)">
+          <path d="M102.2 26.64l1.15-11.22c.15-1.25.88-1.77 1.93-1.66l12.1 1.27c1.13.12 1.62.81 1.61 1.82l-.22 9.98Z" fill="url(#pa10-scene-hat)" stroke="#2a2432" stroke-width=".54"/>
+          <path d="m104.6 15.55-1 8.8m2.21-8.92 9.28.99" fill="none" stroke="#a98a93" stroke-opacity=".57" stroke-width=".6" stroke-linecap="round"/>
+          <path d="m102.53 23.1 16.32.78-.11 3.37-16.48-.51Z" fill="url(#pa10-scene-ruby)"/>
+          <path d="m103.46 24.01 14.63.8" fill="none" stroke="#ea9b96" stroke-opacity=".78" stroke-width=".5"/>
+          <path d="M98.53 26.63c4.83-.44 12.93-.47 23.37 1.07 1.03.15 1.12 1.26.12 1.54-3.45.96-19.65 1.17-24.23-.94-.86-.39-.51-1.55.74-1.67Z" fill="url(#pa10-scene-hat)"/>
+          <path d="M98.16 27.79c4.62 1.55 13.72 1.42 19.82 1.04" fill="none" stroke="#b4959b" stroke-opacity=".6" stroke-width=".43" stroke-linecap="round"/>
+        </g>
+        <ellipse cx="106.88" cy="39.78" rx="2.3" ry="1.13" fill="#ee96a0" opacity=".54"/>
+        <ellipse cx="121.18" cy="39.1" rx="1.75" ry=".93" fill="#eb96a1" opacity=".44"/>
+        <g fill="#483940">
+          <ellipse cx="110.75" cy="35.69" rx=".86" ry="1.03"/>
+          <ellipse cx="118.11" cy="34.89" rx=".83" ry="1.04"/>
+          <circle cx="111.83" cy="42.46" r=".45"/>
+          <circle cx="113.83" cy="43.17" r=".49"/>
+          <circle cx="116.21" cy="42.89" r=".47"/>
+          <circle cx="118.23" cy="41.79" r=".42"/>
+          <circle cx="113.7" cy="57.26" r="1.13"/>
+          <circle cx="113.45" cy="63.42" r=".96"/>
+        </g>
+        <path d="M115.45 37.02c2.42-.52 6.34-.86 7.87-.35-1.33 1.1-4.99 2.1-7.57 2.3-.91.13-1.24-1.52-.3-1.95Z" fill="#dc7946"/>
+        <path d="m116.4 37.35 4.37-.61" fill="none" stroke="#ffc08c" stroke-width=".45" stroke-linecap="round"/>
+        <path d="M116.42 47.49c3.17-.35 5.57.29 6.49 2.53.93 2.24 1.06 6.64 3 9.98l-5.61 1.55c-1.35-3.61-1.19-7.24-3.88-14.06Z" fill="url(#pa10-scene-ruby)" stroke="#872944" stroke-width=".47"/>
+        <path d="m120.63 60.67.78 2m.65-2.37.75 1.98m.66-2.36.8 1.96m.63-2.33.79 1.85" fill="none" stroke="#a43c54" stroke-width=".67" stroke-linecap="round"/>
+        <path d="M99.99 44.94c5.63 2.49 15.78 2.58 23.4-.94.87-.4 1.84.26 1.71 1.3-.13 1.14-.85 2.05-1.84 2.54-8.71 4.25-19.37 3.76-23.26 1.35-1.32-.82-1.51-3.17-.01-4.25Z" fill="url(#pa10-scene-ruby)" stroke="#8b2b46" stroke-width=".43"/>
+        <path d="M101 46.29c5.11 2.37 15.26 2.29 22.61-1.23m-22.56 3.12.38-1.1m2.46 1.97.45-1.43m2.58 1.93.39-1.36m2.87 1.61.34-1.42m2.91 1.21.31-1.35m2.91.76.27-1.33m3.02.43.21-1.3" fill="none" stroke="#f5a6a5" stroke-opacity=".72" stroke-width=".51" stroke-linecap="round"/>
+
+        <!-- Quà xanh thông, đỏ ruby và kem vàng. -->
+        <g>
+          <path d="m136 50.54 15.92.46-.59 19.6-16.49-.2Z" fill="url(#pa10-scene-pine)" stroke="#346253" stroke-width=".51"/>
+          <path d="m151.92 51 7.28-3.18-.5 19.44-7.37 3.34Z" fill="#265b4d" stroke="#346253" stroke-width=".47"/>
+          <path d="m135.05 49.2 7.1-3.66 17.97.93-7.64 3.85Z" fill="#80a489" stroke="#4f795f" stroke-width=".44"/>
+          <path d="m135.05 49.2 17.43 1.12-.12 3.19-17.57-.6Z" fill="#619478"/>
+          <path d="m152.48 50.32 7.64-3.85-.09 3.24-7.67 3.8Z" fill="#397259"/>
+          <path d="m143.59 49.73 2.63.19-.52 20.65-2.71-.04Z" fill="url(#pa10-scene-gold)"/>
+          <path d="m143.59 49.73 7.75-3.73 2.5.13-7.62 3.79Z" fill="#ead18a"/>
+          <path d="M145.05 49.45c-4.98.63-7.34-3.36-5.41-4.04 1.93-.69 4.66 1.63 5.41 4.04Zm.06-.07c.96-3.12 3.75-5.7 5.5-4.92 1.55.69-.61 3.96-5.5 4.92Z" fill="none" stroke="#bd8439" stroke-width=".82"/>
+          <path d="M145.05 48.94c-4.55.39-6.17-2.66-4.98-3.1 1.72-.59 3.9 1.22 4.98 3.1Zm.37-.21c1.01-2.44 3.49-4.53 4.79-4.03.98.38-.92 2.87-4.79 4.03Z" fill="none" stroke="#ffe4a1" stroke-width=".53"/>
+        </g>
+        <g>
+          <path d="m155.13 59.48 19.1.7.1 12.73-19.59-.46Z" fill="url(#pa10-scene-ruby)" stroke="#943a4d" stroke-width=".5"/>
+          <path d="m174.23 60.18 5.19-2.87.31 12.75-5.4 2.85Z" fill="#793147" stroke="#943a4d" stroke-width=".47"/>
+          <path d="m154.26 57.38 5.57-2.96 20.08 1-5.06 3.09Z" fill="#d67578" stroke="#a64556" stroke-width=".44"/>
+          <path d="m154.26 57.38 20.59 1.13-.08 2.74-20.63-.74Z" fill="#b54c60"/>
+          <path d="m174.85 58.51 5.06-3.09.11 2.75-5.25 3.08Z" fill="#9b3653"/>
+          <path d="m163.19 57.88 2.72.13-.13 14.72-2.72-.09Z" fill="url(#pa10-scene-gold)"/>
+          <path d="m163.19 57.88 5.18-3.04 2.78.12-5.24 3.05Z" fill="#efdb9b"/>
+          <path d="M164.58 57.41c-3.32-.33-6.11-2.5-4.73-3.63 1.22-1 3.74.79 4.73 3.63Zm.08-.18c1.3-2.99 3.75-4.37 5.01-3.61 1.13.69-1.55 2.89-5.01 3.61Z" fill="none" stroke="#f3d28a" stroke-width=".76"/>
+        </g>
+        <g>
+          <path d="m78.91 59.14 18.73.58-.4 13.42-19.41-.25Z" fill="url(#pa10-scene-ivory)" stroke="#b68a56" stroke-width=".5"/>
+          <path d="m97.64 59.72 5.94-2.64-.22 13.08-6.12 2.98Z" fill="#bf925a" stroke="#b48a58" stroke-width=".46"/>
+          <path d="m78 57.21 6.08-2.89 20.05.7-6 3.06Z" fill="#fff3ce" stroke="#c9a16d" stroke-width=".44"/>
+          <path d="m78 57.21 20.13.87-.2 3.06-20.12-.62Z" fill="#edce98"/>
+          <path d="m98.13 58.08 6-3.06-.1 3.06-6.1 3.06Z" fill="#cba56e"/>
+          <path d="m86.35 57.58 2.76.11-.76 15.32-2.71.01Z" fill="url(#pa10-scene-ruby)"/>
+          <path d="m86.35 57.58 6.18-2.98 2.62.1-6.04 2.99Z" fill="#ba5569"/>
+          <path d="M87.71 57.15c-3.71.04-6.28-2.86-4.8-3.84 1.42-.95 3.97 1.23 4.8 3.84Zm.08-.08c1.39-2.79 4.05-4.01 5.25-3.18 1.15.81-1.56 2.78-5.25 3.18Z" fill="none" stroke="#b14a61" stroke-width=".86"/>
+          <path d="M80.18 62.43c1.12.07 2.18.13 3.22.11" fill="none" stroke="#fff5d3" stroke-width=".52" stroke-linecap="round"/>
+        </g>
+        <path d="M45.6 70.64c2.6-.36 5.19-.48 7.78-.38m131.7 3.54 3.13.09" fill="none" stroke="#ddb4a9" stroke-opacity=".76" stroke-width=".59" stroke-linecap="round"/>
       </symbol>
   `;
 
@@ -233,6 +383,7 @@
   let contentObserver = null;
   let footerObserver = null;
   const hatHosts = new Map();
+  const headerSceneObservers = new Map();
 
   function markDecoration(el) {
     el.setAttribute('data-ni-el', '1');
@@ -279,17 +430,65 @@
     doc.body.prepend(svg);
   }
 
+  function syncHeaderSceneLayout(header, scene, leftBlock, rightBlock) {
+    if (!leftBlock || !rightBlock || headerSceneObservers.has(header) ||
+        typeof win.ResizeObserver !== 'function') return;
+
+    const update = () => {
+      const headerRect = header.getBoundingClientRect();
+      const leftRect = leftBlock.getBoundingClientRect();
+      const rightRect = rightBlock.getBoundingClientRect();
+      const leftEnd = leftRect.right - headerRect.left;
+      const rightStart = rightRect.left - headerRect.left;
+      const freeWidth = rightStart - leftEnd;
+
+      // A shared vertical interval rules out a wrap at either flex level.
+      let rowTop = Math.max(leftRect.top, rightRect.top);
+      let rowBottom = Math.min(leftRect.bottom, rightRect.bottom);
+      for (const action of rightBlock.children) {
+        const rect = action.getBoundingClientRect();
+        if (!rect.width || !rect.height) continue;
+        rowTop = Math.max(rowTop, rect.top);
+        rowBottom = Math.min(rowBottom, rect.bottom);
+      }
+
+      if (headerRect.width < 960 || freeWidth < 234 || !leftRect.width ||
+          !rightRect.width || rowTop >= rowBottom) {
+        scene.setAttribute('data-ni-scene-hidden', '1');
+        header.style.removeProperty('--ni-scene-left');
+        header.style.setProperty('--ni-glow-x', '66%');
+        return;
+      }
+
+      const preferred = Math.round(headerRect.width * 0.58);
+      const maxLeft = Math.floor(rightStart - 28 - 206);
+      const minLeft = Math.ceil(leftEnd + 24);
+      const sceneLeft = Math.max(minLeft, Math.min(preferred, maxLeft));
+      header.style.setProperty('--ni-scene-left', sceneLeft + 'px');
+      header.style.setProperty('--ni-glow-x', (sceneLeft + 103) + 'px');
+      scene.removeAttribute('data-ni-scene-hidden');
+    };
+
+    const observer = new win.ResizeObserver(update);
+    headerSceneObservers.set(header, observer);
+    [header, leftBlock, rightBlock, ...rightBlock.children].forEach(el => observer.observe(el));
+    update();
+  }
+
   function mountHeader(header, logo, hostType) {
     if (!header) return;
 
-    addDecoration(header, 'ni-cornice', () => {
-      const cornice = createDecoration('ni-cornice');
-      cornice.appendChild(createSymbolSvg('ni-cornice-svg', '0 0 1320 13', 'ni-ribbon-stars', 'none'));
-      return cornice;
-    }, header.firstChild);
-
-    addDecoration(header, 'ni-header-stars',
-      () => createSymbolSvg('ni-header-stars', '0 0 52 33', 'ni-hanging-stars'));
+    const scene = addDecoration(header, 'ni-header-scene', () => {
+      const svg = createSymbolSvg('ni-header-scene', '0 0 206 77', 'pa10-festive-scene', 'xMidYMax meet');
+      svg.setAttribute('data-ni-scene-hidden', '1');
+      return svg;
+    });
+    const isNotebook = hostType === 'notebook';
+    const leftBlock = header.querySelector(isNotebook ? ':scope > div:first-of-type' : ':scope > #headerUserProfileButton');
+    const rightBlock = isNotebook
+      ? header.querySelector(':scope > [data-pw-part="header-actions"]')
+      : header.querySelector('#headerActionsDropdownWrapper')?.parentElement;
+    syncHeaderSceneLayout(header, scene, leftBlock, rightBlock);
 
     if (!logo) return;
     if (!hatHosts.has(logo)) hatHosts.set(logo, logo.getAttribute(HAT_HOST));
@@ -472,6 +671,12 @@
     contentObserver = null;
     footerObserver?.disconnect();
     footerObserver = null;
+    headerSceneObservers.forEach((observer, header) => {
+      observer.disconnect();
+      header.style.removeProperty('--ni-scene-left');
+      header.style.removeProperty('--ni-glow-x');
+    });
+    headerSceneObservers.clear();
     [doc.documentElement, doc.body].forEach(root => {
       if (root?.dataset.interiorTheme === 'noel-advent') delete root.dataset.interiorTheme;
     });
