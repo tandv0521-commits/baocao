@@ -52,7 +52,6 @@
     // Giữ 0 KiB overhead trên giao diện mặc định 365 ngày Sắc Nước Ban Mai & Tết 2027.
     (function () {
       try {
-        if (document.documentElement.classList.contains('app-auto-login-pending')) return;
         var raw = localStorage.getItem('ops_system_login_theme_v1');
         if (!raw) return;
         var themeId = raw;
@@ -61,6 +60,27 @@
           themeId = parsed && parsed.themeId;
         }
         if (themeId !== 'noel-advent') return;
+
+        var headEl = document.head || document.getElementsByTagName('head')[0];
+        if (headEl) {
+          document.documentElement.setAttribute('data-interior-theme', 'noel-advent');
+          if (!document.getElementById('noelInteriorCss')) {
+            var niCss = document.createElement('link');
+            niCss.id = 'noelInteriorCss';
+            niCss.rel = 'stylesheet';
+            niCss.href = 'assets/noel-window/v284/noel-interior.css?r=323';
+            headEl.appendChild(niCss);
+          }
+          if (!document.getElementById('noelInteriorJs')) {
+            var niJs = document.createElement('script');
+            niJs.id = 'noelInteriorJs';
+            niJs.src = 'assets/noel-window/v284/noel-interior.js?r=323';
+            niJs.defer = true;
+            headEl.appendChild(niJs);
+          }
+        }
+
+        if (document.documentElement.classList.contains('app-auto-login-pending')) return;
 
         var scene = '';
         try { scene = sessionStorage.getItem('noel_window_scene_mode_v1') || ''; } catch (e) { }
@@ -13635,8 +13655,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const NOEL_WINDOW_VERSION = 'v284';
     const NOEL_WINDOW_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.css?r=295';
     const NOEL_WINDOW_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.js?r=295';
+    const NOEL_INTERIOR_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.css?r=323';
+    const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=323';
     let _noelAdventSecondTimer = null;
     let _noelWindowScriptLoading = false;
+    let _noelInteriorScriptLoading = false;
     let _noelWindowLifecycleObserver = null;
 
     function getNoel2026PhaseInfo(nowDate = getAppCurrentNow()) {
@@ -13753,6 +13776,60 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (document.documentElement) {
         _noelWindowLifecycleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
       }
+    }
+
+    function syncNoelInteriorThemeLifecycle(themeId, doc = (typeof document !== 'undefined' ? document : null)) {
+      if (!doc || !doc.documentElement) return;
+      const want = resolveLoginThemeId(themeId) === 'noel-advent';
+      if (!want) {
+        if (doc.documentElement.dataset) delete doc.documentElement.dataset.interiorTheme;
+        if (doc.body && doc.body.dataset) delete doc.body.dataset.interiorTheme;
+        if (typeof window !== 'undefined' && window.NoelInteriorTheme && typeof window.NoelInteriorTheme.unmount === 'function') {
+          window.NoelInteriorTheme.unmount();
+        }
+        return;
+      }
+      if (doc.documentElement.dataset) doc.documentElement.dataset.interiorTheme = 'noel-advent';
+      if (doc.body && doc.body.dataset) doc.body.dataset.interiorTheme = 'noel-advent';
+      if (!doc.getElementById('noelInteriorCss') && doc.head) {
+        const link = doc.createElement('link');
+        link.id = 'noelInteriorCss';
+        link.rel = 'stylesheet';
+        link.href = NOEL_INTERIOR_CSS_HREF;
+        doc.head.appendChild(link);
+      }
+      if (typeof window !== 'undefined' && window.NoelInteriorTheme && typeof window.NoelInteriorTheme.mount === 'function') {
+        window.NoelInteriorTheme.mount();
+        return;
+      }
+      if (_noelInteriorScriptLoading || !doc.head) return;
+      const existingScript = doc.getElementById('noelInteriorJs');
+      if (existingScript) {
+        if (!existingScript._noelInteriorHooked) {
+          existingScript._noelInteriorHooked = true;
+          existingScript.addEventListener('load', () => {
+            if (resolveLoginThemeId(_confirmedLoginThemeState && _confirmedLoginThemeState.themeId) === 'noel-advent') {
+              syncNoelInteriorThemeLifecycle('noel-advent', doc);
+            }
+          }, { once: true });
+        }
+        return;
+      }
+      _noelInteriorScriptLoading = true;
+      const script = doc.createElement('script');
+      script.id = 'noelInteriorJs';
+      script.src = NOEL_INTERIOR_JS_SRC;
+      script.async = true;
+      script.onload = () => {
+        _noelInteriorScriptLoading = false;
+        if (resolveLoginThemeId(_confirmedLoginThemeState && _confirmedLoginThemeState.themeId) === 'noel-advent') {
+          syncNoelInteriorThemeLifecycle('noel-advent', doc);
+        }
+      };
+      script.onerror = () => {
+        _noelInteriorScriptLoading = false;
+      };
+      doc.head.appendChild(script);
     }
 
     function togglePreviewedNoelDayNight() {
@@ -14128,6 +14205,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       syncNoelAdventTimer(id);
 
       if (!loginOnly) {
+        syncNoelInteriorThemeLifecycle(id, doc);
         const modal = doc.getElementById('novemberThematicModal');
         if (modal) {
           modal.setAttribute('data-theme', id);
@@ -20765,6 +20843,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         _pwReminderAutoShownInSession = false;
       }
 
+      if (typeof syncNoelInteriorThemeLifecycle === 'function' && typeof _confirmedLoginThemeState !== 'undefined') {
+        syncNoelInteriorThemeLifecycle(_confirmedLoginThemeState.themeId);
+      }
       if (typeof syncPcClientClass === 'function') syncPcClientClass();
       const btnDayEntry = document.getElementById('btnOpenDayEntry');
       if (btnDayEntry) {
@@ -45260,8 +45341,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
 
         container.innerHTML = `
-      <div class="py-16 sm:py-20 text-center max-w-xl mx-auto space-y-3.5">
-        <div class="w-16 h-16 rounded-3xl bg-amber-50 text-amber-500 border border-amber-200 flex items-center justify-center text-2xl mx-auto shadow-2xs">
+      <div data-pw-empty-stage="true" class="py-16 sm:py-20 text-center max-w-xl mx-auto space-y-3.5">
+        <div data-pw-empty-icon="true" class="w-16 h-16 rounded-3xl bg-amber-50 text-amber-500 border border-amber-200 flex items-center justify-center text-2xl mx-auto shadow-2xs">
           <i class="fa-solid fa-clipboard-list"></i>
         </div>
         <div class="space-y-1">
@@ -45289,6 +45370,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         </div>
       </div>
     `;
+        if (typeof window !== 'undefined' && window.NoelInteriorTheme && typeof window.NoelInteriorTheme.refreshEmptyState === 'function') {
+          window.NoelInteriorTheme.refreshEmptyState();
+        }
         return;
       }
 
