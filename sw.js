@@ -1,8 +1,8 @@
 // Service Worker for Báo Cáo Ban DVKH - Nhựa Tiền Phong PWA
-const CACHE_NAME = 'baocao-dvkh-pwa-v329';
-const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v329';
+const CACHE_NAME = 'baocao-dvkh-pwa-v330';
+const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v330';
 const NOEL_ASSET_PREFIX = '/assets/noel-window/v284/';
-const TET_RUNTIME_CACHE = 'baocao-dvkh-tet-v329';
+const TET_RUNTIME_CACHE = 'baocao-dvkh-tet-v330';
 const TET_ASSET_PREFIX = '/assets/tet-interior/v1/';
 
 // Precache ONLY core app shell & default 365-day theme (Sắc Nước Ban Mai).
