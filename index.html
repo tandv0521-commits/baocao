@@ -67,13 +67,13 @@
               var tiCss = document.createElement('link');
               tiCss.id = 'tetInteriorCss';
               tiCss.rel = 'stylesheet';
-              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=332';
+              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=334';
               headEl.appendChild(tiCss);
             }
             if (!document.getElementById('tetInteriorJs')) {
               var tiJs = document.createElement('script');
               tiJs.id = 'tetInteriorJs';
-              tiJs.src = 'assets/tet-interior/v1/tet-interior.js?r=332';
+              tiJs.src = 'assets/tet-interior/v1/tet-interior.js?r=334';
               tiJs.defer = true;
               headEl.appendChild(tiJs);
             }
@@ -88,13 +88,13 @@
             var niCss = document.createElement('link');
             niCss.id = 'noelInteriorCss';
             niCss.rel = 'stylesheet';
-            niCss.href = 'assets/noel-window/v284/noel-interior.css?r=332';
+            niCss.href = 'assets/noel-window/v284/noel-interior.css?r=334';
             headEl.appendChild(niCss);
           }
           if (!document.getElementById('noelInteriorJs')) {
             var niJs = document.createElement('script');
             niJs.id = 'noelInteriorJs';
-            niJs.src = 'assets/noel-window/v284/noel-interior.js?r=332';
+            niJs.src = 'assets/noel-window/v284/noel-interior.js?r=334';
             niJs.defer = true;
             headEl.appendChild(niJs);
           }
@@ -271,11 +271,15 @@
   <style>
     html,
     body {
-      overflow-x: hidden !important;
+      overflow-x: clip !important;
       max-width: 100% !important;
       width: 100% !important;
       margin: 0 !important;
       padding: 0 !important;
+    }
+
+    #mainAppHeader {
+      position: relative;
     }
 
     /* ================= TỐI ƯU RIÊNG CHO GIAO DIỆN ĐIỆN THOẠI (DƯỚI 640PX) =================
@@ -1500,7 +1504,12 @@
     /* ================= CẢI THIỆN GIAO DIỆN (UI/UX) DI ĐỘNG & LÀM ĐẸP MODAL / BẢNG BIỂU ================= */
     #tableScrollContainer {
       -webkit-overflow-scrolling: touch;
-      scroll-behavior: smooth;
+      scroll-behavior: auto;
+      overscroll-behavior-y: auto;
+    }
+
+    #rhythmBarChartSvgContainer {
+      overflow-y: hidden;
     }
 
     /* Tối ưu Modal trên Di Động: Tự động chuyển thành Bottom Sheet hiện đại (Loại trừ #loginScreen) */
@@ -2755,7 +2764,7 @@
     #deptLeaderboardList,
     #insightAttentionTasks {
       scrollbar-gutter: auto;
-      overscroll-behavior-y: contain;
+      overscroll-behavior-y: auto;
       overflow-anchor: none;
       scroll-padding-block: 4px;
     }
@@ -3046,7 +3055,7 @@
         min-height: 0;
         max-height: min(calc(100% - 120px), max(46%, 11rem));
         overflow-y: auto;
-        overscroll-behavior-y: contain;
+        overscroll-behavior-y: auto;
         scrollbar-gutter: auto;
         overflow-anchor: none;
       }
@@ -8272,7 +8281,7 @@
               </div>
 
               <div id="rhythmBarChartSvgContainer"
-                class="w-full h-44 flex items-end gap-1 sm:gap-1.5 px-1 pb-1 overflow-x-auto custom-scroll border-b border-slate-200">
+                class="w-full h-44 flex items-end gap-1 sm:gap-1.5 px-1 pb-1 overflow-x-auto overflow-y-hidden custom-scroll border-b border-slate-200">
                 <!-- Các cột biểu đồ và số liệu nhập vào sẽ được render tự động bằng JS -->
               </div>
               <div class="flex items-center justify-between text-[10px] text-slate-400 font-bold font-num pt-1.5 px-1">
@@ -13698,11 +13707,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const NOEL_WINDOW_VERSION = 'v284';
     const NOEL_WINDOW_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.css?r=295';
     const NOEL_WINDOW_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.js?r=295';
-    const NOEL_INTERIOR_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.css?r=332';
-    const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=332';
+    const NOEL_INTERIOR_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.css?r=334';
+    const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=334';
     const TET_INTERIOR_VERSION = 'v1';
-    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=332';
-    const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=332';
+    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=334';
+    const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=334';
     let _noelAdventSecondTimer = null;
     let _noelWindowScriptLoading = false;
     let _noelInteriorScriptLoading = false;
@@ -23999,7 +24008,176 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       });
     }
 
+    let _seamlessWheelRaf = 0;
+    let _seamlessWheelPendingY = 0;
+    let _seamlessWheelTarget = null;
+    let _seamlessWheelLastTs = 0;
+    let _seamlessWheelGlobalBound = false;
+
+    function cancelSeamlessWheelMomentum() {
+      _seamlessWheelPendingY = 0;
+      _seamlessWheelTarget = null;
+      _seamlessWheelLastTs = 0;
+      if (_seamlessWheelRaf) {
+        cancelAnimationFrame(_seamlessWheelRaf);
+        _seamlessWheelRaf = 0;
+      }
+    }
+
+    function normalizeWheelDeltaPx(delta, mode, pageSize) {
+      if (!delta) return 0;
+      if (mode === 1) return delta * 36;
+      if (mode === 2) return delta * Math.max(300, pageSize || window.innerHeight || 600);
+      return delta;
+    }
+
+    function applySeamlessWheelDelta(el, dy) {
+      if (!dy) return false;
+      const EPS = 1.5;
+      let leftover = dy;
+      let moved = false;
+
+      if (el && el.isConnected && el.offsetParent !== null) {
+        const cs = getComputedStyle(el);
+        const canElOverflowY = (cs.overflowY === 'auto' || cs.overflowY === 'scroll');
+        const maxTop = canElOverflowY ? Math.max(0, el.scrollHeight - el.clientHeight) : 0;
+        if (maxTop > EPS) {
+          const curTop = el.scrollTop;
+          if (leftover > 0) {
+            const remDown = maxTop - curTop;
+            if (remDown > EPS) {
+              const step = Math.min(leftover, remDown);
+              el.scrollTop = (remDown - step <= EPS) ? maxTop : (curTop + step);
+              leftover -= step;
+              moved = true;
+            }
+          } else {
+            const remUp = curTop;
+            if (remUp > EPS) {
+              const step = Math.min(-leftover, remUp);
+              el.scrollTop = (remUp - step <= EPS) ? 0 : (curTop - step);
+              leftover += step;
+              moved = true;
+            }
+          }
+        }
+      }
+
+      if (Math.abs(leftover) > 0.05) {
+        const docEl = document.documentElement;
+        const winMaxY = Math.max(0, docEl.scrollHeight - window.innerHeight);
+        const curWinY = window.scrollY || docEl.scrollTop || 0;
+        if ((leftover > 0 && curWinY < winMaxY - 0.5) || (leftover < 0 && curWinY > 0.5)) {
+          window.scrollBy({ left: 0, top: leftover, behavior: 'auto' });
+          moved = true;
+        }
+      }
+      return moved;
+    }
+
+    function ensureDashboardSeamlessWheelScroll() {
+      if (!_seamlessWheelGlobalBound) {
+        _seamlessWheelGlobalBound = true;
+        window.addEventListener('pointerdown', cancelSeamlessWheelMomentum, { passive: true });
+        window.addEventListener('touchstart', cancelSeamlessWheelMomentum, { passive: true });
+        window.addEventListener('keydown', (e) => {
+          if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) {
+            cancelSeamlessWheelMomentum();
+          }
+        }, { passive: true });
+        window.addEventListener('wheel', (e) => {
+          if (!_seamlessWheelTarget) return;
+          const outsideTarget = !e.target || !_seamlessWheelTarget.contains(e.target);
+          const opposesDir = (_seamlessWheelPendingY > 0 && e.deltaY < 0) || (_seamlessWheelPendingY < 0 && e.deltaY > 0);
+          if (outsideTarget && opposesDir) {
+            cancelSeamlessWheelMomentum();
+          }
+        }, { passive: true });
+      }
+
+      const ids = ['tableScrollContainer', 'deptLeaderboardList', 'insightAttentionTasks', 'focusedEntityFollowUpHost'];
+      ids.forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el || el.dataset.seamlessWheelInit === 'true') return;
+        el.dataset.seamlessWheelInit = 'true';
+
+        el.addEventListener('wheel', (e) => {
+          if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+          if (document.documentElement.classList.contains('modal-open') || document.body.classList.contains('modal-open')) return;
+          if (el.offsetParent === null) return;
+          if (e.target && e.target.closest && e.target.closest('select, textarea')) return;
+
+          const dy = normalizeWheelDeltaPx(e.deltaY, e.deltaMode, el.clientHeight);
+          const dx = normalizeWheelDeltaPx(e.deltaX, e.deltaMode, el.clientWidth);
+          if (!dy || (Math.abs(dx) > 0 && Math.abs(dy) <= Math.abs(dx) * 1.2)) return;
+
+          const EPS = 1.5;
+          const cs = getComputedStyle(el);
+          const canElOverflowY = (cs.overflowY === 'auto' || cs.overflowY === 'scroll');
+          const maxTop = canElOverflowY ? Math.max(0, el.scrollHeight - el.clientHeight) : 0;
+          const curTop = el.scrollTop;
+          const elCanScroll = maxTop > EPS && (dy > 0 ? (maxTop - curTop > EPS) : (curTop > EPS));
+
+          const docEl = document.documentElement;
+          const winMaxY = Math.max(0, docEl.scrollHeight - window.innerHeight);
+          const curWinY = window.scrollY || docEl.scrollTop || 0;
+          const winCanScroll = dy > 0 ? (winMaxY - curWinY > EPS) : (curWinY > EPS);
+
+          if (!elCanScroll && !winCanScroll) {
+            cancelSeamlessWheelMomentum();
+            return;
+          }
+
+          if (id !== 'tableScrollContainer' && maxTop <= EPS) {
+            return;
+          }
+
+          if (e.cancelable) e.preventDefault();
+
+          const reducedMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+          if (reducedMotion || (e.deltaMode === 0 && Math.abs(dy) < 36 && Math.abs(_seamlessWheelPendingY) < 1)) {
+            applySeamlessWheelDelta(el, dy);
+            return;
+          }
+
+          if ((_seamlessWheelPendingY > 0 && dy < 0) || (_seamlessWheelPendingY < 0 && dy > 0)) {
+            _seamlessWheelPendingY = 0;
+          }
+          _seamlessWheelTarget = el;
+          _seamlessWheelPendingY = Math.max(-1800, Math.min(1800, _seamlessWheelPendingY + dy));
+
+          if (!_seamlessWheelRaf) {
+            _seamlessWheelLastTs = 0;
+            const stepFrame = (ts) => {
+              _seamlessWheelRaf = 0;
+              const rem = _seamlessWheelPendingY;
+              if (Math.abs(rem) < 0.6) {
+                if (Math.abs(rem) > 0.05) applySeamlessWheelDelta(_seamlessWheelTarget, rem);
+                _seamlessWheelPendingY = 0;
+                _seamlessWheelLastTs = 0;
+                return;
+              }
+              const dt = _seamlessWheelLastTs ? Math.min(48, Math.max(4, ts - _seamlessWheelLastTs)) : 16.67;
+              _seamlessWheelLastTs = ts;
+              const factor = 1 - Math.exp(-dt / 42);
+              const delta = rem * factor;
+              _seamlessWheelPendingY = rem - delta;
+              const moved = applySeamlessWheelDelta(_seamlessWheelTarget, delta);
+              if (!moved) {
+                _seamlessWheelPendingY = 0;
+                _seamlessWheelLastTs = 0;
+                return;
+              }
+              _seamlessWheelRaf = requestAnimationFrame(stepFrame);
+            };
+            _seamlessWheelRaf = requestAnimationFrame(stepFrame);
+          }
+        }, { passive: false });
+      });
+    }
+
     function ensureMatrixUserScrollTracker() {
+      ensureDashboardSeamlessWheelScroll();
       const container = document.getElementById('tableScrollContainer');
       if (!container || container.dataset.userScrollTrackerInit === 'true') return;
       _matrixLastKnownScrollLeft = container.scrollLeft || 0;
@@ -26824,6 +27002,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function setupTabVisibilitySyncListener() {
       if (window._hasSetupVisibilitySyncListener) return;
       window._hasSetupVisibilitySyncListener = true;
+      let _lastVisibilitySyncTime = 0;
 
       const handleTabWakeup = () => {
         if (!currentUser || document.hidden) return;
