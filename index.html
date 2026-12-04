@@ -67,13 +67,13 @@
               var tiCss = document.createElement('link');
               tiCss.id = 'tetInteriorCss';
               tiCss.rel = 'stylesheet';
-              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=334';
+              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=337';
               headEl.appendChild(tiCss);
             }
             if (!document.getElementById('tetInteriorJs')) {
               var tiJs = document.createElement('script');
               tiJs.id = 'tetInteriorJs';
-              tiJs.src = 'assets/tet-interior/v1/tet-interior.js?r=334';
+              tiJs.src = 'assets/tet-interior/v1/tet-interior.js?r=337';
               tiJs.defer = true;
               headEl.appendChild(tiJs);
             }
@@ -88,13 +88,13 @@
             var niCss = document.createElement('link');
             niCss.id = 'noelInteriorCss';
             niCss.rel = 'stylesheet';
-            niCss.href = 'assets/noel-window/v284/noel-interior.css?r=334';
+            niCss.href = 'assets/noel-window/v284/noel-interior.css?r=337';
             headEl.appendChild(niCss);
           }
           if (!document.getElementById('noelInteriorJs')) {
             var niJs = document.createElement('script');
             niJs.id = 'noelInteriorJs';
-            niJs.src = 'assets/noel-window/v284/noel-interior.js?r=334';
+            niJs.src = 'assets/noel-window/v284/noel-interior.js?r=337';
             niJs.defer = true;
             headEl.appendChild(niJs);
           }
@@ -13707,11 +13707,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const NOEL_WINDOW_VERSION = 'v284';
     const NOEL_WINDOW_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.css?r=295';
     const NOEL_WINDOW_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.js?r=295';
-    const NOEL_INTERIOR_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.css?r=334';
-    const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=334';
+    const NOEL_INTERIOR_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.css?r=337';
+    const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=337';
     const TET_INTERIOR_VERSION = 'v1';
-    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=334';
-    const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=334';
+    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=337';
+    const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=337';
     let _noelAdventSecondTimer = null;
     let _noelWindowScriptLoading = false;
     let _noelInteriorScriptLoading = false;
@@ -38439,6 +38439,22 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const PW_DELEGATION_ID_PREFIX = 'pwa1.';
     const PW_DELEGATION_ENVELOPE_PREFIX = 'PWDELEG1:';
     let _pwFetchGeneration = 0;
+    const _pwLocalTaskMutationAt = new Map();
+    const _pwInFlightTaskSaveCount = new Map();
+    const _pwTaskSaveQueue = new Map();
+
+    function markPersonalTaskLocalMutation(taskId) {
+      if (taskId == null || taskId === '') return;
+      _pwLocalTaskMutationAt.set(String(taskId), Date.now());
+    }
+
+    function adjustPersonalTaskInFlightSave(taskId, delta) {
+      if (taskId == null || taskId === '') return;
+      const key = String(taskId);
+      const next = Math.max(0, (_pwInFlightTaskSaveCount.get(key) || 0) + delta);
+      if (next === 0) _pwInFlightTaskSaveCount.delete(key);
+      else _pwInFlightTaskSaveCount.set(key, next);
+    }
 
     function encodeAssignerIdToHex(id) {
       const str = String(id ?? '').trim();
@@ -39115,7 +39131,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         is_completed: finished,
         feedback_response: feedbackCol,
         selected_for_report: isDelegatedTaskItem(it) ? !!it.selectedForReport : (it.selectedForReport !== false),
-        updated_at: new Date().toISOString()
+        updated_at: it.updatedAt || new Date().toISOString()
       };
     }
 
@@ -39485,6 +39501,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     async function fetchPersonalTasksFromSupabase(isSilentSync = false) {
       if (!supabase || !currentUser) return;
+      const fetchStartedAt = Date.now();
       const reqGen = ++_pwFetchGeneration;
       const reqEpoch = _authSessionEpoch;
       const reqUserId = String(currentUser.id || '');
@@ -39574,7 +39591,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           const itemsToSyncToCloud = [];
           localItems.forEach(li => {
             if (isSampleTaskItem(li)) return;
-            if (pendingDeleteSet.has(String(li.id || ''))) return;
+            const idStr = String(li.id || '');
+            if (pendingDeleteSet.has(idStr)) return;
+            const hasInFlightSave = (_pwInFlightTaskSaveCount.get(idStr) || 0) > 0;
+            const mutatedAfterFetchStart = (_pwLocalTaskMutationAt.get(idStr) || 0) >= fetchStartedAt;
 
             // DÒNG GIAO VIỆC (pwa1.): Tuyệt đối không đưa vào luồng bulk upsert / không tái sinh bản cũ ở local nếu không nằm trong hàng đợi offline
             if (isDelegatedTaskItem(li)) {
@@ -39586,7 +39606,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                 const isMgrMerge = isUserReportManagerOrLeadership(currentUser);
                 if (isMgrMerge && li.copiedToInboxAt) ci.copiedToInboxAt = li.copiedToInboxAt;
                 if (isMgrMerge && li.sentToInboxAt) ci.sentToInboxAt = li.sentToInboxAt;
-                if (pendingQueue.has(String(li.id))) {
+                if (pendingQueue.has(idStr) || hasInFlightSave || mutatedAfterFetchStart) {
                   mergedMap.set(li.id, li);
                 }
               }
@@ -39594,9 +39614,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             }
 
             if (!mergedMap.has(li.id)) {
-              if (li._offlineDirty === true) {
+              if (li._offlineDirty === true || hasInFlightSave || mutatedAfterFetchStart) {
                 mergedMap.set(li.id, li);
-                itemsToSyncToCloud.push(li);
+                if (li._offlineDirty === true && !hasInFlightSave) {
+                  itemsToSyncToCloud.push(li);
+                }
               } else if (!ownComplete) {
                 mergedMap.set(li.id, li);
               }
@@ -39612,7 +39634,18 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               const cloudTime = ci.updatedAt ? new Date(ci.updatedAt).getTime() : 0;
               const localTime = li.updatedAt ? new Date(li.updatedAt).getTime() : 0;
 
-              if (li._offlineDirty === true && localTime >= cloudTime) {
+              if (hasInFlightSave || mutatedAfterFetchStart) {
+                mergedMap.set(li.id, li);
+                if (li._offlineDirty === true && !hasInFlightSave) {
+                  if (localTime < cloudTime) {
+                    li.updatedAt = new Date(Math.max(Date.now(), cloudTime + 1000)).toISOString();
+                  }
+                  itemsToSyncToCloud.push(li);
+                }
+              } else if (li._offlineDirty === true) {
+                if (localTime < cloudTime) {
+                  li.updatedAt = new Date(Math.max(Date.now(), cloudTime + 1000)).toISOString();
+                }
                 mergedMap.set(li.id, li);
                 itemsToSyncToCloud.push(li);
               }
@@ -39622,12 +39655,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (itemsToSyncToCloud.length > 0 && supabase) {
             const safeOrdinaryItems = itemsToSyncToCloud.filter(u => !isDelegatedTaskItem(u));
             if (safeOrdinaryItems.length > 0) {
-              const rows = safeOrdinaryItems.map(u => toSupabaseTaskRow(u, currentUser));
-              supabase.from('personal_tasks').upsert(rows).then(({ error }) => {
-                if (!error && isSameSession()) {
-                  safeOrdinaryItems.forEach(u => setPersonalTaskOfflineDirtyFlag(u.id, currentUser, false, u.updatedAt));
-                }
-              }).catch(() => { });
+              savePersonalTasksBatchToSupabase(safeOrdinaryItems);
             }
           }
 
@@ -39668,31 +39696,153 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     async function savePersonalTaskToSupabase(item) {
       if (!currentUser) return { ok: false, reason: 'auth' };
       if (!item || typeof item !== 'object' || isDelegatedTaskItem(item) || isDelegatedTaskId(item.id)) return { ok: false, reason: 'delegated' };
-      const targetUser = { id: currentUser.id, username: currentUser.username };
-      const expectedUpdatedAt = item.updatedAt;
+      const idStr = String(item.id || '');
+      if (!idStr) return { ok: false, reason: 'invalid_id' };
+      const targetUser = {
+        id: currentUser.id,
+        username: currentUser.username,
+        fullName: currentUser.fullName || currentUser.full_name || '',
+        department: currentUser.department || ''
+      };
+      markPersonalTaskLocalMutation(idStr);
+
       if (!supabase || pwCloudAvailable === false) {
         item._offlineDirty = true;
-        setPersonalTaskOfflineDirtyFlag(item.id, targetUser, true, expectedUpdatedAt);
+        setPersonalTaskOfflineDirtyFlag(idStr, targetUser, true, item.updatedAt);
         return { ok: false, offline: true };
       }
-      try {
-        const row = toSupabaseTaskRow(item, currentUser);
-        const { error } = await supabase.from('personal_tasks').upsert(row);
-        if (error) {
-          item._offlineDirty = true;
-          setPersonalTaskOfflineDirtyFlag(item.id, targetUser, true, expectedUpdatedAt);
-          return { ok: false, error };
+
+      adjustPersonalTaskInFlightSave(idStr, 1);
+      const prevChain = _pwTaskSaveQueue.get(idStr) || Promise.resolve();
+      const runSave = prevChain.catch(() => {}).then(async () => {
+        try {
+          if (!supabase || pwCloudAvailable === false) {
+            setPersonalTaskOfflineDirtyFlag(idStr, targetUser, true, item.updatedAt);
+            return { ok: false, offline: true };
+          }
+          // Đọc lại bản mới nhất từ localStorage để các lần bấm liên tiếp không ghi đè ngược trạng thái cũ
+          let latestItem = item;
+          try {
+            const ws = getPersonalWorkspaceData(targetUser);
+            const found = (ws && Array.isArray(ws.items)) ? ws.items.find(x => x && String(x.id) === idStr) : null;
+            if (found && !isDelegatedTaskItem(found)) latestItem = found;
+          } catch (e) { }
+
+          const expectedUpdatedAt = latestItem.updatedAt || new Date().toISOString();
+          latestItem.updatedAt = expectedUpdatedAt;
+          const row = toSupabaseTaskRow(latestItem, targetUser);
+          const { error } = await supabase.from('personal_tasks').upsert(row);
+          if (error) {
+            latestItem._offlineDirty = true;
+            setPersonalTaskOfflineDirtyFlag(idStr, targetUser, true, expectedUpdatedAt);
+            return { ok: false, error };
+          }
+          markPersonalTaskLocalMutation(idStr);
+          delete latestItem._offlineDirty;
+          setPersonalTaskOfflineDirtyFlag(idStr, targetUser, false, expectedUpdatedAt);
+          pwCloudAvailable = true;
+          updateCloudSyncBadge(true);
+          return { ok: true };
+        } catch (e) {
+          setPersonalTaskOfflineDirtyFlag(idStr, targetUser, true, item.updatedAt);
+          return { ok: false, error: e };
+        } finally {
+          adjustPersonalTaskInFlightSave(idStr, -1);
         }
-        delete item._offlineDirty;
-        setPersonalTaskOfflineDirtyFlag(item.id, targetUser, false, expectedUpdatedAt);
-        pwCloudAvailable = true;
-        updateCloudSyncBadge(true);
-        return { ok: true };
-      } catch (e) {
-        item._offlineDirty = true;
-        setPersonalTaskOfflineDirtyFlag(item.id, targetUser, true, expectedUpdatedAt);
-        return { ok: false, error: e };
+      });
+
+      _pwTaskSaveQueue.set(idStr, runSave);
+      runSave.finally(() => {
+        if (_pwTaskSaveQueue.get(idStr) === runSave) _pwTaskSaveQueue.delete(idStr);
+      });
+      return runSave;
+    }
+
+    async function savePersonalTasksBatchToSupabase(items) {
+      if (!currentUser || !Array.isArray(items) || items.length === 0) return { ok: true, count: 0 };
+      const ordinary = items.filter(it => it && typeof it === 'object' && it.id && !isDelegatedTaskItem(it) && !isDelegatedTaskId(it.id));
+      if (ordinary.length === 0) return { ok: true, count: 0 };
+      if (ordinary.length === 1) return savePersonalTaskToSupabase(ordinary[0]);
+
+      const targetUser = {
+        id: currentUser.id,
+        username: currentUser.username,
+        fullName: currentUser.fullName || currentUser.full_name || '',
+        department: currentUser.department || ''
+      };
+      const idList = Array.from(new Set(ordinary.map(it => String(it.id))));
+      const itemById = new Map(ordinary.map(it => [String(it.id), it]));
+      idList.forEach(idStr => markPersonalTaskLocalMutation(idStr));
+
+      if (!supabase || pwCloudAvailable === false) {
+        idList.forEach(idStr => {
+          const it = itemById.get(idStr);
+          if (it) {
+            it._offlineDirty = true;
+            setPersonalTaskOfflineDirtyFlag(idStr, targetUser, true, it.updatedAt);
+          }
+        });
+        return { ok: false, offline: true };
       }
+
+      const prevPromises = idList.map(idStr => (_pwTaskSaveQueue.get(idStr) || Promise.resolve()).catch(() => {}));
+      idList.forEach(idStr => adjustPersonalTaskInFlightSave(idStr, 1));
+
+      const runBatch = Promise.all(prevPromises).then(async () => {
+        try {
+          if (!supabase || pwCloudAvailable === false) {
+            idList.forEach(idStr => {
+              const it = itemById.get(idStr);
+              setPersonalTaskOfflineDirtyFlag(idStr, targetUser, true, it ? it.updatedAt : undefined);
+            });
+            return { ok: false, offline: true };
+          }
+          const ws = getPersonalWorkspaceData(targetUser);
+          const wsMap = new Map((ws && Array.isArray(ws.items) ? ws.items : []).filter(Boolean).map(x => [String(x.id), x]));
+          const latestList = idList.map(idStr => {
+            const fresh = wsMap.get(idStr);
+            const chosen = (fresh && !isDelegatedTaskItem(fresh)) ? fresh : itemById.get(idStr);
+            if (!chosen) return null;
+            if (!chosen.updatedAt) chosen.updatedAt = new Date().toISOString();
+            return chosen;
+          }).filter(Boolean);
+
+          if (latestList.length === 0) return { ok: true, count: 0 };
+          const rows = latestList.map(it => toSupabaseTaskRow(it, targetUser));
+          const { error } = await supabase.from('personal_tasks').upsert(rows);
+          if (error) {
+            latestList.forEach(it => {
+              it._offlineDirty = true;
+              setPersonalTaskOfflineDirtyFlag(it.id, targetUser, true, it.updatedAt);
+            });
+            return { ok: false, error };
+          }
+          latestList.forEach(it => {
+            markPersonalTaskLocalMutation(it.id);
+            delete it._offlineDirty;
+            setPersonalTaskOfflineDirtyFlag(it.id, targetUser, false, it.updatedAt);
+          });
+          pwCloudAvailable = true;
+          updateCloudSyncBadge(true);
+          return { ok: true, count: latestList.length };
+        } catch (e) {
+          idList.forEach(idStr => {
+            const it = itemById.get(idStr);
+            setPersonalTaskOfflineDirtyFlag(idStr, targetUser, true, it ? it.updatedAt : undefined);
+          });
+          return { ok: false, error: e };
+        } finally {
+          idList.forEach(idStr => adjustPersonalTaskInFlightSave(idStr, -1));
+        }
+      });
+
+      idList.forEach(idStr => {
+        _pwTaskSaveQueue.set(idStr, runBatch);
+        runBatch.finally(() => {
+          if (_pwTaskSaveQueue.get(idStr) === runBatch) _pwTaskSaveQueue.delete(idStr);
+        });
+      });
+      return runBatch;
     }
 
     async function deletePersonalTaskFromSupabase(itemId) {
@@ -44851,12 +45001,16 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       }
 
-      // Luôn cập nhật số lượng đã chọn và trạng thái checkbox Chọn tất cả
+      // Luôn cập nhật số lượng đã chọn và trạng thái checkbox Chọn tất cả (kể cả trạng thái indeterminate)
       try {
         const data = getPersonalWorkspaceData(currentUser);
         const items = data.items || [];
-        const selectableItems = items.filter(it => !isPersonalTaskLockedFromReportSelect(it, currentUser));
-        const selectedCount = selectableItems.filter(it => it.selectedForReport).length;
+        const isCancelledFn = (it) => (typeof isDelegatedTaskCancelled === 'function' && isDelegatedTaskCancelled(it));
+        const reportEligibleCheck = (it) => (typeof isPersonalTaskReportEligible === 'function')
+          ? isPersonalTaskReportEligible(it, currentUser)
+          : !isPersonalTaskLockedFromReportSelect(it, currentUser);
+        const selectableItems = items.filter(it => it && !isCancelledFn(it) && reportEligibleCheck(it));
+        const selectedCount = selectableItems.filter(it => !!it.selectedForReport).length;
         const countEl1 = document.getElementById('pwSelectedCount');
         const countEl2 = document.getElementById('pwSelectedCountNum');
         if (countEl1) countEl1.innerText = selectedCount;
@@ -44864,7 +45018,18 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
         const selectAllCb = document.getElementById('pwSelectAllCheckbox');
         if (selectAllCb) {
-          selectAllCb.checked = (selectableItems.length > 0 && selectableItems.every(it => it.selectedForReport));
+          const visibleCbs = Array.from(document.querySelectorAll('#pwItemsList .pw-check-hit input[type="checkbox"]:not(:disabled):not(.pw-checkbox-locked)'));
+          if (visibleCbs.length > 0) {
+            const visibleCheckedCount = visibleCbs.filter(cb => cb.checked).length;
+            selectAllCb.disabled = false;
+            selectAllCb.checked = (visibleCheckedCount === visibleCbs.length);
+            selectAllCb.indeterminate = (visibleCheckedCount > 0 && visibleCheckedCount < visibleCbs.length);
+          } else {
+            const allSelected = selectableItems.length > 0 && selectedCount === selectableItems.length;
+            selectAllCb.disabled = (selectableItems.length === 0);
+            selectAllCb.checked = allSelected;
+            selectAllCb.indeterminate = (selectedCount > 0 && selectedCount < selectableItems.length);
+          }
         }
 
         if (selectedSummaryText) {
@@ -46195,12 +46360,20 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (isAlreadyTransferred) {
         if (checkboxEl) checkboxEl.checked = false;
         let dirty = syncChanged;
+        let cleanedOrdinary = false;
         if (item.selectedForReport) {
           item.selectedForReport = false;
+          if (!(typeof isDelegatedTaskItem === 'function' && isDelegatedTaskItem(item))) {
+            item.updatedAt = new Date().toISOString();
+            item._offlineDirty = true;
+            markPersonalTaskLocalMutation(item.id);
+            cleanedOrdinary = true;
+          }
           dirty = true;
         }
         if (dirty) {
           savePersonalWorkspaceData(data, currentUser);
+          if (cleanedOrdinary) savePersonalTaskToSupabase(item);
           updatePersonalWorkspaceReportButtonsUI();
         }
         if (!checked) return;
@@ -46256,20 +46429,37 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           return;
         }
         item.selectedForReport = !!checked;
+        markPersonalTaskLocalMutation(item.id);
         savePersonalWorkspaceData(data, currentUser);
         updatePersonalWorkspaceReportButtonsUI();
         if (typeof updateAssignmentReportSelection === 'function') {
-          updateAssignmentReportSelection(item.id, !!checked).then(res => {
+          adjustPersonalTaskInFlightSave(item.id, 1);
+          Promise.resolve(updateAssignmentReportSelection(item.id, !!checked)).then(res => {
+            markPersonalTaskLocalMutation(item.id);
             if (res && !res.ok && res.error) showToast(res.error, true);
             renderPersonalWorkspaceUI();
+          }).finally(() => {
+            adjustPersonalTaskInFlightSave(item.id, -1);
           });
         }
         return;
       }
 
       item.selectedForReport = !!checked;
+      item.updatedAt = new Date().toISOString();
+      item._offlineDirty = true;
+      markPersonalTaskLocalMutation(item.id);
       savePersonalWorkspaceData(data, currentUser);
+      savePersonalTaskToSupabase(item);
       updatePersonalWorkspaceReportButtonsUI();
+      if (typeof broadcastMatrixChange === 'function') {
+        broadcastMatrixChange('personal_task_mutation', {
+          userId: currentUser.id,
+          actorId: currentUser.id,
+          taskId: item.id,
+          mutationKind: 'selection'
+        });
+      }
     }
 
     function closeConfirmSelectReportedItemModal() {
@@ -46337,27 +46527,59 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         return true;
       };
 
+      const nowIso = new Date().toISOString();
+      const changedOrdinaryItems = [];
+      const changedDelegatedUpdates = [];
       if (checked) {
         // Chỉ chọn các mục hợp lệ đang hiển thị trong phạm vi tab/bộ lọc hiện tại
         let selectedCount = 0;
         let skippedCount = 0;
         (data.items || []).forEach(it => {
           if (!matchesVisibleScope(it)) return;
+          const isDeleg = (typeof isDelegatedTaskItem === 'function' && isDelegatedTaskItem(it));
           const canSel = (typeof isPersonalTaskReportEligible === 'function')
             ? isPersonalTaskReportEligible(it, currentUser)
             : !isPersonalTaskLockedFromReportSelect(it, currentUser);
           if (canSel) {
+            const prevSelected = !!it.selectedForReport;
             it.selectedForReport = true;
             selectedCount++;
-            if (typeof isDelegatedTaskItem === 'function' && isDelegatedTaskItem(it) && typeof updateAssignmentReportSelection === 'function') {
-              updateAssignmentReportSelection(it.id, true);
+            if (!prevSelected) {
+              markPersonalTaskLocalMutation(it.id);
+              if (isDeleg) {
+                changedDelegatedUpdates.push({ id: it.id, selected: true });
+              } else {
+                it.updatedAt = nowIso;
+                it._offlineDirty = true;
+                changedOrdinaryItems.push(it);
+              }
             }
           } else {
+            const prevSelected = !!it.selectedForReport;
             it.selectedForReport = false;
             skippedCount++;
+            if (prevSelected && !isDeleg) {
+              markPersonalTaskLocalMutation(it.id);
+              it.updatedAt = nowIso;
+              it._offlineDirty = true;
+              changedOrdinaryItems.push(it);
+            }
           }
         });
         savePersonalWorkspaceData(data, currentUser);
+        if (changedOrdinaryItems.length > 0) savePersonalTasksBatchToSupabase(changedOrdinaryItems);
+        changedDelegatedUpdates.forEach(u => {
+          if (typeof updateAssignmentReportSelection === 'function') {
+            adjustPersonalTaskInFlightSave(u.id, 1);
+            Promise.resolve(updateAssignmentReportSelection(u.id, u.selected)).finally(() => {
+              markPersonalTaskLocalMutation(u.id);
+              adjustPersonalTaskInFlightSave(u.id, -1);
+            });
+          }
+        });
+        if ((changedOrdinaryItems.length > 0 || changedDelegatedUpdates.length > 0) && typeof broadcastMatrixChange === 'function') {
+          broadcastMatrixChange('personal_task_mutation', { userId: currentUser.id, actorId: currentUser.id, mutationKind: 'selection' });
+        }
         renderPersonalWorkspaceUI();
 
         if (selectedCount === 0 && skippedCount > 0) {
@@ -46368,12 +46590,34 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       } else {
         (data.items || []).forEach(it => {
           if (!matchesVisibleScope(it)) return;
-          if (it.selectedForReport && typeof isDelegatedTaskItem === 'function' && isDelegatedTaskItem(it) && typeof updateAssignmentReportSelection === 'function') {
-            updateAssignmentReportSelection(it.id, false);
-          }
+          const isDeleg = (typeof isDelegatedTaskItem === 'function' && isDelegatedTaskItem(it));
+          const prevSelected = !!it.selectedForReport;
           it.selectedForReport = false;
+          if (prevSelected) {
+            markPersonalTaskLocalMutation(it.id);
+            if (isDeleg) {
+              changedDelegatedUpdates.push({ id: it.id, selected: false });
+            } else {
+              it.updatedAt = nowIso;
+              it._offlineDirty = true;
+              changedOrdinaryItems.push(it);
+            }
+          }
         });
         savePersonalWorkspaceData(data, currentUser);
+        if (changedOrdinaryItems.length > 0) savePersonalTasksBatchToSupabase(changedOrdinaryItems);
+        changedDelegatedUpdates.forEach(u => {
+          if (typeof updateAssignmentReportSelection === 'function') {
+            adjustPersonalTaskInFlightSave(u.id, 1);
+            Promise.resolve(updateAssignmentReportSelection(u.id, u.selected)).finally(() => {
+              markPersonalTaskLocalMutation(u.id);
+              adjustPersonalTaskInFlightSave(u.id, -1);
+            });
+          }
+        });
+        if ((changedOrdinaryItems.length > 0 || changedDelegatedUpdates.length > 0) && typeof broadcastMatrixChange === 'function') {
+          broadcastMatrixChange('personal_task_mutation', { userId: currentUser.id, actorId: currentUser.id, mutationKind: 'selection' });
+        }
         renderPersonalWorkspaceUI();
       }
     }
