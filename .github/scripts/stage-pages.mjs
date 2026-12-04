@@ -60,6 +60,10 @@ const ASSETS_ALLOWLIST = [
   'assets/noel-window/v284/noel-window.css',
   'assets/noel-window/v284/noel-window.js',
 
+  // Tet 2027 interior dynamic theme (v1)
+  'assets/tet-interior/v1/tet-interior.css',
+  'assets/tet-interior/v1/tet-interior.js',
+
   // Default 365-day theme (Sac Nuoc Ban Mai) plates & preview
   'assets/tailwind.generated.css',
   'assets/plates/brand-logo.png',
@@ -89,6 +93,11 @@ const NOEL_REQUIRED_DYNAMIC_ASSETS = [
   'assets/noel-window/v284/img/children-play-blue-v2.png',
   'assets/noel-window/v284/img/children-play-green-v2.png',
   'assets/noel-window/v284/img/children-run-red-v3.png',
+];
+
+const TET_REQUIRED_DYNAMIC_ASSETS = [
+  'assets/tet-interior/v1/tet-interior.css',
+  'assets/tet-interior/v1/tet-interior.js',
 ];
 
 const FORBIDDEN_PATTERNS = [
@@ -287,6 +296,13 @@ function main() {
   for (const rel of NOEL_REQUIRED_DYNAMIC_ASSETS) {
     assertSafeRegularFile(resolvedOut, rel);
   }
+  const tetVerMatch = htmlText.match(/TET_INTERIOR_VERSION\s*=\s*['"]([^'"]+)['"]/);
+  if (tetVerMatch && tetVerMatch[1] !== 'v1') {
+    fail(`index.html TET_INTERIOR_VERSION is "${tetVerMatch[1]}", please update ASSETS_ALLOWLIST in .github/scripts/stage-pages.mjs`);
+  }
+  for (const rel of TET_REQUIRED_DYNAMIC_ASSETS) {
+    assertSafeRegularFile(resolvedOut, rel);
+  }
 
   // 8. Verify no un-allowlisted file inside source assets/ was silently omitted
   if (fs.existsSync(path.join(resolvedSrc, 'assets'))) {
@@ -309,7 +325,7 @@ function main() {
     `[DEPLOY-VERIFY PASS] Staged ${stagedFiles.length} allowlisted files (${(totalBytes / (1024 * 1024)).toFixed(2)} MB) into "${resolvedOut}".`
   );
   console.log(
-    `  - Verified ${swAssets.length} sw.js STATIC_ASSETS entries, ${manifestUrls.length} manifest.json URLs, and ${NOEL_REQUIRED_DYNAMIC_ASSETS.length} Noel dynamic assets.`
+    `  - Verified ${swAssets.length} sw.js STATIC_ASSETS entries, ${manifestUrls.length} manifest.json URLs, ${NOEL_REQUIRED_DYNAMIC_ASSETS.length} Noel dynamic assets, and ${TET_REQUIRED_DYNAMIC_ASSETS.length} Tet dynamic assets.`
   );
 }
 
