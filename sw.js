@@ -1,7 +1,9 @@
 // Service Worker for Báo Cáo Ban DVKH - Nhựa Tiền Phong PWA
-const CACHE_NAME = 'baocao-dvkh-pwa-v328';
-const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v328';
+const CACHE_NAME = 'baocao-dvkh-pwa-v329';
+const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v329';
 const NOEL_ASSET_PREFIX = '/assets/noel-window/v284/';
+const TET_RUNTIME_CACHE = 'baocao-dvkh-tet-v329';
+const TET_ASSET_PREFIX = '/assets/tet-interior/v1/';
 
 // Precache ONLY core app shell & default 365-day theme (Sắc Nước Ban Mai).
 // Noel Window assets load lazily via NOEL_RUNTIME_CACHE so default users fetch 0 KiB of Christmas files.
@@ -55,7 +57,8 @@ self.addEventListener('activate', (event) => {
         keys.map((key) => {
           const isOldCore = key.startsWith('baocao-dvkh-pwa-') && key !== CACHE_NAME;
           const isOldNoel = key.startsWith('baocao-dvkh-noel-') && key !== NOEL_RUNTIME_CACHE;
-          if (isOldCore || isOldNoel) {
+          const isOldTet = key.startsWith('baocao-dvkh-tet-') && key !== TET_RUNTIME_CACHE;
+          if (isOldCore || isOldNoel || isOldTet) {
             return caches.delete(key);
           }
         })
@@ -90,8 +93,8 @@ async function serveRangeFromCachedResponse(cachedResponse, rangeHeader) {
   });
 }
 
-async function handleNoelRuntimeRequest(request) {
-  const cache = await caches.open(NOEL_RUNTIME_CACHE);
+async function handleSeasonalRuntimeRequest(request, cacheName) {
+  const cache = await caches.open(cacheName);
   const rangeHeader = request.headers.get('range');
 
   if (rangeHeader) {
@@ -125,7 +128,11 @@ self.addEventListener('fetch', (event) => {
 
   const requestUrl = new URL(event.request.url);
   if (requestUrl.origin === self.location.origin && requestUrl.pathname.includes(NOEL_ASSET_PREFIX)) {
-    event.respondWith(handleNoelRuntimeRequest(event.request));
+    event.respondWith(handleSeasonalRuntimeRequest(event.request, NOEL_RUNTIME_CACHE));
+    return;
+  }
+  if (requestUrl.origin === self.location.origin && requestUrl.pathname.includes(TET_ASSET_PREFIX)) {
+    event.respondWith(handleSeasonalRuntimeRequest(event.request, TET_RUNTIME_CACHE));
     return;
   }
 
