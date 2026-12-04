@@ -6,6 +6,8 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const DECORATION = '[data-ni-el="1"]';
   const HAT_HOST = 'data-ni-hat-host';
+  const SNOW_STORAGE_KEY = 'baocao_noel_snow_enabled_v1';
+  const SNOW_ATTRIBUTE = 'data-noel-snow';
 
   const sharedArtwork = `
       <defs>
@@ -24,8 +26,8 @@
           <stop offset=".55" stop-color="#ffe1a4" stop-opacity=".38"/>
           <stop offset="1" stop-color="#f8c674" stop-opacity="0"/>
         </radialGradient>
-        <linearGradient id="ni-cap" x2="0" y2="1">
-          <stop stop-color="#fff"/><stop offset="1" stop-color="#f9ebe4"/>
+        <linearGradient id="ni-snow-pillow" x1="0" y1="0" x2="0" y2="1">
+          <stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#F2F7FC"/>
         </linearGradient>
         <linearGradient id="ni-drift" x2="0" y2="1">
           <stop stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff9f5" stop-opacity=".79"/>
@@ -48,11 +50,44 @@
           <stop offset=".52" stop-color="#c42534"/>
           <stop offset="1" stop-color="#78131d"/>
         </radialGradient>
+        <radialGradient id="ni-snow-puff" cx=".42" cy=".38" r=".62">
+          <stop offset="0" stop-color="#FFFFFF"/>
+          <stop offset=".45" stop-color="#DCECF9"/>
+          <stop offset=".78" stop-color="#9BBBD6" stop-opacity=".86"/>
+          <stop offset="1" stop-color="#87ABC7" stop-opacity="0"/>
+        </radialGradient>
       </defs>
       <symbol id="ni-crystal" viewBox="0 0 24 24">
         <g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.2">
           <path d="M12 1v22m9.5-16.5-19 11m0-11 19 11M9 3.8l3 3 3-3m-6 16.4 3-3 3 3M3.4 10.5l4.1-1.1L6.4 5.3m11.2 13.4-1.1-4.1 4.1-1.1M3.4 13.5l4.1 1.1-1.1 4.1m11.2-13.4-1.1 4.1 4.1 1.1"/>
         </g>
+      </symbol>
+      <symbol id="ni-snow-crystal" viewBox="0 0 24 24">
+        <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <defs>
+            <path id="ni-snow-crystal-shape" d="M12 2.2v19.6m8.49-14.7-16.98 9.8m0-9.8 16.98 9.8
+              M9.7 4.2 12 6.8l2.3-2.6m3.45 1.98-1.05 3.22 3.3.7m0 3.8-3.3.7 1.05 3.22
+              m-3.45 1.98-2.3-2.6-2.3 2.6m-3.45-1.98 1.05-3.22-3.3-.7m0-3.8 3.3-.7-1.05-3.22"
+              vector-effect="non-scaling-stroke"/>
+          </defs>
+          <use href="#ni-snow-crystal-shape" stroke="#7B9BB7" stroke-width="2.25"/>
+          <use href="#ni-snow-crystal-shape" stroke="#FFFFFF" stroke-width="1"/>
+          <circle cx="12" cy="12" r="1.45" fill="#FFFFFF" stroke="#82A2BD" stroke-width=".75" vector-effect="non-scaling-stroke"/>
+        </g>
+      </symbol>
+      <symbol id="ni-snow-star" viewBox="0 0 20 20">
+        <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <defs>
+            <path id="ni-snow-star-shape" d="M10 2.2v15.6m6.75-11.7-13.5 7.8m0-7.8 13.5 7.8
+              M8.4 4.1 10 5.7l1.6-1.6m-3.2 11.8L10 14.3l1.6 1.6"
+              vector-effect="non-scaling-stroke"/>
+          </defs>
+          <use href="#ni-snow-star-shape" stroke="#85A5C0" stroke-width="2.05"/>
+          <use href="#ni-snow-star-shape" stroke="#FFFFFF" stroke-width=".95"/>
+        </g>
+      </symbol>
+      <symbol id="ni-snow-mote" viewBox="0 0 14 14">
+        <circle cx="7" cy="7" r="6.4" fill="url(#ni-snow-puff)"/>
       </symbol>
       <symbol id="ni-spark" viewBox="0 0 14 14">
         <path d="M7 0c.9 4.3 2.7 6.1 7 7-4.3.9-6.1 2.7-7 7C6.1 9.7 4.3 7.9 0 7 4.3 6.1 6.1 4.3 7 0Z" fill="currentColor"/>
@@ -88,10 +123,6 @@
         <use href="#ni-gift" x="57" y="0" width="65" height="53" style="--gift-face: #e6b769; --gift-side: #bd8d45; --gift-top: #f8db98; --gift-lid: #efc87c; --gift-edge: #b98943; --gift-ribbon: #a74750; --gift-ribbon-side: #8e3a45"/>
         <use href="#ni-gift" x="3" y="6" width="68" height="55"/>
         <use href="#ni-gift" x="62" y="22" width="47" height="38" style="--gift-face: #e9e6d5; --gift-side: #c9cbb7; --gift-top: #fff9e7; --gift-lid: #f5f1df; --gift-edge: #bcc2ad; --gift-ribbon: #aa3545; --gift-ribbon-side: #872635"/>
-      </symbol>
-      <symbol id="ni-ledge" viewBox="0 0 160 16" preserveAspectRatio="none">
-        <path d="M0 14C10 9 20 8 34 8c15 0 22-3 35-3s17 2 28 2c13 0 20-2 34-1 9 0 19 2 29 6-15-1-25-1-37 0-11 1-17 2-25 1s-13-2-22-1c-11 2-18 3-30 1-13-1-29 1-46 1Z" fill="url(#ni-cap)"/>
-        <path d="M13 12c14-2 35-1 48-4m23 1c16 2 31-2 45-1" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/>
       </symbol>
       <symbol id="ni-holly" viewBox="0 0 34 22">
         <path d="M17 13C8 15 5 9 1 6c4 1 6-1 8-3 1 3 3 4 6 3 0 4 2 5 2 7Zm1 0c1-7 7-11 15-10-2 2-3 4-2 6-4 0-6 2-6 4-3-1-4 1-7 0Z" fill="var(--sprig, #46826a)"/>
@@ -294,7 +325,7 @@
       </symbol>
   `;
 
-  const snowArtwork = `
+  const snowBackdropArtwork = `
     <circle cx="15" cy="65" r="52" fill="url(#ni-ruby-bokeh)" opacity="0.66"/>
     <circle cx="74" cy="17" r="37" fill="url(#ni-bokeh)" opacity="0.66"/>
     <circle cx="21" cy="248" r="42" fill="url(#ni-ruby-bokeh)" opacity="0.66"/>
@@ -304,87 +335,31 @@
     <circle cx="1312" cy="164" r="40" fill="url(#ni-ruby-bokeh)" opacity="0.66"/>
     <circle cx="1296" cy="482" r="49" fill="url(#ni-ruby-bokeh)" opacity="0.66"/>
     <circle cx="1311" cy="566" r="47" fill="url(#ni-bokeh)" opacity="0.66"/>
-    <g class="ni-snow-layer far" fill="#fffdfb" color="#fffaf6">
-      <circle cx="22.5" cy="532.4" r="0.92" opacity="0.81"/>
-      <circle cx="5.8" cy="410.2" r="0.94" opacity="0.94"/>
-      <circle cx="121.3" cy="602.0" r="1.20" opacity="0.56"/>
-      <circle cx="138.9" cy="177.4" r="0.88" opacity="0.74"/>
-      <circle cx="661.5" cy="359.6" r="0.89" opacity="0.78"/>
-      <circle cx="666.1" cy="478.6" r="0.89" opacity="0.81"/>
-      <circle cx="1298.6" cy="249.4" r="1.08" opacity="0.80"/>
-      <circle cx="329.2" cy="130.8" r="0.91" opacity="0.57"/>
-      <circle cx="652.2" cy="552.0" r="1.19" opacity="0.56"/>
-      <circle cx="393.2" cy="609.3" r="0.74" opacity="0.61"/>
-      <circle cx="656.3" cy="164.4" r="1.16" opacity="0.83"/>
-      <circle cx="657.6" cy="178.3" r="0.76" opacity="0.60"/>
-      <circle cx="548.1" cy="512.5" r="0.84" opacity="0.84"/>
-      <circle cx="9.5" cy="85.2" r="1.19" opacity="0.87"/>
-      <circle cx="12.7" cy="239.9" r="0.90" opacity="0.72"/>
-      <circle cx="656.8" cy="596.4" r="0.79" opacity="0.89"/>
-      <circle cx="21.2" cy="577.3" r="0.72" opacity="0.80"/>
-      <circle cx="1308.9" cy="593.2" r="1.13" opacity="0.75"/>
-      <circle cx="776.4" cy="412.9" r="1.09" opacity="0.86"/>
-      <circle cx="1293.2" cy="612.7" r="0.96" opacity="0.77"/>
-      <circle cx="15.3" cy="342.7" r="1.18" opacity="0.71"/>
-      <circle cx="663.8" cy="325.8" r="0.89" opacity="0.62"/>
-      <circle cx="1296.0" cy="50.6" r="0.96" opacity="0.63"/>
-      <circle cx="652.2" cy="486.5" r="0.88" opacity="0.84"/>
-      <circle cx="656.8" cy="597.0" r="1.00" opacity="0.79"/>
-      <circle cx="21.0" cy="341.9" r="1.16" opacity="0.87"/>
-      <circle cx="664.3" cy="595.9" r="1.12" opacity="0.82"/>
-      <circle cx="1313.3" cy="607.9" r="1.11" opacity="0.78"/>
-      <circle cx="1214.3" cy="600.0" r="1.21" opacity="0.89"/>
-      <circle cx="16.8" cy="576.5" r="0.91" opacity="0.80"/>
-      <circle cx="16.0" cy="568.2" r="0.91" opacity="0.68"/>
-    </g>
-    <g class="ni-snow-layer mid" fill="#fffdfb" color="#fffaf6">
-      <circle cx="1310.1" cy="195.9" r="1.33" opacity="0.74"/>
-      <circle cx="65.0" cy="331.9" r="1.77" opacity="0.86"/>
-      <circle cx="1296.6" cy="606.2" r="1.42" opacity="0.93"/>
-      <circle cx="177.3" cy="278.6" r="1.64" opacity="0.61"/>
-      <circle cx="18.8" cy="608.1" r="1.39" opacity="0.78"/>
-      <circle cx="652.6" cy="68.3" r="1.79" opacity="0.66"/>
-      <circle cx="1299.6" cy="571.2" r="1.48" opacity="0.89"/>
-      <circle cx="386.4" cy="568.5" r="1.68" opacity="0.67"/>
-      <circle cx="655.6" cy="600.8" r="1.45" opacity="0.72"/>
-      <circle cx="7.3" cy="219.3" r="1.18" opacity="0.89"/>
-      <circle cx="22.9" cy="593.9" r="1.58" opacity="0.90"/>
-      <circle cx="1294.2" cy="240.4" r="1.83" opacity="0.57"/>
-      <circle cx="665.5" cy="581.4" r="1.61" opacity="0.65"/>
-      <circle cx="766.0" cy="600.4" r="1.26" opacity="0.79"/>
-      <circle cx="660.5" cy="186.5" r="1.38" opacity="0.65"/>
-      <circle cx="1297.8" cy="321.5" r="1.39" opacity="0.91"/>
-      <circle cx="903.9" cy="552.6" r="1.80" opacity="0.86"/>
-      <circle cx="986.3" cy="564.1" r="1.72" opacity="0.93"/>
-      <circle cx="19.1" cy="561.2" r="1.42" opacity="0.64"/>
-      <circle cx="657.8" cy="560.1" r="1.37" opacity="0.62"/>
-      <circle cx="1137.7" cy="555.5" r="1.74" opacity="0.65"/>
-      <circle cx="1306.1" cy="83.2" r="1.68" opacity="0.70"/>
-      <circle cx="1219.7" cy="260.8" r="1.45" opacity="0.58"/>
-      <circle cx="23.7" cy="588.8" r="1.47" opacity="0.92"/>
-    </g>
-    <g class="ni-snow-layer near" fill="#fffdfb" color="#fffaf6">
-      <use href="#ni-crystal" x="53.8" y="366.2" width="6.8" height="6.8" opacity="0.61"/>
-      <circle cx="128.0" cy="248.5" r="2.13" opacity="0.85"/>
-      <circle cx="235.0" cy="561.3" r="2.56" opacity="0.91"/>
-      <circle cx="653.8" cy="10.3" r="1.72" opacity="0.77"/>
-      <circle cx="654.4" cy="557.3" r="1.93" opacity="0.80"/>
-      <circle cx="14.6" cy="557.6" r="1.89" opacity="0.85"/>
-      <circle cx="509.2" cy="606.3" r="1.90" opacity="0.87"/>
-      <use href="#ni-crystal" x="666.3" y="6.2" width="6.5" height="6.5" opacity="0.78"/>
-      <circle cx="670.0" cy="506.4" r="1.97" opacity="0.78"/>
-      <circle cx="819.1" cy="609.6" r="1.77" opacity="0.75"/>
-      <circle cx="870.7" cy="570.0" r="1.93" opacity="0.76"/>
-      <circle cx="911.0" cy="323.8" r="2.47" opacity="0.89"/>
-      <circle cx="1047.4" cy="561.9" r="1.99" opacity="0.87"/>
-      <circle cx="10.7" cy="523.6" r="2.08" opacity="0.89"/>
-      <use href="#ni-crystal" x="1314.6" y="613.4" width="6.8" height="6.8" opacity="0.72"/>
-      <circle cx="657.8" cy="334.8" r="2.46" opacity="0.57"/>
-    </g>
+  `;
+
+  const snowRidgeArtwork = `
+    <path d="M1.5 13C6 10.7 8.3 8.3 14 7.7 21 7 22.3 4.5 29 3.9 36 3.3 39.2 1 47 1
+      c7.9 0 11.9 2.2 18.2 2.7 7.1.6 12-1 18.5-.1 7 .9 10.6 3.5 18.2 3.9
+      9.4.5 16.8-.1 25.6 1.6 7 1.3 11.7 2 14.5 2.3-8.1 1-19 .1-31 .6
+      -14.2.6-20.2.1-29 .4-10 .4-14.4-.2-23 .3-10 .6-18 .3-26.6.1
+      -9.3-.2-14.1.1-20.4.7-4.2.4-7.8.5-10.5-.5Z"
+      fill="url(#ni-snow-pillow)" stroke="#D1E1ED" stroke-width=".48" vector-effect="non-scaling-stroke"/>
+    <path d="M2 13c8.4-.7 14.2-2 23.8-2.2 12.2-.4 21.7 1.3 33.1.1
+      9.7-1 14.1.4 23.6-.2 8.5-.6 17.1.6 29-.1 11.8-.7 22.2 1.1 30.5.8
+      -8.1 1-19 .1-31 .6-14.2.6-20.2.1-29 .4-10 .4-14.4-.2-23 .3
+      -10 .6-18 .3-26.6.1-9.3-.2-14.1.1-20.4.7-4.2.4-7.8.5-10-.5Z"
+      fill="#C5D9EB" opacity=".9"/>
+    <path d="M17 8.3c8-1.2 10.1-3.1 17.7-3.5m2.4-.5c3.4-1.1 7.2-1.9 11.4-1.6
+      m30.2 2.1c6.9-.7 11.2 1 16.1 2.5" fill="none" stroke="#FFFFFF"
+      stroke-width="1" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
   `;
 
   let contentObserver = null;
   let footerObserver = null;
+  let notebookSnow = null;
+  let notebookSnowObserver = null;
+  let notebookSnowFrame = 0;
+  let snowEnabled = readSnowEnabled();
   const hatHosts = new Map();
   const headerSceneObservers = new Map();
 
@@ -530,27 +505,273 @@
   }
 
   function mountSnowBackdrop(host, before = null) {
-    addDecoration(host, 'ni-snow-backdrop', () => {
+    return addDecoration(host, 'ni-snow-backdrop', () => {
       const backdrop = createDecoration('ni-snow-backdrop');
-      backdrop.appendChild(createSvg('ni-snow-svg', '0 0 1320 628', snowArtwork, 'none'));
+      backdrop.appendChild(createSvg('ni-snow-svg', '0 0 1320 628', snowBackdropArtwork, 'none'));
       return backdrop;
     }, before);
   }
 
-  function addSnowCap(host, modifier) {
-    addDecoration(host, 'ni-snow-cap',
-      () => createSymbolSvg('ni-snow-cap ' + modifier, '0 0 160 16', 'ni-ledge', 'none'));
+  function addSnowRidges(card, withMiddle = false) {
+    if (!card) return;
+    const sides = withMiddle ? ['left', 'right', 'middle'] : ['left', 'right'];
+    for (const side of sides) {
+      if (card.querySelector(':scope > .ni-snow-ridge[data-ni-snow-side="' + side + '"]' + DECORATION)) continue;
+      const ridge = createSvg('ni-snow-ridge', '0 0 144 14', snowRidgeArtwork, 'none');
+      ridge.dataset.niSnowSide = side;
+      card.appendChild(ridge);
+    }
   }
 
-  function mountCardSnowCaps() {
-    addSnowCap(doc.getElementById('mainPeriodFilterContainer'), 'ni-snow-cap--right');
-    addSnowCap(doc.getElementById('deptLeaderboardCard'), 'ni-snow-cap--left');
-    addSnowCap(doc.getElementById('progressCompetitionCard'), 'ni-snow-cap--mid');
-    addSnowCap(doc.getElementById('activityRhythmCard'), 'ni-snow-cap--mid');
-    doc.querySelectorAll('#pwSummaryCardGrid > button').forEach((card, index) => {
-      const side = index % 2 === 0 ? 'right' : 'left';
-      addSnowCap(card, 'ni-snow-cap--summary ni-snow-cap--summary-' + side);
+  function mountDashboardSnowRidges(workspace) {
+    if (!workspace) return;
+    const middleCards = '#mainPeriodFilterContainer, #matrixCard, #activityRhythmCard';
+    workspace.querySelectorAll(middleCards + ', #deptLeaderboardCard, #progressCompetitionCard')
+      .forEach(card => addSnowRidges(card, card.matches(middleCards)));
+  }
+
+  function mountNotebookSnowRidges() {
+    doc.querySelectorAll('#pwSummaryCardGrid > button').forEach(card => addSnowRidges(card));
+    addSnowRidges(doc.querySelector('#pwItemsList > .pw-table-columns:not(.pw-task-row)'));
+  }
+
+  function readSnowEnabled() {
+    try {
+      return win.localStorage.getItem(SNOW_STORAGE_KEY) !== 'false';
+    } catch {
+      return true;
+    }
+  }
+
+  function isSnowEnabled() {
+    return snowEnabled;
+  }
+
+  function updateSnowToggle(button) {
+    const action = snowEnabled ? 'Tắt' : 'Bật';
+    const tooltip = action + ' hiệu ứng tuyết rơi';
+    button.setAttribute('aria-pressed', String(snowEnabled));
+    button.setAttribute('aria-label', tooltip);
+    button.setAttribute('data-tooltip', tooltip);
+    button.querySelector('.ni-snow-toggle-label').textContent = action + ' tuyết rơi';
+  }
+
+  function syncSnowState() {
+    [doc.documentElement, doc.body].forEach(root => {
+      if (snowEnabled) root?.removeAttribute(SNOW_ATTRIBUTE);
+      else root?.setAttribute(SNOW_ATTRIBUTE, 'off');
     });
+    doc.querySelectorAll('.ni-snow-toggle[data-ni-snow-toggle="1"]' + DECORATION).forEach(updateSnowToggle);
+  }
+
+  function setSnowEnabled(enabled) {
+    snowEnabled = Boolean(enabled);
+    try {
+      win.localStorage.setItem(SNOW_STORAGE_KEY, String(snowEnabled));
+    } catch {
+      // Keep the current session's preference when persistent storage is unavailable.
+    }
+    if (isMounted()) syncSnowState();
+    if (snowEnabled) scheduleNotebookSnowClip();
+    else cancelNotebookSnowClip();
+  }
+
+  function mountSnowToggle(host, before = null) {
+    if (!host || host.querySelector(':scope > .ni-snow-toggle' + DECORATION)) return;
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'ni-snow-toggle';
+    button.dataset.niEl = '1';
+    button.dataset.niSnowToggle = '1';
+
+    const icon = createSvg('ni-snow-toggle-icon', '0 0 24 24', `
+      <use href="#ni-crystal" x="1" y="1" width="22" height="22"/>
+      <g class="ni-snow-toggle-slash" fill="none" stroke-linecap="round">
+        <path class="ni-snow-toggle-slash-gap" d="M4 4l16 16" stroke-width="4"/>
+        <path d="M4 4l16 16" stroke="currentColor" stroke-width="1.65"/>
+      </g>
+    `);
+    const dot = doc.createElement('span');
+    dot.className = 'ni-snow-toggle-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const label = doc.createElement('span');
+    label.className = 'ni-snow-toggle-label';
+    label.setAttribute('aria-hidden', 'true');
+    button.append(icon, dot, label);
+    updateSnowToggle(button);
+    button.addEventListener('click', () => {
+      setSnowEnabled(!snowEnabled);
+      if (typeof win.showToast === 'function') {
+        win.showToast(snowEnabled ? 'Đã bật hiệu ứng tuyết rơi' : 'Đã tắt hiệu ứng tuyết rơi');
+      }
+    });
+    host.insertBefore(button, before);
+  }
+
+  function fraction(value) {
+    return value - Math.floor(value);
+  }
+
+  function addSnowFlakes(field, count, lane, seed, foreground) {
+    for (let i = 0; i < count; i++) {
+      const n = i + seed;
+      const xSeq = fraction((n + 1) * 0.618033989);
+      const sample = fraction((n + 1) * 0.414213562);
+      const jitter = fraction((n + 1) * 0.754877666);
+      const phase = (i + 0.14 + 0.72 * fraction((n + 1) * 0.569840291)) / count;
+      const kindMod = foreground ? i % 10 : i % 3;
+      const kind = foreground
+        ? (kindMod < 4 ? 'crystal' : (kindMod < 7 ? 'star' : 'mote'))
+        : (kindMod === 0 ? 'crystal' : 'mote');
+      const size = kind === 'crystal'
+        ? (foreground ? 12 + 6 * sample : 8.5 + 4.5 * sample)
+        : (kind === 'star'
+          ? 9 + 4 * sample
+          : (foreground ? 5.6 + 3.4 * sample : 4.2 + 2.6 * sample));
+      const duration = foreground
+        ? (kind === 'crystal' ? 13.5 + 6.5 * jitter : (kind === 'star' ? 16.5 + 7 * jitter : 19 + 8 * jitter))
+        : 22 + 10 * jitter;
+      const opacity = foreground
+        ? (kind === 'crystal' ? 0.64 + 0.2 * sample : (kind === 'star' ? 0.56 + 0.2 * sample : 0.56 + 0.22 * sample))
+        : (kind === 'crystal' ? 0.56 + 0.18 * sample : 0.44 + 0.2 * sample);
+      const spin = kind === 'mote' ? 0 : (38 + 56 * sample) * (n % 2 ? -1 : 1);
+
+      let x;
+      let wind;
+      if (lane === 'center') {
+        const ratio = 0.04 + 0.92 * xSeq;
+        x = 'calc(var(--ni-note-snow-left, 0px) + (100% - var(--ni-note-snow-left, 0px) - var(--ni-note-snow-right, 0px)) * ' + ratio.toFixed(4) + ')';
+        wind = foreground ? (12 + 16 * sample) : (9 + 8 * sample);
+      } else {
+        const edge = (10 + 18 * xSeq).toFixed(1) + 'px';
+        x = lane === 'left'
+          ? 'calc(var(--ni-note-snow-left, 0px) + ' + edge + ')'
+          : 'calc(100% - var(--ni-note-snow-right, 0px) - ' + edge + ')';
+        wind = foreground ? (5 + 6 * sample) : (3 + 4 * sample);
+      }
+
+      const flake = doc.createElement('span');
+      flake.className = 'ni-snow-flake';
+      flake.dataset.niFlakeKind = kind;
+      markDecoration(flake);
+      flake.style.setProperty('--ni-flake-x', x);
+      flake.style.setProperty('--ni-flake-size', size.toFixed(2) + 'px');
+      flake.style.setProperty('--ni-flake-wind', (wind * (n % 2 ? -1 : 1)).toFixed(2) + 'px');
+      flake.style.setProperty('--ni-flake-spin', spin.toFixed(1) + 'deg');
+      flake.style.setProperty('--ni-flake-time', duration.toFixed(2) + 's');
+      flake.style.setProperty('--ni-flake-delay', (-phase * duration).toFixed(2) + 's');
+      flake.style.setProperty('--ni-flake-opacity', opacity.toFixed(3));
+      flake.appendChild(kind === 'crystal'
+        ? createSymbolSvg('', '0 0 24 24', 'ni-snow-crystal')
+        : (kind === 'star'
+          ? createSymbolSvg('', '0 0 20 20', 'ni-snow-star')
+          : createSymbolSvg('', '0 0 14 14', 'ni-snow-mote')));
+      field.appendChild(flake);
+    }
+  }
+
+  function mountSnowFields(host, surface, backgroundBefore = null) {
+    const notebook = surface === 'notebook';
+    return ['background', 'foreground'].map(layer => {
+      const selector = ':scope > .ni-snow-field[data-ni-snow-layer="' + layer + '"]' + DECORATION;
+      const existing = host.querySelector(selector);
+      if (existing) return existing;
+
+      const field = createDecoration('ni-snow-field');
+      field.dataset.niSnowSurface = surface;
+      field.dataset.niSnowLayer = layer;
+      const foreground = layer === 'foreground';
+      if (foreground) {
+        const sideCount = notebook ? 4 : 5;
+        const centerCount = notebook ? 38 : 46;
+        addSnowFlakes(field, centerCount, 'center', notebook ? 29 : 17, true);
+        addSnowFlakes(field, sideCount, 'left', notebook ? 71 : 61, true);
+        addSnowFlakes(field, sideCount, 'right', notebook ? 97 : 83, true);
+      } else {
+        const sideCount = notebook ? 4 : 6;
+        addSnowFlakes(field, sideCount, 'left', 11, false);
+        addSnowFlakes(field, sideCount, 'right', 31, false);
+        addSnowFlakes(field, 6, 'center', 53, false);
+      }
+      host.insertBefore(field, foreground ? null : backgroundBefore);
+      return field;
+    });
+  }
+
+  function updateNotebookSnowClip() {
+    notebookSnowFrame = 0;
+    const { page, area, fields } = notebookSnow;
+    const viewport = fields[0].getBoundingClientRect();
+    if (!viewport.width || !viewport.height) return;
+
+    const areaBounds = area.getBoundingClientRect();
+    const pageBounds = page.getBoundingClientRect();
+    const header = page.querySelector(':scope > [data-pw-part="header"]');
+    const toolbar = page.querySelector(':scope > #pwBottomStickyToolbar');
+    const headerBottom = header ? header.getBoundingClientRect().bottom : pageBounds.top;
+    const toolbarTop = toolbar ? toolbar.getBoundingClientRect().top : pageBounds.bottom;
+
+    const bgTop = Math.max(0, areaBounds.top - viewport.top);
+    const bgRight = Math.max(0, viewport.right - areaBounds.right);
+    const bgBottom = Math.max(0, viewport.bottom - areaBounds.bottom);
+    const bgLeft = Math.max(0, areaBounds.left - viewport.left);
+    const bgClip = [bgTop + 'px', bgRight + 'px', bgBottom + 'px', bgLeft + 'px'].join(' ');
+
+    const fgTop = Math.max(0, headerBottom - viewport.top);
+    const fgRight = Math.max(0, viewport.right - pageBounds.right);
+    const fgBottom = Math.max(0, viewport.bottom - Math.min(pageBounds.bottom, toolbarTop));
+    const fgLeft = Math.max(0, pageBounds.left - viewport.left);
+    const fgClip = (fgTop + fgBottom >= viewport.height)
+      ? '100% 0 0 0'
+      : [fgTop + 'px', fgRight + 'px', fgBottom + 'px', fgLeft + 'px'].join(' ');
+
+    const sig = bgClip + '|' + fgClip;
+    if (sig === notebookSnow.clip) return;
+    notebookSnow.clip = sig;
+
+    for (const field of fields) {
+      const isFg = field.dataset.niSnowLayer === 'foreground';
+      field.style.setProperty('--ni-note-snow-clip', isFg ? fgClip : bgClip);
+      field.style.setProperty('--ni-note-snow-left', (isFg ? fgLeft : bgLeft) + 'px');
+      field.style.setProperty('--ni-note-snow-right', (isFg ? fgRight : bgRight) + 'px');
+      field.style.setProperty('--ni-note-snow-top', (isFg ? fgTop : bgTop) + 'px');
+    }
+  }
+
+  function scheduleNotebookSnowClip() {
+    if (!snowEnabled || notebookSnowFrame || !notebookSnow || notebookSnow.page.matches('.hidden, [hidden]')) return;
+    notebookSnowFrame = win.requestAnimationFrame(updateNotebookSnowClip);
+  }
+
+  function cancelNotebookSnowClip() {
+    if (notebookSnowFrame) win.cancelAnimationFrame(notebookSnowFrame);
+    notebookSnowFrame = 0;
+  }
+
+  function releaseNotebookSnow() {
+    if (!notebookSnow) return;
+    cancelNotebookSnowClip();
+    notebookSnowObserver?.disconnect();
+    notebookSnowObserver = null;
+    win.removeEventListener('scroll', scheduleNotebookSnowClip, true);
+    win.removeEventListener('resize', scheduleNotebookSnowClip);
+    notebookSnow = null;
+  }
+
+  function mountNotebookSnow(page) {
+    const area = page?.querySelector('#pwItemsScrollContainer');
+    if (!area || area === notebookSnow?.area) return;
+    releaseNotebookSnow();
+    mountSnowBackdrop(area);
+    const fields = mountSnowFields(area, 'notebook');
+    notebookSnow = { page, area, fields, clip: '' };
+    if (typeof win.ResizeObserver === 'function') {
+      notebookSnowObserver = new win.ResizeObserver(scheduleNotebookSnowClip);
+      [page, area, fields[0]].forEach(el => notebookSnowObserver.observe(el));
+    }
+    win.addEventListener('scroll', scheduleNotebookSnowClip, { passive: true, capture: true });
+    win.addEventListener('resize', scheduleNotebookSnowClip, { passive: true });
+    scheduleNotebookSnowClip();
   }
 
   function refreshTitleMarks() {
@@ -657,11 +878,17 @@
   function mount() {
     if (!isThemeActive()) return;
     buildSharedDefs();
+    syncSnowState();
 
     const dashboard = doc.getElementById('mainDashboard');
-    mountSnowBackdrop(dashboard, dashboard?.firstChild);
+    if (dashboard) {
+      const backdrop = mountSnowBackdrop(dashboard, dashboard.firstChild);
+      mountSnowFields(dashboard, 'dashboard', backdrop.nextSibling);
+    }
 
     const mainHeader = doc.getElementById('mainAppHeader');
+    const dropdown = mainHeader?.querySelector(':scope > div > #headerActionsDropdownWrapper');
+    mountSnowToggle(dropdown?.parentElement, dropdown?.nextSibling);
     mountHeader(
       mainHeader,
       doc.querySelector('#headerUserProfileButton > span[aria-hidden="true"]'),
@@ -670,37 +897,45 @@
 
     const notebook = doc.getElementById('personalWorkspacePageView');
     const notebookHeader = notebook?.querySelector('[data-pw-part="header"]');
+    mountSnowToggle(notebookHeader?.querySelector(':scope > [data-pw-part="header-actions"]'));
     mountHeader(
       notebookHeader,
       notebookHeader?.querySelector('.fa-book-bookmark')?.parentElement,
       'notebook'
     );
 
-    mountCardSnowCaps();
+    const workspace = doc.getElementById('mainWorkspaceView');
+    mountDashboardSnowRidges(workspace);
+    mountNotebookSnowRidges();
     refreshTitleMarks();
     mountOverviewMark();
-    addDecoration(doc.getElementById('mainWorkspaceView'), 'ni-horizon',
-      () => createHorizon('ni-horizon--dashboard'));
+    addDecoration(workspace, 'ni-horizon', () => createHorizon('ni-horizon--dashboard'));
     mountNotebookHorizon(notebook);
-    mountSnowBackdrop(doc.getElementById('pwItemsScrollContainer'));
+    mountNotebookSnow(notebook);
 
     refreshEmptyState();
     if (!contentObserver && typeof win.MutationObserver === 'function') {
       contentObserver = new win.MutationObserver(() => {
         if (!isMounted()) return;
+        mountNotebookSnowRidges();
+        scheduleNotebookSnowClip();
         refreshTitleMarks();
         refreshEmptyState();
       });
       const pwList = doc.getElementById('pwItemsList');
+      const summaryGrid = doc.getElementById('pwSummaryCardGrid');
       const competitionTitle = doc.getElementById('competitionCardTitle');
-      if (pwList) contentObserver.observe(pwList, { childList: true });
-      if (competitionTitle) contentObserver.observe(competitionTitle, { childList: true });
+      [pwList, summaryGrid, competitionTitle].forEach(el => {
+        if (el) contentObserver.observe(el, { childList: true });
+      });
+      if (notebook) contentObserver.observe(notebook, { attributes: true, attributeFilter: ['class', 'hidden'] });
     }
   }
 
   function unmount() {
     contentObserver?.disconnect();
     contentObserver = null;
+    releaseNotebookSnow();
     footerObserver?.disconnect();
     footerObserver = null;
     headerSceneObservers.forEach((observer, header) => {
@@ -711,6 +946,7 @@
     });
     headerSceneObservers.clear();
     [doc.documentElement, doc.body].forEach(root => {
+      root?.removeAttribute(SNOW_ATTRIBUTE);
       if (root?.dataset.interiorTheme === 'noel-advent') delete root.dataset.interiorTheme;
     });
 
@@ -731,5 +967,5 @@
     return isThemeActive() && Boolean(doc.getElementById('niSvgDefs'));
   }
 
-  win.NoelInteriorTheme = { mount, unmount, isMounted, refreshEmptyState };
+  win.NoelInteriorTheme = { mount, unmount, isMounted, refreshEmptyState, setSnowEnabled, isSnowEnabled };
 })(typeof window !== 'undefined' ? window : null, typeof document !== 'undefined' ? document : null);

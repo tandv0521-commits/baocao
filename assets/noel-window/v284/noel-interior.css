@@ -239,6 +239,85 @@
   outline-offset: 2px;
 }
 
+:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-toggle {
+  --ni-snow-toggle-bg: #f2f8fc;
+  --ni-snow-toggle-line: #c5d9eb;
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--ni-snow-toggle-line);
+  border-radius: 12px;
+  background: var(--ni-snow-toggle-bg);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 4px #442d3d0d;
+  color: #426781;
+  cursor: pointer;
+
+  &:hover {
+    --ni-snow-toggle-bg: #eaf4fb;
+    --ni-snow-toggle-line: #a9c2d6;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ni-ruby);
+    outline-offset: 2px;
+  }
+
+  &[aria-pressed="false"] {
+    --ni-snow-toggle-bg: #faf7f8;
+    --ni-snow-toggle-line: #dfd2d8;
+    color: #695d66;
+
+    &:hover {
+      --ni-snow-toggle-bg: #f2e9ed;
+      --ni-snow-toggle-line: #c9a9b7;
+    }
+
+    & .ni-snow-toggle-dot { display: none; }
+    & .ni-snow-toggle-slash { display: initial; }
+  }
+
+  & .ni-snow-toggle-icon {
+    display: block;
+    flex: none;
+    width: 18px;
+    height: 18px;
+  }
+
+  & .ni-snow-toggle-dot {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #799fb9;
+    box-shadow: 0 0 0 1px #fff;
+  }
+
+  & .ni-snow-toggle-slash-gap { stroke: var(--ni-snow-toggle-bg); }
+  & :is(.ni-snow-toggle-label, .ni-snow-toggle-slash) { display: none; }
+}
+
+@media (max-width: 639px) {
+  :is(html, body)[data-interior-theme="noel-advent"] #personalWorkspacePageView [data-pw-part="header-actions"] > .ni-snow-toggle {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 32px;
+    min-height: 32px;
+    padding: 0 8px;
+
+    & .ni-snow-toggle-icon { width: 16px; height: 16px; }
+    & .ni-snow-toggle-dot { top: 13px; right: 10px; }
+    & .ni-snow-toggle-label { display: block; font-size: 11px; font-weight: 600; }
+  }
+}
+
 /* Tuyết và đường chân trời nằm sau nội dung. */
 :is(html, body)[data-interior-theme="noel-advent"] .ni-snow-backdrop {
   position: absolute;
@@ -260,57 +339,76 @@
   height: 100%;
 }
 
-:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-layer {
-  opacity: var(--ni-snow-opacity);
-  will-change: transform, opacity;
-  animation: niSnowDrift var(--ni-drift-time) linear infinite;
-}
+:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-field {
+  --ni-flake-fall: calc(100dvh + 40px);
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  margin: 0;
+  overflow: hidden;
+  contain: strict;
+  transform: translate3d(0, 0, 0);
+  pointer-events: none;
 
-:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-layer.far {
-  --ni-snow-opacity: 0.69;
-  --ni-drift-time: 17s;
-  --ni-drift-x: 5px;
-  --ni-drift-y: 14px;
-  animation-delay: -9s;
-}
-
-:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-layer.mid {
-  --ni-snow-opacity: 0.76;
-  --ni-drift-time: 13s;
-  --ni-drift-x: -8px;
-  --ni-drift-y: 19px;
-  animation-delay: -4s;
-}
-
-:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-layer.near {
-  --ni-snow-opacity: 0.9;
-  --ni-drift-time: 10s;
-  --ni-drift-x: 10px;
-  --ni-drift-y: 24px;
-  animation-delay: -6s;
-}
-
-@keyframes niSnowDrift {
-  0% {
-    transform: translate3d(0, -5px, 0);
-    opacity: 0;
+  &[data-ni-snow-layer="foreground"] {
+    z-index: 35;
   }
-  19%, 82% {
-    opacity: var(--ni-snow-opacity);
-  }
-  100% {
-    transform: translate3d(var(--ni-drift-x), var(--ni-drift-y), 0);
-    opacity: 0;
+
+  &[data-ni-snow-surface="notebook"] {
+    --ni-flake-y: calc(var(--ni-note-snow-top, 0px) - 20px);
+    --ni-flake-fall: calc(100dvh - var(--ni-note-snow-top, 0px) + 40px);
+    clip-path: inset(var(--ni-note-snow-clip, 100% 0 0 0));
   }
 }
 
-:is(html, body)[data-interior-theme="noel-advent"]:is(.app-tab-hidden, .app-tab-hidden *) .ni-snow-layer {
+:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-flake {
+  position: absolute;
+  top: var(--ni-flake-y, -20px);
+  left: var(--ni-flake-x);
+  width: var(--ni-flake-size);
+  height: var(--ni-flake-size);
+  margin-left: calc(var(--ni-flake-size) * -.5);
+  opacity: var(--ni-flake-opacity);
+  will-change: transform;
+  animation: niSnowFall var(--ni-flake-time) linear var(--ni-flake-delay) infinite;
+
+  & svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+}
+
+@keyframes niSnowFall {
+  from { transform: translate3d(0, 0, 0) rotate(0deg); }
+  25% { transform: translate3d(var(--ni-flake-wind), calc(var(--ni-flake-fall) * .25), 0) rotate(calc(var(--ni-flake-spin, 0deg) * .25)); }
+  50% { transform: translate3d(calc(var(--ni-flake-wind) * -.2), calc(var(--ni-flake-fall) * .5), 0) rotate(calc(var(--ni-flake-spin, 0deg) * .5)); }
+  75% { transform: translate3d(calc(var(--ni-flake-wind) * -.85), calc(var(--ni-flake-fall) * .75), 0) rotate(calc(var(--ni-flake-spin, 0deg) * .75)); }
+  to { transform: translate3d(0, var(--ni-flake-fall), 0) rotate(var(--ni-flake-spin, 0deg)); }
+}
+
+@media (max-width: 639px) {
+  :is(html, body)[data-interior-theme="noel-advent"] .ni-snow-field[data-ni-snow-layer="foreground"] .ni-snow-flake:nth-child(3n) {
+    display: none;
+  }
+}
+
+:is(html, body)[data-interior-theme="noel-advent"] #mainDashboard:has(#personalWorkspacePageView:not(.hidden, [hidden])) > .ni-snow-field,
+:is(html, body)[data-interior-theme="noel-advent"] #personalWorkspacePageView:is(.hidden, [hidden]) .ni-snow-field,
+:is(html, body)[data-noel-snow="off"] .ni-snow-field {
+  display: none !important;
+  animation: none !important;
+}
+
+:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-flake:is(.app-tab-hidden *) {
   animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(html, body)[data-interior-theme="noel-advent"] .ni-snow-layer {
-    animation: none;
+  :is(html, body)[data-interior-theme="noel-advent"] .ni-snow-field {
+    display: none !important;
+    animation: none !important;
   }
 }
 
@@ -414,29 +512,71 @@
   display: block;
 }
 
-:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-cap {
+:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-ridge {
+  --ni-snow-ridge-inset: 8px;
+  --ni-snow-ridge-width: clamp(44px, 17%, 142px);
+  --ni-snow-ridge-height: 14px;
+  --ni-snow-ridge-top: -12px;
   position: absolute;
-  top: -4px;
-  height: 8px;
+  top: var(--ni-snow-ridge-top);
+  left: var(--ni-snow-ridge-inset);
   z-index: 2;
+  display: block;
+  width: var(--ni-snow-ridge-width);
+  height: var(--ni-snow-ridge-height);
+  margin: 0 !important;
+  overflow: visible;
   pointer-events: none;
-  filter: drop-shadow(0 1px 0 #b9999166);
+  filter: drop-shadow(0 1.3px 1.2px #7a94ad45);
+
+  &[data-ni-snow-side="right"] {
+    left: auto;
+    right: var(--ni-snow-ridge-inset);
+    width: calc(var(--ni-snow-ridge-width) * .76);
+    transform: scaleX(-1);
+  }
+
+  &[data-ni-snow-side="middle"] {
+    top: -9px;
+    left: 49%;
+    width: clamp(36px, 7%, 94px);
+    height: 11px;
+  }
 }
 
-:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-cap--right {
-  right: 15px;
-  width: 96px;
+:is(html, body)[data-interior-theme="noel-advent"] #matrixCard {
+  position: relative;
+  overflow: visible !important;
+
+  & > #tableScrollContainer {
+    border-top-left-radius: 23px;
+    border-top-right-radius: 23px;
+  }
+
+  & > #matrixSymbolLegendBar {
+    border-bottom-left-radius: 23px;
+    border-bottom-right-radius: 23px;
+  }
+
+  & > #matrixStaffEmptyBanner { border-radius: 23px; }
+
+  & > .ni-snow-ridge {
+    --ni-snow-ridge-width: clamp(52px, 15%, 204px);
+    z-index: 41;
+  }
 }
 
-:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-cap--left {
-  left: 16px;
-  width: 80px;
-  transform: scaleX(-1);
+@media (min-width: 768px) {
+  :is(html, body)[data-interior-theme="noel-advent"] :is(#matrixCard, #deptLeaderboardCard, #progressCompetitionCard, #activityRhythmCard) > .ni-snow-ridge {
+    --ni-snow-ridge-inset: 12px;
+  }
 }
 
-:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-cap--mid {
-  right: 36px;
-  width: 68px;
+@media (max-width: 639px) {
+  :is(html, body)[data-interior-theme="noel-advent"] #matrixCard > #tableScrollContainer {
+    border-bottom-left-radius: 15px;
+    border-bottom-right-radius: 15px;
+  }
 }
 
 :is(html, body)[data-interior-theme="noel-advent"] :is(.ni-title-sprig, .ni-title-crystal) {
@@ -472,19 +612,18 @@
   overflow: visible !important;
 }
 
-:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-cap--summary {
-  top: -3px;
-  width: 36px;
-  height: 6px;
+:is(html, body)[data-interior-theme="noel-advent"] #pwSummaryCardGrid > button > .ni-snow-ridge {
+  --ni-snow-ridge-inset: 6px;
+  --ni-snow-ridge-width: clamp(28px, 29%, 63px);
+  --ni-snow-ridge-height: 11px;
+  --ni-snow-ridge-top: -8px;
 }
 
-:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-cap--summary-left {
-  left: 15px;
-  transform: scaleX(-1);
-}
-
-:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-cap--summary-right {
-  right: 10px;
+:is(html, body)[data-interior-theme="noel-advent"] #pwItemsList > .pw-table-columns:not(.pw-task-row) > .ni-snow-ridge {
+  --ni-snow-ridge-inset: 12px;
+  --ni-snow-ridge-width: clamp(46px, 12%, 120px);
+  --ni-snow-ridge-height: 12px;
+  --ni-snow-ridge-top: -10px;
 }
 
 /* Các tab giữ màu theo ID khi ứng dụng cập nhật lớp tiện ích. */
