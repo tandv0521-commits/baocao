@@ -1506,6 +1506,7 @@
       -webkit-overflow-scrolling: touch;
       scroll-behavior: auto;
       overscroll-behavior-y: auto;
+      overflow-anchor: none;
     }
 
     #rhythmBarChartSvgContainer {
@@ -13276,10 +13277,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const theadEl = container.querySelector ? container.querySelector('thead') : null;
         const stickyTopEdge = theadEl ? theadEl.getBoundingClientRect().bottom : containerRect.top;
         const vPad = 8;
-        if (cellRect.top < stickyTopEdge + vPad) {
-          scrollDeltaY = -((stickyTopEdge + vPad) - cellRect.top);
-        } else if (cellRect.bottom > containerRect.bottom - vPad) {
-          scrollDeltaY = cellRect.bottom - (containerRect.bottom - vPad);
+        const availH = (containerRect.bottom - vPad) - (stickyTopEdge + vPad);
+        if (availH > 0 && cellRect.height <= availH) {
+          if (cellRect.top < stickyTopEdge + vPad) {
+            scrollDeltaY = -((stickyTopEdge + vPad) - cellRect.top);
+          } else if (cellRect.bottom > containerRect.bottom - vPad) {
+            scrollDeltaY = cellRect.bottom - (containerRect.bottom - vPad);
+          }
         }
       }
 
@@ -18234,7 +18238,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             ${members.map(m => {
         const isCurrent = currentUser && isStaffMatchedInCell(currentUser.fullName, m.name);
         return `
-                <div class="flex items-center justify-between p-1 rounded-md border transition-all ${isCurrent
+                <div class="flex items-center justify-between p-1 rounded-md border transition-colors ${isCurrent
             ? 'bg-emerald-50/90 border-emerald-300 font-bold'
             : (m.isLead ? 'bg-amber-50/80 border-amber-200' : 'bg-slate-50/80 border-slate-100 hover:border-slate-200')
           }">
@@ -25063,19 +25067,31 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         gen: _matrixNavGeneration,
         phase: 'waiting',
         signature: '',
-        placedDay: null
+        placedDay: null,
+        scrollAttempts: 0,
+        sigFlips: 0
       };
     }
 
-    function restoreMatrixScrollSafely(scrollLeft, scrollTop) {
+    function restoreMatrixScrollSafely(scrollLeft, scrollTop = null) {
       const container = document.getElementById('tableScrollContainer');
       if (!container) return;
+      const hasLeft = (scrollLeft !== null && scrollLeft !== undefined && Number.isFinite(Number(scrollLeft)));
+      const hasTop = (scrollTop !== null && scrollTop !== undefined && Number.isFinite(Number(scrollTop)));
+      const nextLeft = hasLeft ? Math.max(0, Number(scrollLeft)) : null;
+      const nextTop = hasTop ? Math.max(0, Number(scrollTop)) : null;
+      const needLeft = hasLeft && Math.abs((container.scrollLeft || 0) - nextLeft) > 0.5;
+      const needTop = hasTop && Math.abs((container.scrollTop || 0) - nextTop) > 0.5;
+      if (!needLeft && !needTop) {
+        _matrixLastKnownScrollLeft = container.scrollLeft || 0;
+        return;
+      }
       _matrixProgrammaticScrollUntil = Math.max(_matrixProgrammaticScrollUntil, Date.now() + 180);
       const prevBehavior = container.style.scrollBehavior;
       container.style.scrollBehavior = 'auto';
       try {
-        container.scrollLeft = Math.max(0, Number(scrollLeft) || 0);
-        container.scrollTop = Math.max(0, Number(scrollTop) || 0);
+        if (needLeft) container.scrollLeft = nextLeft;
+        if (needTop) container.scrollTop = nextTop;
         _matrixLastKnownScrollLeft = container.scrollLeft;
       } finally {
         container.style.scrollBehavior = prevBehavior || '';
@@ -25255,14 +25271,22 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
         // Đảm bảo hình học ổn định qua 2 khung hình trước khi khóa vị trí
         if (p.signature !== g.signature) {
+          p.sigFlips = (p.sigFlips || 0) + 1;
+          p.scrollAttempts = 0;
           p.signature = g.signature;
-          wakeMatrixDefaultNavigation();
-          return;
+          if (p.sigFlips <= 12) {
+            wakeMatrixDefaultNavigation();
+            return;
+          }
         }
-        if (Math.abs((g.c.scrollLeft || 0) - g.target) > 1) {
-          restoreMatrixScrollSafely(g.target, g.c.scrollTop);
-          wakeMatrixDefaultNavigation();
-          return;
+        if (Math.abs((g.c.scrollLeft || 0) - g.target) > 1 && (p.scrollAttempts || 0) < 6) {
+          const prevLeft = g.c.scrollLeft || 0;
+          p.scrollAttempts = (p.scrollAttempts || 0) + 1;
+          restoreMatrixScrollSafely(g.target);
+          if (Math.abs((g.c.scrollLeft || 0) - g.target) > 1 && Math.abs((g.c.scrollLeft || 0) - prevLeft) >= 0.5) {
+            wakeMatrixDefaultNavigation();
+            return;
+          }
         }
         p.phase = 'positioned';
         if (p.placedDay !== g.day) {
@@ -26077,23 +26101,29 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const ths = document.querySelectorAll('#tableHeaderRow th[data-matrix-day]');
         if (!ths.length) return null;
         const containerRect = container.getBoundingClientRect();
+        const tblRect = tbl.getBoundingClientRect();
         const originLeft = containerRect.left + (container.clientLeft || 0) - (container.scrollLeft || 0);
-        const tableHeight = tbl.offsetHeight || 0;
+        const tableHeight = Math.max(0, Math.floor(tblRect.height) - 1);
+        const tableWidth = Math.max(0, Math.floor(tblRect.width) - 1);
         const cols = new Map();
         for (let i = 0; i < ths.length; i++) {
           const th = ths[i];
           const r = th.getBoundingClientRect();
           if (r.width <= 0) continue;
+          const rawLeft = Math.floor(r.left - originLeft);
+          const clampedLeft = Math.max(0, Math.min(rawLeft, tableWidth));
+          const clampedWidth = Math.max(0, Math.min(Math.floor(r.width), tableWidth - clampedLeft));
+          if (clampedWidth <= 0) continue;
           const entry = {
-            left: Math.round(r.left - originLeft),
-            width: Math.round(r.width),
+            left: clampedLeft,
+            width: clampedWidth,
             th
           };
           if (th.dataset.matrixDay) cols.set(String(th.dataset.matrixDay), entry);
           const colAttr = th.getAttribute('data-col-index');
           if (colAttr) cols.set(String(colAttr), entry);
         }
-        colGeomCache = { cols, tableHeight };
+        colGeomCache = { cols, tableHeight, tableWidth };
         return colGeomCache;
       }
 
@@ -26116,6 +26146,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       window._invalidateMatrixCrosshairGeom = function () {
         colGeomCache = null;
+        if (currentCrosshairTh) {
+          currentCrosshairTh.classList.remove('matrix-col-highlight');
+          currentCrosshairTh = null;
+        }
+        currentCrosshairCol = null;
+        hideBandEl(true);
       };
 
       window._resetMatrixCrosshairState = function () {
@@ -26144,9 +26180,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!window._matrixCrosshairResizeBound) {
         window._matrixCrosshairResizeBound = true;
         window.addEventListener('resize', function () {
-          colGeomCache = null;
-          if (currentCrosshairCol !== null) {
-            hideBandEl(false);
+          if (typeof window._invalidateMatrixCrosshairGeom === 'function') {
+            window._invalidateMatrixCrosshairGeom();
           }
         }, { passive: true });
       }
@@ -26303,6 +26338,22 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const markScrollActive = () => { suspendHoverUntil = Date.now() + 120; };
         tableContainer.addEventListener('wheel', markScrollActive, { passive: true });
         tableContainer.addEventListener('scroll', markScrollActive, { passive: true });
+      }
+      const sheetTbl = tbody.closest('table.sheet-table') || tbody.parentElement;
+      if (sheetTbl && sheetTbl.dataset.crosshairRoInit !== 'true' && typeof ResizeObserver === 'function') {
+        sheetTbl.dataset.crosshairRoInit = 'true';
+        const ro = new ResizeObserver(() => {
+          if (!colGeomCache) return;
+          const r = sheetTbl.getBoundingClientRect();
+          const h = Math.max(0, Math.floor(r.height) - 1);
+          const w = Math.max(0, Math.floor(r.width) - 1);
+          if (h !== colGeomCache.tableHeight || w !== colGeomCache.tableWidth) {
+            if (typeof window._invalidateMatrixCrosshairGeom === 'function') {
+              window._invalidateMatrixCrosshairGeom();
+            }
+          }
+        });
+        ro.observe(sheetTbl);
       }
     }
 
