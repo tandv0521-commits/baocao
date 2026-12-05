@@ -356,6 +356,7 @@
   let notebookSnow = null;
   let notebookSnowObserver = null;
   let notebookMeasureRaf = 0;
+  let mobileSnowManuallyToggled = false;
   let snowEnabled = readSnowEnabled();
   let snowRaf = 0;
   let snowLastTickMs = 0;
@@ -565,7 +566,29 @@
     addSnowRidges(doc.querySelector('#pwItemsList > .pw-table-columns:not(.pw-task-row)'));
   }
 
+  function isMobileOrTabletDevice() {
+    try {
+      if (typeof win.isMobileOrTabletClient === 'function') return Boolean(win.isMobileOrTabletClient());
+      if (doc.documentElement && (doc.documentElement.classList.contains('mobile-tablet-client') || doc.documentElement.getAttribute('data-device-motion') === 'static')) {
+        return true;
+      }
+      const ua = (win.navigator?.userAgent || win.navigator?.vendor || win.opera || '').toLowerCase();
+      const isWindows = /windows nt|windows/i.test(ua) && !/windows phone/i.test(ua);
+      const isMacDesktop = /macintosh|mac os x/i.test(ua) && !/iphone|ipad|ipod|android|mobile/i.test(ua) && !(win.navigator?.platform === 'MacIntel' && (win.navigator?.maxTouchPoints || 0) > 1);
+      const isLinuxPC = /linux/i.test(ua) && !/android/i.test(ua);
+      if (isWindows || isMacDesktop || isLinuxPC) return false;
+      if (/ipad|iphone|ipod|android|mobile|tablet|silk|kindle|blackberry|bb10|rim|windows phone|opera mini/i.test(ua)) return true;
+      if (win.navigator?.platform === 'MacIntel' && (win.navigator?.maxTouchPoints || 0) > 1) return true;
+      const isTouch = ('ontouchstart' in win) || ((win.navigator?.maxTouchPoints || 0) > 0);
+      const isMobileScreen = (win.innerWidth <= 850 && win.innerHeight <= 1024) || (win.screen && win.screen.width <= 850);
+      return isTouch && isMobileScreen;
+    } catch {
+      return false;
+    }
+  }
+
   function readSnowEnabled() {
+    if (isMobileOrTabletDevice()) return false;
     try {
       return win.localStorage.getItem(SNOW_STORAGE_KEY) !== 'false';
     } catch {
@@ -649,12 +672,35 @@
       .forEach(btn => updateMusicToggle(btn, audioState));
   }
 
-  function setSnowEnabled(enabled) {
+  function applyMobileEntryStaticMode() {
+    if (!isMobileOrTabletDevice()) return;
+    mobileSnowManuallyToggled = false;
+    snowEnabled = false;
+    cancelNotebookClipMeasure();
+    stopSnowLoop();
+    clearSurfaceCanvas(dashboardSnowCanvas, 'dashboard');
+    clearSurfaceCanvas(notebookSnow?.canvas, 'notebook');
+    if (isMounted()) syncSnowState();
+  }
+
+  function resetMobileEntryStaticState() {
+    mobileSnowManuallyToggled = false;
+    if (isMobileOrTabletDevice()) {
+      applyMobileEntryStaticMode();
+    }
+  }
+
+  function setSnowEnabled(enabled, options = {}) {
+    const isMobile = isMobileOrTabletDevice();
     snowEnabled = Boolean(enabled);
-    try {
-      win.localStorage.setItem(SNOW_STORAGE_KEY, String(snowEnabled));
-    } catch {
-      // Keep the current session's preference when persistent storage is unavailable.
+    if (isMobile) {
+      mobileSnowManuallyToggled = Boolean(options && options.userInitiated) || true;
+    } else {
+      try {
+        win.localStorage.setItem(SNOW_STORAGE_KEY, String(snowEnabled));
+      } catch {
+        // Keep the current session's preference when persistent storage is unavailable.
+      }
     }
     if (isMounted()) syncSnowState();
     if (snowEnabled) {
@@ -689,7 +735,7 @@
     button.append(icon, dot, label);
     updateSnowToggle(button);
     button.addEventListener('click', () => {
-      setSnowEnabled(!snowEnabled);
+      setSnowEnabled(!snowEnabled, { userInitiated: true });
       if (typeof win.showToast === 'function') {
         win.showToast(snowEnabled ? 'Đã bật hiệu ứng tuyết rơi' : 'Đã tắt hiệu ứng tuyết rơi');
       }
@@ -1456,6 +1502,9 @@
 
   function mount() {
     if (!isThemeActive()) return;
+    if (isMobileOrTabletDevice() && !mobileSnowManuallyToggled) {
+      snowEnabled = false;
+    }
     buildSharedDefs();
     syncSnowState();
     snowCtxFailed = false;
@@ -1602,6 +1651,9 @@
     isSnowEnabled,
     toggleMusic,
     isMusicPlaying,
+    applyMobileEntryStaticMode,
+    resetMobileEntryStaticState,
+    isMobileOrTabletDevice,
     getSnowStats
   };
 })(typeof window !== 'undefined' ? window : null, typeof document !== 'undefined' ? document : null);
