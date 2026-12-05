@@ -404,10 +404,10 @@
     try {
       const base = doc?.currentScript?.src;
       return base
-        ? new URL('tet-wish-card-pa3c.webp?r=345', base).href
-        : 'assets/tet-interior/v1/tet-wish-card-pa3c.webp?r=345';
+        ? new URL('tet-wish-card-pa3c.webp?r=346', base).href
+        : 'assets/tet-interior/v1/tet-wish-card-pa3c.webp?r=346';
     } catch {
-      return 'assets/tet-interior/v1/tet-wish-card-pa3c.webp?r=345';
+      return 'assets/tet-interior/v1/tet-wish-card-pa3c.webp?r=346';
     }
   })();
   const LIXI_STORAGE_KEY = 'baocao_tet_lixi_enabled_v1';
@@ -423,40 +423,63 @@
     mid:  { scale: 0.96, opacity: 0.94, desktopMs: [10750, 11999], mobileMs: [9500, 10499] },
     near: { scale: 1.08, opacity: 1.00, desktopMs: [9500, 10749],  mobileMs: [8500, 9499] },
   };
-  const TET_LIXI_SEALS = ['Phúc', 'Lộc', 'An', 'Thịnh', 'Xuân', 'Phát'];
+  const TET_LIXI_SEALS = ['Phúc', 'Lộc', 'Tài', 'An', 'Thịnh', 'Xuân', 'Phát'];
   const TI_LIXI_WISHES = [
-    { motto: 'Tâm An Trí Sáng', text: 'Mong lòng an ngay cả trong ngày bận rộn. Chúc bạn đủ sáng suốt để chọn việc cần làm trước.' },
-    { motto: 'Nhà Ấm Lòng An', text: 'Chúc bạn mạnh khỏe để đi xa. Mong mỗi lần trở về, căn nhà vẫn thơm cơm mới và đầy tiếng cười.' },
-    { motto: 'Vững Tay Bền Tâm', text: 'Mong bạn vẫn bình tĩnh khi việc dồn dập. Chúc mỗi quyết định khó đều có người cùng bàn.' },
-    { motto: 'Giữ Lời Dựng Tin', text: 'Mong mỗi lời hẹn với khách đều được giữ trọn. Chúc bạn nhận lại sự tin cậy từ những điều nhỏ ấy.' },
-    { motto: 'Vạn Sự Hanh Thông', text: 'Mong số liệu rõ, bàn giao đủ và cuối kỳ nhẹ việc. Chúc bạn tan ca với lòng thảnh thơi.' },
-    { motto: 'Cùng Gánh Cùng Vui', text: 'Mong khi bận có người đỡ tay, khi khó có người lắng nghe. Chúc niềm vui sau mỗi việc xong được sẻ chia.' },
-    { motto: 'Học Sâu Làm Vững', text: 'Chúc bạn gặp người chỉ nghề tận tâm. Mong điều học hôm nay thành sự tự tin ngày mai.' },
-    { motto: 'Lắng Nghe Thấu Hiểu', text: 'Mong bạn giữ được một nhịp thở trước khi trả lời. Chúc sự điềm tĩnh đưa bạn qua những cuộc gọi khó.' },
-    { motto: 'Kho Yên Hàng Thuận', text: 'Chúc mỗi ca kho đủ người, đủ sức. Mong hàng đi đúng hẹn và người giao nhận đều về nhà an toàn.' },
-    { motto: 'Công Sức Đơm Hoa', text: 'Mong những phần việc âm thầm được ghi nhận. Chúc bạn có cơ hội xứng với điều mình đã vun bồi.' },
-    { motto: 'Bền Chí Mở Đường', text: 'Chúc bạn có cơ hội đảm nhận vai trò mình mong muốn. Mong mỗi bước tiến vẫn dành chỗ cho sức khỏe và gia đình.' },
-    { motto: 'Vững Lòng Trao Quyền', text: 'Chúc bạn có thời gian dìu đồng nghiệp qua việc khó. Mong một lần được tin tưởng giúp họ vững nghề.' },
-    { motto: 'Đồng Lòng Bền Bước', text: 'Mong việc qua nhiều đầu mối vẫn rõ người, rõ bước. Chúc mỗi lần phối hợp thêm một lần hiểu nhau.' },
-    { motto: 'Khỏe Mạnh An Nhiên', text: 'Chúc bạn có giấc ngủ sâu sau những ngày dài. Mong bạn còn đủ sức để làm những điều mình yêu.' },
-    { motto: 'Hiểu Khách Trọn Tình', text: 'Chúc bạn nghe được điều khách còn ngại nói. Mong mỗi lần được lắng nghe, khách có thêm lý do để tin.' },
-    { motto: 'Giữ Nhịp Dẫn Đường', text: 'Chúc người dẫn đội đủ sáng suốt khi phải chọn. Mong mỗi quyết định khó vẫn có chỗ cho tiếng nói của cả đội.' },
-    { motto: 'Nếp Nghề Truyền Lửa', text: 'Mong người mới được chỉ cả cách làm lẫn lý do. Chúc người truyền nghề thấy điều mình trao được gìn giữ.' },
-    { motto: 'Tình Nhà Bền Ấm', text: 'Chúc gia đình có thêm những bữa cơm đủ mặt. Mong bạn có thì giờ nghe người thân kể hết chuyện trong ngày.' },
-    { motto: 'Việc Rõ Lòng Nhẹ', text: 'Mong mỗi báo cáo đến đúng người, đúng lúc. Chúc người nhận có đủ thông tin để tiếp việc ngay.' },
-    { motto: 'Giữ Gốc Vươn Xa', text: 'Chúc bạn tự hào về 67 năm thương hiệu Nhựa Tiền Phong. Mong việc tử tế hôm nay tiếp nối chặng đường ấy.' },
-    { motto: 'Đi Xa Về Ấm', text: 'Chúc mỗi chuyến đi làm đều bình an. Mong sau mọi quãng đường, bạn về kịp với người đang đợi.' },
-    { motto: 'Lời Nhẹ Việc Thông', text: 'Chúc bạn nói điều khó bằng lời dễ nghe. Mong bất đồng được gỡ bằng lắng nghe và một lời hẹn rõ ràng.' },
-    { motto: 'An Nhiên Tiến Bước', text: 'Chúc bạn đủ vững để thử việc mới. Mong sai sót nhỏ thành bài học và thành quả đầu tiên được sẻ chia.' },
-    { motto: 'Tích Tiểu Thành Đại', text: 'Mong mỗi lần sửa một lỗi nhỏ, việc chung nhẹ đi một chút. Chúc cách làm tốt được giữ thành nếp.' },
-    { motto: 'Gìn Giữ Sức Bền', text: 'Chúc bạn có những ngày nghỉ đúng nghĩa. Mong bạn lấy lại sức và tìm thấy niềm vui trong những việc quen.' },
-    { motto: 'Sáng Lòng Vững Nghề', text: 'Chúc những ngày khó vẫn có người đối đãi với bạn bằng sự tử tế. Mong bạn giữ được niềm vui với nghề mình chọn.' },
-    { motto: 'Tận Tâm Bền Chí', text: 'Mong vướng mắc hôm qua được hồi âm rõ ràng hôm nay. Chúc bạn gặp đồng đội sẵn lòng theo việc đến cùng.' },
-    { motto: 'Niềm Vui Nảy Lộc', text: 'Chúc mỗi sáng đều có điều khiến bạn háo hức. Mong niềm vui đầu năm theo bạn qua cả những ngày bình thường.' },
-    { motto: 'Bền Tâm Vững Bước', text: 'Chúc bạn đủ kiên nhẫn với mình khi việc chưa như ý. Mong ngày mai vẫn có người cùng bạn bắt đầu lại.' },
-    { motto: 'Chung Sức Gieo Tin', text: 'Mong khách nhận được câu trả lời nhất quán. Chúc cả đội thêm tin nhau sau mỗi lần cùng xử lý việc khó.' },
-    { motto: 'Đủ Đầy An Vui', text: 'Chúc công sức mang về sự đủ đầy cho gia đình. Mong bạn có thêm ngày rảnh để vui cùng người thân.' },
-    { motto: 'Xuân Về Lòng Mở', text: 'Chúc năm mới có người để tin và có việc để yêu. Mong mỗi ngày để lại một điều nhỏ đáng nhớ.' },
+    // Tiền tài – Phú quý rủng rỉnh (10)
+    { motto: 'Tiền Vào Như Nước', text: 'Chúc bạn năm mới tài lộc cuồn cuộn chảy về nhà. Túi luôn rủng rỉnh, chi tiêu thoáng tay chẳng lo âu.' },
+    { motto: 'Tài Lộc Dồi Dào', text: 'Chúc Xuân Đinh Mùi mở lối giàu sang, lương thưởng rộn ràng. Tiền bạc đủ đầy, muốn gì sắm ngay điều ấy.' },
+    { motto: 'Phú Quý Đầy Nhà', text: 'Chúc năm mới vàng son gõ cửa, tài chính vững vàng dư dả. Mỗi tháng thêm khoản tích lũy vui trọn cả năm.' },
+    { motto: 'Rủng Rỉnh Cả Năm', text: 'Chúc bạn ví lúc nào cũng dày, tài khoản nhảy số đều tay. Cả năm sung túc, thong dong tận hưởng cuộc sống.' },
+    { motto: 'Sinh Tài Nảy Lộc', text: 'Chúc mọi dự định đầu năm đều sinh lời rực rỡ. Tiền cũ gọi tiền mới, cả năm đón lộc tài về tay không ngớt.' },
+    { motto: 'Kim Ngọc Mãn Đường', text: 'Chúc gia đình năm mới sung túc đủ đầy, của cải sinh sôi. Ngày nào cũng có tin vui tiền tài ghé thăm.' },
+    { motto: 'Tài Vận Rực Rỡ', text: 'Chúc bạn công việc thuận lợi, thu nhập tăng vọt ngoài mong đợi. Càng làm càng gặp vận may, tiền bạc dư dả.' },
+    { motto: 'Tấn Tài Tấn Lộc', text: 'Chúc năm mới mở bát đỏ rực, tài lộc ùa về ngập lối. Tiền bạc dư dả để chiều chuộng bản thân và gia đình.' },
+    { motto: 'Phát Tài Phát Lộc', text: 'Chúc bạn gặp thời gặp vận, làm một hưởng mười. Kinh tế vững vàng, cả năm sống thảnh thơi và sung túc.' },
+    { motto: 'Vàng Bạc Đầy Kho', text: 'Chúc năm mới lộc lá đơm hoa, tài lộc kết trái ngọt lành. Chi tiêu rộng rãi mà của để dành vẫn cứ tăng đều.' },
+    // Lộc lá – May mắn hanh thông (10)
+    { motto: 'Vạn Sự Như Ý', text: 'Chúc bạn năm mới cầu gì được nấy, ước gì thành hiện thực. Mọi việc xuôi chèo mát mái suốt bốn mùa.' },
+    { motto: 'Lộc Xuân Đầy Tay', text: 'Chúc lộc non đầu xuân mang theo trăm điều may mắn. Đi đâu cũng gặp duyên lành, làm gì cũng có quý nhân.' },
+    { motto: 'Khai Xuân Đại Cát', text: 'Chúc ngày đầu xuân mở ra vận hội sáng ngời. Chuyện nhỏ hanh thông, chuyện lớn rực rỡ ngoài sự mong đợi.' },
+    { motto: 'Vạn Điều Cát Tường', text: 'Chúc năm mới điềm lành vây quanh, vận may gõ cửa mỗi sáng. Điều tốt đẹp tự tìm tới chẳng cần nhọc công.' },
+    { motto: 'Thuận Buồm Xuôi Gió', text: 'Chúc hành trình năm mới luôn gặp gió lành nâng bước. Mọi kế hoạch ấp ủ đều về đích nhẹ nhàng, rực rỡ.' },
+    { motto: 'Hanh Thông Mọi Nẻo', text: 'Chúc bạn ra cửa là gặp may, bắt tay vào việc là thắng lợi. Một năm mới thăng hoa và ngập tràn vận đỏ.' },
+    { motto: 'Lộc Lá Xum Xuê', text: 'Chúc năm Đinh Mùi lộc lá xanh tươi, cơ hội nở rộ khắp lối. Thu hoạch thật nhiều trái ngọt xứng đáng.' },
+    { motto: 'Quý Nhân Phù Trợ', text: 'Chúc bạn đi tới đâu cũng gặp người tốt bụng, hợp ý đồng lòng. Việc khó hóa nhẹ, việc lớn chóng thành công.' },
+    { motto: 'Công Danh Rạng Rỡ', text: 'Chúc năm mới sự nghiệp cất cánh, tỏa sáng đúng lúc đúng nơi. Vị thế vững vàng, thành quả rực rỡ vẻ vang.' },
+    { motto: 'Hồng Phúc Tề Thiên', text: 'Chúc bạn đón trọn phúc lộc đất trời, may mắn theo chân suốt năm. Ngày nào cũng sáng rực như nắng xuân.' },
+    // Xuân đong đầy – Hạnh phúc trọn vẹn (10)
+    { motto: 'Xuân Đong Đầy Phúc', text: 'Chúc Tết này niềm vui tràn ly, hạnh phúc ngập từng khoảnh khắc. Năm mới đủ đầy cả tài lộc lẫn yêu thương.' },
+    { motto: 'Đủ Đầy Viên Mãn', text: 'Chúc bạn một năm tròn đầy viên mãn. Chuyện nhà ấm êm, chuyện mình rạng rỡ, lòng lúc nào cũng ngọt ngào.' },
+    { motto: 'Hoa Nở Đón Xuân', text: 'Chúc đời bạn nở hoa như cành mai thắm đầu hiên. Mỗi tháng một tin vui, mỗi mùa thêm nhiều kỷ niệm đẹp.' },
+    { motto: 'Trọn Vẹn Yêu Thương', text: 'Chúc năm mới trái tim luôn ấm áp, bên cạnh luôn có người hiểu và thương. Hạnh phúc giản dị mà bền lâu.' },
+    { motto: 'Phúc Lộc Song Toàn', text: 'Chúc bạn tay nắm tài lộc, tim giữ trọn an vui. Một năm mới vừa giàu có sung túc, vừa ngập tràn nụ cười.' },
+    { motto: 'Ngập Tràn Hạnh Phúc', text: 'Chúc mọi điều dịu dàng của mùa xuân đều tìm đến bên bạn. Sáng mở mắt thấy vui, tối khép ngày thấy êm.' },
+    { motto: 'Xuân Sang Đắc Ý', text: 'Chúc xuân về mang theo làn gió mới mát lành. Những điều bạn hằng mong ước từ lâu sẽ lần lượt nở hoa.' },
+    { motto: 'Đong Đầy May Mắn', text: 'Chúc năm mới của bạn đong đầy tiếng cười, đầy ắp lộc xuân. Mọi bước đi đều nhẹ tênh mà gặt hái thật nhiều.' },
+    { motto: 'Xuân Thắm Mai Đào', text: 'Chúc năm Đinh Mùi rực rỡ như sắc đào ngày Tết. Ở đâu bạn cũng luôn tỏa sáng, ấm áp và đầy sức sống.' },
+    { motto: 'Trăm Điều Tốt Đẹp', text: 'Chúc bạn đón năm mới bằng tất cả sự háo hức. Chuyện cũ nhẹ nhàng khép lại, chuyện mới rộn ràng mở ra.' },
+    // Vui vẻ – Rộn ràng tràn năng lượng (10)
+    { motto: 'Tươi Vui Mỗi Ngày', text: 'Chúc bạn 365 ngày đều giữ nụ cười tươi trên môi. Niềm vui nhỏ nối niềm vui lớn, ngày nào cũng rộn ràng.' },
+    { motto: 'Cười Vang Đón Lộc', text: 'Chúc bạn năm mới cười nhiều hơn, lo ít đi. Giữ tâm thế phơi phới thì lộc lá và may mắn tự khắc ùa về.' },
+    { motto: 'Rộn Ràng Niềm Vui', text: 'Chúc mỗi sáng thức dậy đều có lý do để bạn mỉm cười. Tinh thần lúc nào cũng tươi trẻ và đầy hứng khởi.' },
+    { motto: 'Phơi Phới Đầu Xuân', text: 'Chúc bạn năm mới ăn ngon, ngủ sâu, đi chơi hết mình. Năng lượng tràn đầy để tận hưởng trọn vẹn từng ngày.' },
+    { motto: 'Vui Vẻ Trẻ Trung', text: 'Chúc bạn thêm tuổi mới mà tâm hồn vẫn trẻ trung rạng rỡ. Đi tới đâu cũng mang theo tiếng cười giòn tan.' },
+    { motto: 'Gieo Cười Gặt Phúc', text: 'Chúc mỗi ngày đều gặp đồng nghiệp hợp gu, chuyện trò rôm rả. Đi làm vui vẻ, tan ca lòng nhẹ thênh thang.' },
+    { motto: 'Hào Khí Xuân Mới', text: 'Chúc năm mới tinh thần sảng khoái, tràn trề nhiệt huyết. Tha hồ trải nghiệm những chuyến đi thật đáng nhớ.' },
+    { motto: 'Niềm Vui Nảy Lộc', text: 'Chúc những điều bất ngờ dễ thương ghé thăm bạn suốt năm. Hết tin vui gia đình lại tới tin vui tài lộc.' },
+    { motto: 'Tươi Tắn Rạng Ngời', text: 'Chúc bạn năm mới mắt luôn lấp lánh niềm vui, chẳng vướng ưu tư. Mỗi khoảnh khắc đều ngọt ngào trọn vẹn.' },
+    { motto: 'Tưng Bừng Đón Tết', text: 'Chúc bạn mùa Tết rộn tiếng cười, ấm tình thân hữu. Cả năm giữ mãi nét tưng bừng rạng rỡ như ngày đầu xuân.' },
+    // An nhiên – Sức khỏe & Gia đạo sum vầy (10)
+    { motto: 'An Nhiên Tự Tại', text: 'Chúc bạn năm mới tâm an lạc, lòng nhẹ tênh giữa bộn bề. Thong dong bước qua bốn mùa với trọn vẹn bình yên.' },
+    { motto: 'Sức Khỏe Dồi Dào', text: 'Chúc bạn cả năm dẻo dai sung sức, tinh thần minh mẫn. Có sức khỏe dồi dào để đi thật xa và vui thật trọn.' },
+    { motto: 'Bình An Bốn Mùa', text: 'Chúc bạn xuân hạ thu đông đều bình an vô sự. Đi xa vững bước, trở về ấm áp, mọi nẻo đường đều thuận lành.' },
+    { motto: 'Gia Đạo An Khang', text: 'Chúc gia đình bạn luôn thuận hòa, ông bà cha mẹ mạnh khỏe. Trong nhà lúc nào cũng đầy tiếng cười và hơi ấm.' },
+    { motto: 'Sum Vầy Ấm Áp', text: 'Chúc năm mới mâm cơm luôn đủ mặt người thương, chuyện trò rôm rả. Tình thân bền chặt ấm áp qua từng mùa.' },
+    { motto: 'Bình Yên Mỗi Bước', text: 'Chúc bạn giữa nhịp sống rộn ràng vẫn giữ được khoảng lặng bình yên. Mọi muộn phiền theo năm cũ mà tan biến.' },
+    { motto: 'Thảnh Thơi An Lạc', text: 'Chúc bạn có thật nhiều ngày thảnh thơi bên người thân yêu. Sống ung dung để tận hưởng trọn vẹn niềm vui.' },
+    { motto: 'Nhà Ấm Cơm Ngon', text: 'Chúc sau mỗi ngày dài, cánh cửa nhà luôn mở đón bạn bằng bữa cơm nóng hổi và nụ cười thân thương nhất.' },
+    { motto: 'Thân Khỏe Tâm An', text: 'Chúc bạn ngủ ngon mỗi tối, dậy khỏe mỗi mai, chẳng màng âu lo. An vui từ bên trong thì mọi điều lành tự tới.' },
+    { motto: 'Sum Họp Đoàn Viên', text: 'Chúc Xuân Đinh Mùi gắn kết tình nhà và tình đồng nghiệp. Một năm mới thật bình an, sung túc và đong đầy.' },
   ];
 
   const headers = new Map();
