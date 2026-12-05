@@ -53,7 +53,7 @@
     <linearGradient id="ti-foil" gradientUnits="userSpaceOnUse" x1="17" y1="13" x2="75" y2="114">
       <stop stop-color="#fff1b7"/><stop offset=".48" stop-color="#e6ac61"/><stop offset=".7" stop-color="#fff1b7"/><stop offset="1" stop-color="#cd8847"/>
     </linearGradient>
-    <symbol id="ti-envelope" viewBox="0 0 90 126">
+    <symbol id="ti-envelope-base" viewBox="0 0 90 126">
       <rect x="6" y="8" width="81" height="115" rx="6" fill="#4a1521" opacity=".27"/>
       <rect x="3.5" y="2.5" width="81" height="116" rx="6" fill="url(#ti-envelope-paper)" stroke="#a83037"/>
       <path d="M9 3H79Q84 3 84 8V21Q84 25 79 28L48 45Q44 48 40 45L9 27Q4 24 4 20V8Q4 3 9 3Z" fill="url(#ti-envelope-flap)"/>
@@ -63,7 +63,16 @@
       <circle cx="44" cy="65" r="22.5" fill="#861e31" fill-opacity=".54" stroke="url(#ti-foil)" stroke-width=".85"/>
       <circle cx="44" cy="65" r="19.5" fill="none" stroke="url(#ti-foil)" stroke-dasharray="1.4 2.4" stroke-width=".68"/>
       <path d="M36 99q0-4 4-4 3 0 4 3 1-3 4-3 4 0 4 4M33 101h22M42 36l2-3 2 3-2 3Z" fill="none" stroke="url(#ti-foil)" stroke-width=".8" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ti-envelope" viewBox="0 0 90 126">
+      <use href="#ti-envelope-base"/>
       <text x="44" y="71" text-anchor="middle" font-family="Cambria, 'Times New Roman', serif" font-size="17" font-weight="700" fill="#fff0ba">Phúc</text>
+    </symbol>
+    <symbol id="ti-lixi-btn-icon" viewBox="0 0 24 24">
+      <rect x="5" y="2.5" width="14" height="19" rx="2.2" fill="#b4242d" stroke="#8b1d26" stroke-width="1.2"/>
+      <path d="M5.6 6.2 12 10l6.4-3.8" fill="none" stroke="#ffd885" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="12" cy="14" r="3" fill="#ffd885"/>
+      <circle cx="12" cy="14" r="1.2" fill="#9e222b"/>
     </symbol>
     <radialGradient id="ti-mai-petal" cx=".48" cy=".18" r=".9">
       <stop stop-color="#fff3af"/><stop offset=".46" stop-color="#ffdc66"/><stop offset=".78" stop-color="#f3ab29"/><stop offset="1" stop-color="#d17819"/>
@@ -391,15 +400,268 @@
   const ART_PROPERTIES = ['--ti-art-left', '--ti-art-width', '--ti-art-height', '--ti-art-scale', '--ti-glow-x'];
   const HEADER_ART_WIDTH = 436;
   const HEADER_ART_HEIGHT = 76;
+  const PA3C_ART_URL = (() => {
+    try {
+      const base = doc?.currentScript?.src;
+      return base
+        ? new URL('tet-wish-card-pa3c.webp?r=345', base).href
+        : 'assets/tet-interior/v1/tet-wish-card-pa3c.webp?r=345';
+    } catch {
+      return 'assets/tet-interior/v1/tet-wish-card-pa3c.webp?r=345';
+    }
+  })();
+  const LIXI_STORAGE_KEY = 'baocao_tet_lixi_enabled_v1';
+  const LIXI_ATTRIBUTE = 'data-tet-lixi';
+  const LIXI_SLOT_WINDOW_MS = 60000;
+  const LIXI_SLOT_PERIOD_MS = 600000;
+  const LIXI_POOL_SIZE = 12;
+  const LIXI_OPEN_WAVE_DESKTOP = [0, 400, 800, 1200];
+  const LIXI_OPEN_WAVE_MOBILE = [0, 450, 900];
+  const LIXI_TIER_CYCLE = ['far', 'mid', 'near', 'mid'];
+  const LIXI_TIER_CONFIG = {
+    far:  { scale: 0.84, opacity: 0.86, desktopMs: [12000, 13500], mobileMs: [10500, 11500] },
+    mid:  { scale: 0.96, opacity: 0.94, desktopMs: [10750, 11999], mobileMs: [9500, 10499] },
+    near: { scale: 1.08, opacity: 1.00, desktopMs: [9500, 10749],  mobileMs: [8500, 9499] },
+  };
+  const TET_LIXI_SEALS = ['Phúc', 'Lộc', 'An', 'Thịnh', 'Xuân', 'Phát'];
+  const TI_LIXI_WISHES = [
+    { motto: 'Tâm An Trí Sáng', text: 'Mong lòng an ngay cả trong ngày bận rộn. Chúc bạn đủ sáng suốt để chọn việc cần làm trước.' },
+    { motto: 'Nhà Ấm Lòng An', text: 'Chúc bạn mạnh khỏe để đi xa. Mong mỗi lần trở về, căn nhà vẫn thơm cơm mới và đầy tiếng cười.' },
+    { motto: 'Vững Tay Bền Tâm', text: 'Mong bạn vẫn bình tĩnh khi việc dồn dập. Chúc mỗi quyết định khó đều có người cùng bàn.' },
+    { motto: 'Giữ Lời Dựng Tin', text: 'Mong mỗi lời hẹn với khách đều được giữ trọn. Chúc bạn nhận lại sự tin cậy từ những điều nhỏ ấy.' },
+    { motto: 'Vạn Sự Hanh Thông', text: 'Mong số liệu rõ, bàn giao đủ và cuối kỳ nhẹ việc. Chúc bạn tan ca với lòng thảnh thơi.' },
+    { motto: 'Cùng Gánh Cùng Vui', text: 'Mong khi bận có người đỡ tay, khi khó có người lắng nghe. Chúc niềm vui sau mỗi việc xong được sẻ chia.' },
+    { motto: 'Học Sâu Làm Vững', text: 'Chúc bạn gặp người chỉ nghề tận tâm. Mong điều học hôm nay thành sự tự tin ngày mai.' },
+    { motto: 'Lắng Nghe Thấu Hiểu', text: 'Mong bạn giữ được một nhịp thở trước khi trả lời. Chúc sự điềm tĩnh đưa bạn qua những cuộc gọi khó.' },
+    { motto: 'Kho Yên Hàng Thuận', text: 'Chúc mỗi ca kho đủ người, đủ sức. Mong hàng đi đúng hẹn và người giao nhận đều về nhà an toàn.' },
+    { motto: 'Công Sức Đơm Hoa', text: 'Mong những phần việc âm thầm được ghi nhận. Chúc bạn có cơ hội xứng với điều mình đã vun bồi.' },
+    { motto: 'Bền Chí Mở Đường', text: 'Chúc bạn có cơ hội đảm nhận vai trò mình mong muốn. Mong mỗi bước tiến vẫn dành chỗ cho sức khỏe và gia đình.' },
+    { motto: 'Vững Lòng Trao Quyền', text: 'Chúc bạn có thời gian dìu đồng nghiệp qua việc khó. Mong một lần được tin tưởng giúp họ vững nghề.' },
+    { motto: 'Đồng Lòng Bền Bước', text: 'Mong việc qua nhiều đầu mối vẫn rõ người, rõ bước. Chúc mỗi lần phối hợp thêm một lần hiểu nhau.' },
+    { motto: 'Khỏe Mạnh An Nhiên', text: 'Chúc bạn có giấc ngủ sâu sau những ngày dài. Mong bạn còn đủ sức để làm những điều mình yêu.' },
+    { motto: 'Hiểu Khách Trọn Tình', text: 'Chúc bạn nghe được điều khách còn ngại nói. Mong mỗi lần được lắng nghe, khách có thêm lý do để tin.' },
+    { motto: 'Giữ Nhịp Dẫn Đường', text: 'Chúc người dẫn đội đủ sáng suốt khi phải chọn. Mong mỗi quyết định khó vẫn có chỗ cho tiếng nói của cả đội.' },
+    { motto: 'Nếp Nghề Truyền Lửa', text: 'Mong người mới được chỉ cả cách làm lẫn lý do. Chúc người truyền nghề thấy điều mình trao được gìn giữ.' },
+    { motto: 'Tình Nhà Bền Ấm', text: 'Chúc gia đình có thêm những bữa cơm đủ mặt. Mong bạn có thì giờ nghe người thân kể hết chuyện trong ngày.' },
+    { motto: 'Việc Rõ Lòng Nhẹ', text: 'Mong mỗi báo cáo đến đúng người, đúng lúc. Chúc người nhận có đủ thông tin để tiếp việc ngay.' },
+    { motto: 'Giữ Gốc Vươn Xa', text: 'Chúc bạn tự hào về 67 năm thương hiệu Nhựa Tiền Phong. Mong việc tử tế hôm nay tiếp nối chặng đường ấy.' },
+    { motto: 'Đi Xa Về Ấm', text: 'Chúc mỗi chuyến đi làm đều bình an. Mong sau mọi quãng đường, bạn về kịp với người đang đợi.' },
+    { motto: 'Lời Nhẹ Việc Thông', text: 'Chúc bạn nói điều khó bằng lời dễ nghe. Mong bất đồng được gỡ bằng lắng nghe và một lời hẹn rõ ràng.' },
+    { motto: 'An Nhiên Tiến Bước', text: 'Chúc bạn đủ vững để thử việc mới. Mong sai sót nhỏ thành bài học và thành quả đầu tiên được sẻ chia.' },
+    { motto: 'Tích Tiểu Thành Đại', text: 'Mong mỗi lần sửa một lỗi nhỏ, việc chung nhẹ đi một chút. Chúc cách làm tốt được giữ thành nếp.' },
+    { motto: 'Gìn Giữ Sức Bền', text: 'Chúc bạn có những ngày nghỉ đúng nghĩa. Mong bạn lấy lại sức và tìm thấy niềm vui trong những việc quen.' },
+    { motto: 'Sáng Lòng Vững Nghề', text: 'Chúc những ngày khó vẫn có người đối đãi với bạn bằng sự tử tế. Mong bạn giữ được niềm vui với nghề mình chọn.' },
+    { motto: 'Tận Tâm Bền Chí', text: 'Mong vướng mắc hôm qua được hồi âm rõ ràng hôm nay. Chúc bạn gặp đồng đội sẵn lòng theo việc đến cùng.' },
+    { motto: 'Niềm Vui Nảy Lộc', text: 'Chúc mỗi sáng đều có điều khiến bạn háo hức. Mong niềm vui đầu năm theo bạn qua cả những ngày bình thường.' },
+    { motto: 'Bền Tâm Vững Bước', text: 'Chúc bạn đủ kiên nhẫn với mình khi việc chưa như ý. Mong ngày mai vẫn có người cùng bạn bắt đầu lại.' },
+    { motto: 'Chung Sức Gieo Tin', text: 'Mong khách nhận được câu trả lời nhất quán. Chúc cả đội thêm tin nhau sau mỗi lần cùng xử lý việc khó.' },
+    { motto: 'Đủ Đầy An Vui', text: 'Chúc công sức mang về sự đủ đầy cho gia đình. Mong bạn có thêm ngày rảnh để vui cùng người thân.' },
+    { motto: 'Xuân Về Lòng Mở', text: 'Chúc năm mới có người để tin và có việc để yêu. Mong mỗi ngày để lại một điều nhỏ đáng nhớ.' },
+  ];
 
   const headers = new Map();
   const blossomHosts = new Set();
   const petalAnimations = [];
+  const envelopePool = [];
+  const recentLanes = [];
   let reducedMotion = null;
   let contentObserver = null;
   let geometryObserver = null;
   let notebookHorizon = null;
   let notebookToolbar = null;
+  let lixiEnabled = true;
+  let mobileLixiManuallyToggled = false;
+  let lixiLayer = null;
+  let lixiKbdTrigger = null;
+  let lixiDialog = null;
+  let lixiBackdrop = null;
+  let wishKeydownBound = false;
+  let audioUnsubscribe = null;
+  let boundaryTimer = 0;
+  let spawnTimer = 0;
+  const waveTimers = [];
+  let scrollResumeTimer = 0;
+  let warmIdleId = 0;
+  let mountGeneration = 0;
+  let warmStarted = false;
+  let pa3cArtReady = false;
+  let pa3cSerifReady = false;
+  let dialogRefs = null;
+  let lastScrollAtMono = 0;
+  let lastNotebookHorizonOffset = 0;
+  let uiSyncRaf = 0;
+  let dirtyTitles = false;
+  let dirtyEmpty = false;
+  let dirtyGeometry = false;
+  let dirtySchedule = false;
+  let cachedVw = 1280;
+  let cachedVh = 800;
+  let lixiScrollBound = false;
+  let lixiVisibilityBound = false;
+  let isScrollingPaused = false;
+  let wishOpen = false;
+  let wishOpening = false;
+  let lastObservedView = '';
+  let currentSlotStartMs = 0;
+  let currentNextBoundaryMs = 0;
+  let currentNextSlotLabel = '';
+  let openedWaveSlotMs = -1;
+  let envelopeSeq = 0;
+  let lastTriggerControl = null;
+  let wishBag = [];
+  let lastWishIndex = -1;
+
+  function isMobileOrTabletDevice() {
+    try {
+      if (typeof win.isMobileOrTabletClient === 'function') return Boolean(win.isMobileOrTabletClient());
+      if (doc.documentElement?.getAttribute('data-device-motion') === 'static') return true;
+      if (doc.documentElement?.classList.contains('mobile-tablet-client')) return true;
+      const ua = String(win.navigator?.userAgent || '').toLowerCase();
+      if (/ipad|iphone|ipod|android|mobile|tablet|silk|kindle|blackberry|bb10|rim|windows phone|opera mini/i.test(ua)) return true;
+      if (win.navigator?.platform === 'MacIntel' && (win.navigator?.maxTouchPoints || 0) > 1) return true;
+      const isTouch = ('ontouchstart' in win) || ((win.navigator?.maxTouchPoints || 0) > 0);
+      const isMobileScreen = (win.innerWidth <= 850 && win.innerHeight <= 1024) || (win.screen && win.screen.width <= 850);
+      return isTouch && isMobileScreen;
+    } catch {
+      return false;
+    }
+  }
+
+  function readLixiEnabled() {
+    if (isMobileOrTabletDevice()) return false;
+    try {
+      return win.localStorage.getItem(LIXI_STORAGE_KEY) !== 'false';
+    } catch {
+      return true;
+    }
+  }
+
+  function getAppNow() {
+    try {
+      if (typeof win.getAppCurrentNow === 'function') {
+        const d = win.getAppCurrentNow();
+        if (d instanceof Date && !isNaN(d.getTime())) return d;
+      }
+      const ov = win.__periodClosingNoticeNowOverride;
+      if (typeof ov === 'function') {
+        const val = ov();
+        if (val !== undefined && val !== null) {
+          const dt = val instanceof Date ? val : new Date(val);
+          if (!isNaN(dt.getTime())) return dt;
+        }
+      } else if (ov !== undefined && ov !== null) {
+        const dt = ov instanceof Date ? ov : new Date(ov);
+        if (!isNaN(dt.getTime())) return dt;
+      }
+    } catch {}
+    return new Date();
+  }
+
+  function getVnClockParts(now = getAppNow()) {
+    try {
+      if (typeof win.getVietnamDateParts === 'function') {
+        const p = win.getVietnamDateParts(now);
+        if (p && Number.isFinite(Number(p.minute))) return p;
+      }
+    } catch {}
+    const vn = new Date(now.getTime() + 7 * 3600000);
+    return {
+      year: vn.getUTCFullYear(),
+      month: vn.getUTCMonth() + 1,
+      day: vn.getUTCDate(),
+      hour: vn.getUTCHours(),
+      minute: vn.getUTCMinutes(),
+      second: vn.getUTCSeconds(),
+    };
+  }
+
+  function computeLixiWindow(now = getAppNow()) {
+    const vn = getVnClockParts(now);
+    const phaseMs = (Number(vn.minute) % 10) * 60000
+      + now.getUTCSeconds() * 1000
+      + now.getUTCMilliseconds();
+    const slotStartMs = now.getTime() - phaseMs;
+    const inWindow = phaseMs < LIXI_SLOT_WINDOW_MS;
+    const nextBoundaryMs = slotStartMs + (inWindow ? LIXI_SLOT_WINDOW_MS : LIXI_SLOT_PERIOD_MS);
+    const nextSlotVn = getVnClockParts(new Date(slotStartMs + LIXI_SLOT_PERIOD_MS));
+    const nextSlotLabel = String(nextSlotVn.hour).padStart(2, '0') + ':' + String(nextSlotVn.minute).padStart(2, '0');
+    return {
+      nowMs: now.getTime(),
+      phaseMs,
+      slotStartMs,
+      inWindow,
+      nextBoundaryMs,
+      nextSlotLabel,
+      remainingWindowMs: inWindow ? Math.max(0, LIXI_SLOT_WINDOW_MS - phaseMs) : 0,
+    };
+  }
+
+  function isInsideProgramView() {
+    const dash = doc.getElementById('mainDashboard');
+    const ls = doc.getElementById('loginScreen');
+    return Boolean(dash && !dash.classList.contains('hidden') && (!ls || ls.classList.contains('hidden')));
+  }
+
+  function shuffleIndices(size) {
+    const arr = Array.from({ length: size }, (_, i) => i);
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  function drawNextWish() {
+    if (!wishBag.length) {
+      wishBag = shuffleIndices(TI_LIXI_WISHES.length);
+      if (lastWishIndex >= 0 && wishBag.length > 1 && wishBag[0] === lastWishIndex) {
+        const swapIdx = 1 + Math.floor(Math.random() * (wishBag.length - 1));
+        const first = wishBag[0];
+        wishBag[0] = wishBag[swapIdx];
+        wishBag[swapIdx] = first;
+      }
+    }
+    const idx = wishBag.shift();
+    lastWishIndex = idx;
+    return TI_LIXI_WISHES[idx];
+  }
+
+  function getRawUserName() {
+    let raw = win.currentUser && (win.currentUser.fullName || win.currentUser.full_name || '');
+    if (!raw) {
+      try {
+        const headerLabel = doc.getElementById('userFullnameLabel') || doc.getElementById('pwUserFullName');
+        if (headerLabel && headerLabel.textContent) raw = headerLabel.textContent;
+      } catch {}
+    }
+    if (!raw) {
+      try {
+        const saved = win.localStorage.getItem('ops_portal_session_final_v48');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          raw = parsed && (parsed.fullName || parsed.full_name || '');
+        }
+      } catch {}
+    }
+    const name = String(raw || '').replace(/\s+/g, ' ').trim();
+    return name && name !== '---' ? name : '';
+  }
+
+  function setGreetingContent(greetingEl) {
+    if (!greetingEl) return;
+    const name = getRawUserName();
+    if (!name) {
+      greetingEl.textContent = 'Chúc mừng năm mới!';
+      return;
+    }
+    greetingEl.textContent = '';
+    const strong = doc.createElement('strong');
+    strong.className = 'ti-wish-recipient';
+    strong.textContent = name;
+    greetingEl.append(doc.createTextNode('Chúc mừng năm mới, '), strong, doc.createTextNode('!'));
+  }
 
   function markDecoration(element) {
     element.setAttribute('data-ti-el', '1');
@@ -450,7 +712,7 @@
     ART_PROPERTIES.forEach(property => header.style.removeProperty(property));
   }
 
-  function alignHeaderArt(header, { art, leftBlock, rightBlock }) {
+  function measureHeaderArt(header, { leftBlock, rightBlock }) {
     const headerRect = header.getBoundingClientRect();
     const leftRect = leftBlock.getBoundingClientRect();
     const rightRect = rightBlock.getBoundingClientRect();
@@ -458,7 +720,6 @@
     const rightStart = rightRect.left - headerRect.left;
     const freeWidth = rightStart - leftEnd;
 
-    // A shared vertical interval means both flex groups and the visible actions occupy one row.
     let rowTop = Math.max(leftRect.top, rightRect.top);
     let rowBottom = Math.min(leftRect.bottom, rightRect.bottom);
     for (const action of rightBlock.children) {
@@ -469,9 +730,7 @@
     }
 
     if (headerRect.width < 960 || freeWidth < 310 || !leftRect.width || !rightRect.width || rowTop >= rowBottom) {
-      art.setAttribute('data-ti-art-hidden', '1');
-      clearArtProperties(header);
-      return;
+      return { hidden: true };
     }
 
     const targetW = Math.min(HEADER_ART_WIDTH, Math.floor(freeWidth - 44));
@@ -479,12 +738,37 @@
     const minLeft = Math.ceil(leftEnd + 24);
     const preferred = Math.round(leftEnd + (freeWidth - targetW) * 0.58);
     const artLeft = Math.max(minLeft, Math.min(preferred, maxLeft));
-    header.style.setProperty('--ti-art-left', artLeft + 'px');
-    header.style.setProperty('--ti-art-width', targetW + 'px');
-    header.style.setProperty('--ti-art-height', Math.round(targetW * HEADER_ART_HEIGHT / HEADER_ART_WIDTH) + 'px');
-    header.style.setProperty('--ti-art-scale', String(targetW / HEADER_ART_WIDTH));
-    header.style.setProperty('--ti-glow-x', (artLeft + targetW * 0.52) + 'px');
-    art.removeAttribute('data-ti-art-hidden');
+    return {
+      hidden: false,
+      artLeft,
+      targetW,
+      targetH: Math.round(targetW * HEADER_ART_HEIGHT / HEADER_ART_WIDTH),
+      scale: targetW / HEADER_ART_WIDTH,
+      glowX: artLeft + targetW * 0.52,
+    };
+  }
+
+  function applyHeaderArtMeasure(header, parts, m) {
+    if (m.hidden) {
+      if (!parts.lastHidden) {
+        parts.art.setAttribute('data-ti-art-hidden', '1');
+        clearArtProperties(header);
+        parts.lastHidden = true;
+        parts.lastKey = '';
+      }
+      return;
+    }
+    const key = `${m.artLeft}|${m.targetW}|${m.targetH}`;
+    if (parts.lastHidden !== false || parts.lastKey !== key) {
+      header.style.setProperty('--ti-art-left', m.artLeft + 'px');
+      header.style.setProperty('--ti-art-width', m.targetW + 'px');
+      header.style.setProperty('--ti-art-height', m.targetH + 'px');
+      header.style.setProperty('--ti-art-scale', String(m.scale));
+      header.style.setProperty('--ti-glow-x', m.glowX + 'px');
+      parts.art.removeAttribute('data-ti-art-hidden');
+      parts.lastHidden = false;
+      parts.lastKey = key;
+    }
   }
 
   function mountHeader(header, leftBlock, rightBlock, logo, hostType) {
@@ -495,7 +779,7 @@
       return svg;
     });
     if (leftBlock && rightBlock) {
-      headers.set(header, { art, leftBlock, rightBlock });
+      headers.set(header, { art, leftBlock, rightBlock, lastHidden: true, lastKey: '' });
       [header, leftBlock, rightBlock, ...rightBlock.children].forEach(element => geometryObserver?.observe(element));
     }
     if (!logo) return;
@@ -506,10 +790,22 @@
 
   function refreshGeometry() {
     if (!isMounted()) return;
-    for (const [header, parts] of headers) alignHeaderArt(header, parts);
-    if (!notebookToolbar || !notebookHorizon) return;
-    const height = Math.ceil(notebookToolbar.getBoundingClientRect().height);
-    if (height > 0) notebookHorizon.style.setProperty('--ti-note-footer-height', height + 'px');
+    const measurements = [];
+    for (const [header, parts] of headers) {
+      measurements.push([header, parts, measureHeaderArt(header, parts)]);
+    }
+    const toolbarH = notebookToolbar && notebookHorizon
+      ? Math.ceil(notebookToolbar.getBoundingClientRect().height)
+      : 0;
+
+    for (let i = 0; i < measurements.length; i++) {
+      const [header, parts, m] = measurements[i];
+      applyHeaderArtMeasure(header, parts, m);
+    }
+    if (toolbarH > 0 && toolbarH !== lastNotebookHorizonOffset && notebookHorizon) {
+      lastNotebookHorizonOffset = toolbarH;
+      notebookHorizon.style.setProperty('--ti-note-footer-height', toolbarH + 'px');
+    }
   }
 
   // x/y (%), size (px), opacity, duration/delay (s), drift x/y (px), angle/spin (deg).
@@ -529,13 +825,926 @@
   ];
 
   function syncPetalMotion() {
-    const paused = reducedMotion?.matches
-      || doc.documentElement.classList.contains('app-tab-hidden')
-      || doc.body.classList.contains('app-tab-hidden');
     for (const animation of petalAnimations) {
-      if (paused && animation.playState !== 'paused') animation.pause();
-      if (!paused && animation.playState === 'paused') animation.play();
+      if (animation.playState !== 'paused') animation.pause();
     }
+  }
+
+  function readTetAudioState() {
+    const ctrl = win.TetAudioController;
+    if (ctrl && typeof ctrl.getState === 'function') return ctrl.getState();
+    return { ready: false, wanted: false, status: 'unconfigured', playing: false, loading: false, blocked: false, hasAudio: false, currentTime: 0 };
+  }
+
+  function updateLixiToggle(button) {
+    const w = computeLixiWindow();
+    const stateName = !lixiEnabled ? 'off' : (w.inWindow ? 'active' : 'waiting');
+    const action = lixiEnabled ? 'Tắt' : 'Bật';
+    const tooltip = !lixiEnabled
+      ? 'Bật lì xì rơi (mỗi 10 phút: 00, 10, 20, 30, 40, 50)'
+      : (w.inWindow
+        ? 'Đang rơi lì xì · Bấm bao lì xì nhận lời chúc (hoặc tắt)'
+        : `${action} lì xì rơi · Đợt kế tiếp lúc ${w.nextSlotLabel}`);
+    button.setAttribute('aria-pressed', String(lixiEnabled));
+    button.setAttribute('aria-label', lixiEnabled ? 'Tắt hiệu ứng lì xì rơi' : 'Bật hiệu ứng lì xì rơi');
+    button.setAttribute('data-tooltip', tooltip);
+    button.setAttribute('data-ti-lixi-state', stateName);
+    const labelEl = button.querySelector('.ti-lixi-toggle-label');
+    if (labelEl) {
+      labelEl.textContent = lixiEnabled
+        ? (w.inWindow ? 'Lì xì đang rơi' : 'Lì xì: Chờ đợt')
+        : 'Bật lì xì';
+    }
+  }
+
+  function updateMusicToggle(button, audioState = readTetAudioState()) {
+    const isReady = Boolean(audioState && audioState.ready !== false && audioState.status !== 'unconfigured');
+    const isWanted = isReady && Boolean(audioState && audioState.wanted);
+    const stateName = isReady ? ((audioState && audioState.status) || 'paused') : 'unconfigured';
+    const isBlocked = stateName === 'blocked';
+    const action = isWanted ? 'Tắt' : 'Bật';
+    const tooltip = !isReady
+      ? 'Nhạc Tết (đang chờ thêm file nhạc)'
+      : (isBlocked
+        ? 'Chạm hoặc nhấn phím để bật nhạc Tết'
+        : ((stateName === 'loading' || stateName === 'waiting')
+          ? 'Đang tải nhạc Tết...'
+          : `${action} nhạc Tết`));
+    button.setAttribute('aria-pressed', String(isWanted));
+    button.setAttribute('aria-label', !isReady ? 'Nhạc Tết đang chờ file nhạc' : (isBlocked ? 'Chạm để bật nhạc Tết' : 'Nhạc Tết'));
+    button.setAttribute('data-tooltip', tooltip);
+    button.setAttribute('data-ti-music-state', stateName);
+    const labelEl = button.querySelector('.ti-music-toggle-label');
+    if (labelEl) {
+      labelEl.textContent = !isReady
+        ? 'Nhạc Tết (Chờ)'
+        : (isBlocked
+          ? 'Chạm bật nhạc'
+          : ((stateName === 'loading' || stateName === 'waiting')
+            ? 'Đang tải nhạc...'
+            : (isWanted ? 'Tắt nhạc Tết' : 'Nhạc Tết')));
+    }
+  }
+
+  function syncLixiControls() {
+    [doc.documentElement, doc.body].forEach(root => {
+      if (lixiEnabled) root?.removeAttribute(LIXI_ATTRIBUTE);
+      else root?.setAttribute(LIXI_ATTRIBUTE, 'off');
+    });
+    doc.querySelectorAll('.ti-lixi-toggle[data-ti-lixi-toggle="1"]' + DECORATION).forEach(updateLixiToggle);
+  }
+
+  function syncMusicControls(audioState = readTetAudioState()) {
+    doc.querySelectorAll('.ti-music-toggle[data-ti-music-toggle="1"]' + DECORATION)
+      .forEach(btn => updateMusicToggle(btn, audioState));
+  }
+
+  function toggleTetMusic() {
+    const ctrl = win.TetAudioController;
+    if (!ctrl || (typeof ctrl.isReady === 'function' && !ctrl.isReady())) {
+      if (typeof win.showToast === 'function') {
+        win.showToast('Nhạc Tết đang chờ cập nhật — chỉ cần thêm file nhạc là tự động phát!');
+      }
+      return Promise.resolve({ ok: false, unconfigured: true });
+    }
+    const willPlay = !ctrl.isWanted();
+    return Promise.resolve(ctrl.toggle()).then(res => {
+      if (typeof win.showToast === 'function') {
+        if (willPlay && res && res.ok === false) {
+          win.showToast('Không thể phát nhạc Tết lúc này', true);
+        } else {
+          win.showToast(willPlay ? 'Đã bật nhạc Tết' : 'Đã tắt nhạc Tết');
+        }
+      }
+      return res;
+    });
+  }
+
+  function createLixiToggleButton() {
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'ti-lixi-toggle';
+    button.dataset.tiEl = '1';
+    button.dataset.tiLixiToggle = '1';
+
+    const icon = doc.createElementNS(SVG_NS, 'svg');
+    icon.setAttribute('class', 'ti-lixi-toggle-icon');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('focusable', 'false');
+    icon.innerHTML = `
+      <use href="#ti-lixi-btn-icon" x="0" y="0" width="24" height="24"/>
+      <g class="ti-lixi-toggle-slash" fill="none" stroke-linecap="round">
+        <path class="ti-lixi-toggle-slash-gap" d="M4 4l16 16" stroke-width="4"/>
+        <path d="M4 4l16 16" stroke="currentColor" stroke-width="1.65"/>
+      </g>
+    `;
+    const dot = doc.createElement('span');
+    dot.className = 'ti-lixi-toggle-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const label = doc.createElement('span');
+    label.className = 'ti-lixi-toggle-label';
+    label.setAttribute('aria-hidden', 'true');
+    button.append(icon, dot, label);
+    updateLixiToggle(button);
+    button.addEventListener('click', () => {
+      setLixiEnabled(!lixiEnabled, { userInitiated: true });
+    });
+    return button;
+  }
+
+  function createMusicToggleButton() {
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'ti-music-toggle';
+    button.dataset.tiEl = '1';
+    button.dataset.tiMusicToggle = '1';
+
+    const icon = doc.createElementNS(SVG_NS, 'svg');
+    icon.setAttribute('class', 'ti-music-toggle-icon');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('focusable', 'false');
+    icon.innerHTML = `
+      <path d="M9 18V5.5l10-2v11.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M9 9.5l10-2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      <circle cx="6.5" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="1.85"/>
+      <circle cx="16.5" cy="16" r="2.6" fill="none" stroke="currentColor" stroke-width="1.85"/>
+    `;
+    const bars = doc.createElement('span');
+    bars.className = 'ti-music-bars';
+    bars.setAttribute('aria-hidden', 'true');
+    bars.append(doc.createElement('i'), doc.createElement('i'), doc.createElement('i'));
+
+    const unlockDot = doc.createElement('span');
+    unlockDot.className = 'ti-music-unlock-dot';
+    unlockDot.setAttribute('aria-hidden', 'true');
+
+    const label = doc.createElement('span');
+    label.className = 'ti-music-toggle-label';
+    label.setAttribute('aria-hidden', 'true');
+
+    button.append(icon, bars, unlockDot, label);
+    updateMusicToggle(button);
+    button.addEventListener('click', () => {
+      toggleTetMusic();
+    });
+    return button;
+  }
+
+  function mountAtmosphereControls(host, before = null) {
+    if (!host) return;
+    if (host.querySelector(':scope > .ti-atmosphere-controls' + DECORATION)) return;
+    const group = doc.createElement('div');
+    group.className = 'ti-atmosphere-controls';
+    group.dataset.tiEl = '1';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Hiệu ứng Tết');
+    group.append(createLixiToggleButton(), createMusicToggleButton());
+    host.insertBefore(group, before);
+  }
+
+  function clearBoundaryTimer() {
+    if (boundaryTimer) {
+      clearTimeout(boundaryTimer);
+      boundaryTimer = 0;
+    }
+  }
+
+  function clearSpawnTimer() {
+    if (spawnTimer) {
+      clearTimeout(spawnTimer);
+      spawnTimer = 0;
+    }
+  }
+
+  function clearScrollResumeTimer() {
+    if (scrollResumeTimer) {
+      clearTimeout(scrollResumeTimer);
+      scrollResumeTimer = 0;
+    }
+  }
+
+  function clearWaveTimers() {
+    while (waveTimers.length) {
+      clearTimeout(waveTimers.pop());
+    }
+  }
+
+  function clearWarmIdle() {
+    if (!warmIdleId) return;
+    if (typeof win.cancelIdleCallback === 'function') {
+      try { win.cancelIdleCallback(warmIdleId); } catch {}
+    }
+    try { clearTimeout(warmIdleId); } catch {}
+    warmIdleId = 0;
+  }
+
+  function releasePoolSlot(slot, fromCancel = false) {
+    if (!slot) return;
+    const wasActive = slot.active;
+    slot.active = false;
+    slot.expiresAtMono = 0;
+    slot.el.disabled = false;
+    slot.el.hidden = true;
+    if (!fromCancel && slot.animation && slot.animation.playState !== 'idle') {
+      try { slot.animation.cancel(); } catch {}
+    }
+    return wasActive;
+  }
+
+  function countActiveEnvelopes() {
+    let count = 0;
+    for (let i = 0; i < envelopePool.length; i++) {
+      if (envelopePool[i].active) count++;
+    }
+    return count;
+  }
+
+  function clearAllEnvelopes() {
+    clearWaveTimers();
+    for (let i = 0; i < envelopePool.length; i++) {
+      releasePoolSlot(envelopePool[i]);
+    }
+  }
+
+  function restoreTriggerFocus() {
+    const preferred = lastTriggerControl && lastTriggerControl.isConnected && !lastTriggerControl.hidden
+      ? lastTriggerControl
+      : null;
+    if (preferred && typeof preferred.focus === 'function') {
+      try { preferred.focus({ preventScroll: true }); return; } catch {}
+    }
+    const viewToggle = doc.querySelector('#mainAppHeader:not(.hidden) .ti-lixi-toggle')
+      || doc.querySelector('#personalWorkspacePageView:not(.hidden) .ti-lixi-toggle')
+      || doc.querySelector('.ti-lixi-toggle');
+    if (viewToggle && typeof viewToggle.focus === 'function') {
+      try { viewToggle.focus({ preventScroll: true }); } catch {}
+    }
+  }
+
+  function handleWishKeydown(ev) {
+    if (!wishOpen) return;
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeWishDialog();
+    } else if (ev.key === 'Tab') {
+      const closeBtn = dialogRefs?.closeBtn;
+      if (closeBtn && typeof closeBtn.focus === 'function') {
+        ev.preventDefault();
+        try { closeBtn.focus({ preventScroll: true }); } catch {}
+      }
+    }
+  }
+
+  function bindWishKeydown() {
+    if (!wishKeydownBound) {
+      wishKeydownBound = true;
+      win.addEventListener('keydown', handleWishKeydown, true);
+    }
+  }
+
+  function unbindWishKeydown() {
+    if (wishKeydownBound) {
+      wishKeydownBound = false;
+      win.removeEventListener('keydown', handleWishKeydown, true);
+    }
+  }
+
+  function closeWishDialog(opts = {}) {
+    wishOpen = false;
+    wishOpening = false;
+    unbindWishKeydown();
+    if (lixiBackdrop) lixiBackdrop.hidden = true;
+    if (lixiDialog) {
+      try {
+        if (lixiDialog.open && typeof lixiDialog.close === 'function') lixiDialog.close();
+        else lixiDialog.removeAttribute('open');
+      } catch {}
+    }
+    if (!opts.skipFocusRestore) restoreTriggerFocus();
+    if (!opts.skipReschedule && isMounted()) syncLixiSchedule();
+  }
+
+  function ensureWishDialog() {
+    if (lixiDialog && lixiDialog.isConnected && lixiBackdrop && lixiBackdrop.isConnected && dialogRefs) return lixiDialog;
+    const backdrop = doc.createElement('div');
+    backdrop.id = 'tiLixiWishBackdrop';
+    backdrop.className = 'ti-wish-backdrop';
+    backdrop.dataset.tiEl = '1';
+    backdrop.hidden = true;
+
+    const dialog = doc.createElement('dialog');
+    dialog.id = 'tiLixiWishDialog';
+    dialog.lang = 'vi';
+    dialog.dataset.tiEl = '1';
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'tiWishGreeting');
+    dialog.setAttribute('aria-describedby', 'tiWishMotto tiWishText');
+
+    dialog.innerHTML = `
+      <div class="ti-wish-sheet" data-ti-el="1">
+        <div class="ti-wish-art ti-wish-art--top" aria-hidden="true" data-ti-el="1">
+          <div class="ti-wish-print" data-ti-el="1"></div>
+        </div>
+        <div class="ti-wish-content" data-ti-el="1">
+          <div class="ti-wish-mark">
+            <span id="tiWishSealWord">Phúc</span>
+            <span class="ti-wish-season">Xuân Đinh Mùi 2027</span>
+          </div>
+          <h2 id="tiWishGreeting">Chúc mừng năm mới!</h2>
+          <p id="tiWishMotto"></p>
+          <p id="tiWishText"></p>
+          <div class="ti-wish-divider" aria-hidden="true"></div>
+          <footer class="ti-wish-footer">
+            <p>Ban Dịch Vụ Khách Hàng · Nhựa Tiền Phong</p>
+            <form method="dialog">
+              <button type="submit" id="tiLixiWishCloseBtn" autofocus>Trân trọng đón nhận</button>
+            </form>
+          </footer>
+        </div>
+        <div class="ti-wish-art ti-wish-art--bottom" aria-hidden="true" data-ti-el="1">
+          <div class="ti-wish-print" data-ti-el="1"></div>
+        </div>
+      </div>
+    `;
+
+    let backdropPointerDown = false;
+    backdrop.addEventListener('pointerdown', () => {
+      backdropPointerDown = true;
+    });
+    dialog.addEventListener('pointerdown', () => {
+      backdropPointerDown = false;
+    });
+    backdrop.addEventListener('click', () => {
+      const shouldClose = backdropPointerDown;
+      backdropPointerDown = false;
+      if (shouldClose) closeWishDialog();
+    });
+    dialog.addEventListener('close', () => {
+      backdropPointerDown = false;
+      unbindWishKeydown();
+      if (lixiBackdrop) lixiBackdrop.hidden = true;
+      if (wishOpen) {
+        wishOpen = false;
+        wishOpening = false;
+        restoreTriggerFocus();
+        if (isMounted()) syncLixiSchedule();
+      }
+    });
+    doc.body.append(backdrop, dialog);
+    lixiBackdrop = backdrop;
+    lixiDialog = dialog;
+    dialogRefs = {
+      dialog,
+      sealEl: dialog.querySelector('#tiWishSealWord'),
+      greetingEl: dialog.querySelector('#tiWishGreeting'),
+      mottoEl: dialog.querySelector('#tiWishMotto'),
+      textEl: dialog.querySelector('#tiWishText'),
+      closeBtn: dialog.querySelector('#tiLixiWishCloseBtn'),
+      topPrint: dialog.querySelector('.ti-wish-art--top .ti-wish-print'),
+      bottomPrint: dialog.querySelector('.ti-wish-art--bottom .ti-wish-print'),
+    };
+    return dialog;
+  }
+
+  function warmWishCard() {
+    if (!isMounted() || warmStarted) return;
+    warmStarted = true;
+    warmIdleId = 0;
+    const gen = mountGeneration;
+    ensureWishDialog();
+    if (!dialogRefs) return;
+
+    const { topPrint, bottomPrint } = dialogRefs;
+    const createPrintImg = (container) => {
+      if (!container) return null;
+      let img = container.querySelector(':scope > img');
+      if (!img) {
+        img = new win.Image(1120, 840);
+        img.alt = '';
+        img.decoding = 'async';
+        img.dataset.tiEl = '1';
+        img.src = PA3C_ART_URL;
+        container.prepend(img);
+      }
+      return img;
+    };
+
+    const imgTop = createPrintImg(topPrint);
+    const imgBottom = createPrintImg(bottomPrint);
+    const decodePromise = (img) => {
+      if (!img) return Promise.resolve();
+      if (typeof img.decode === 'function') {
+        return img.decode().catch(() => new Promise((resolve) => {
+          if (img.complete && img.naturalWidth > 0) return resolve();
+          img.addEventListener('load', resolve, { once: true });
+          img.addEventListener('error', resolve, { once: true });
+        }));
+      }
+      return Promise.resolve();
+    };
+
+    Promise.all([decodePromise(imgTop), decodePromise(imgBottom)]).then(() => {
+      if (!isMounted() || gen !== mountGeneration) return;
+      if (imgBottom && imgBottom.naturalWidth > 0) {
+        pa3cArtReady = true;
+      }
+    });
+
+    if (doc.fonts && typeof doc.fonts.load === 'function') {
+      doc.fonts.load('600 36px "Cormorant Garamond PA3C"', 'Vững Lòng Trao Quyền Phúc').then((faces) => {
+        if (!isMounted() || gen !== mountGeneration) return;
+        if (Array.isArray(faces) && faces.length > 0 && faces.every(f => f.status === 'loaded')) {
+          pa3cSerifReady = true;
+        }
+      }).catch(() => {});
+    }
+  }
+
+  function openWishDialog(seal, sourceEl = null) {
+    wishOpening = false;
+    wishOpen = true;
+    clearSpawnTimer();
+    lastTriggerControl = sourceEl && sourceEl.classList?.contains('ti-lixi-kbd-trigger')
+      ? sourceEl
+      : (doc.querySelector('#personalWorkspacePageView:not(.hidden) .ti-lixi-toggle')
+        || doc.querySelector('.ti-lixi-toggle'));
+
+    const dialog = ensureWishDialog();
+    const { sealEl, greetingEl, mottoEl, textEl, closeBtn } = dialogRefs;
+    const wish = drawNextWish();
+
+    if (sealEl) sealEl.textContent = seal || TET_LIXI_SEALS[0];
+    setGreetingContent(greetingEl);
+    if (mottoEl) mottoEl.textContent = wish.motto;
+    if (textEl) textEl.textContent = wish.text;
+
+    if (!warmStarted) warmWishCard();
+    if (pa3cArtReady) dialog.dataset.pa3cArt = '1';
+    else delete dialog.dataset.pa3cArt;
+    if (pa3cSerifReady) dialog.dataset.pa3cSerif = '1';
+    else delete dialog.dataset.pa3cSerif;
+
+    if (lixiBackdrop) lixiBackdrop.hidden = false;
+    bindWishKeydown();
+    try {
+      if (!dialog.open) {
+        if (typeof dialog.show === 'function') dialog.show();
+        else dialog.setAttribute('open', '');
+      }
+    } catch {
+      dialog.setAttribute('open', '');
+    }
+    if (closeBtn && doc.activeElement !== closeBtn && typeof closeBtn.focus === 'function') {
+      try { closeBtn.focus({ preventScroll: true }); } catch {}
+    }
+  }
+
+  function handleEnvelopeActivate(slot) {
+    if (!slot || !slot.active || wishOpen || wishOpening) return;
+    wishOpening = true;
+    const pickedSeal = slot.seal;
+    releasePoolSlot(slot);
+    openWishDialog(pickedSeal, slot.el);
+  }
+
+  function createPoolSlot(layer, index) {
+    const btn = doc.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ti-lixi-item';
+    btn.dataset.tiEl = '1';
+    btn.dataset.poolIndex = String(index);
+    btn.hidden = true;
+    btn.setAttribute('aria-label', 'Mở lì xì');
+
+    const svg = doc.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 90 126');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const use = doc.createElementNS(SVG_NS, 'use');
+    use.setAttribute('href', '#ti-envelope-base');
+    const text = doc.createElementNS(SVG_NS, 'text');
+    text.setAttribute('class', 'ti-lixi-seal-txt');
+    text.setAttribute('x', '44');
+    text.setAttribute('y', '71');
+    text.setAttribute('text-anchor', 'middle');
+    text.setAttribute('font-family', "Cambria, 'Times New Roman', serif");
+    text.setAttribute('font-size', '17');
+    text.setAttribute('font-weight', '700');
+    text.setAttribute('fill', '#fff0ba');
+    text.textContent = 'Phúc';
+    svg.append(use, text);
+    btn.appendChild(svg);
+    layer.appendChild(btn);
+
+    const slot = {
+      el: btn,
+      sealNode: text,
+      seal: 'Phúc',
+      active: false,
+      expiresAtMono: 0,
+      effect: null,
+      animation: null,
+    };
+    if (typeof win.KeyframeEffect === 'function' && typeof win.Animation === 'function') {
+      const effect = new win.KeyframeEffect(btn, [
+        { transform: 'translate3d(-200px, -200px, 0)', opacity: 0 },
+        { transform: 'translate3d(-200px, -200px, 0)', opacity: 0 },
+      ], { duration: 10000, easing: 'linear', fill: 'forwards' });
+      const anim = new win.Animation(effect, doc.timeline);
+      anim.onfinish = () => releasePoolSlot(slot);
+      anim.oncancel = () => { if (slot.active) releasePoolSlot(slot, true); };
+      slot.effect = effect;
+      slot.animation = anim;
+    }
+    return slot;
+  }
+
+  function ensureLixiLayer() {
+    if (lixiLayer && lixiLayer.isConnected) return lixiLayer;
+    cachedVw = Math.max(320, win.innerWidth || cachedVw);
+    cachedVh = Math.max(480, win.innerHeight || cachedVh);
+
+    const layer = doc.createElement('div');
+    layer.id = 'tiLixiLayer';
+    layer.className = 'ti-lixi-layer';
+    layer.dataset.tiEl = '1';
+
+    const kbdBtn = doc.createElement('button');
+    kbdBtn.type = 'button';
+    kbdBtn.className = 'ti-lixi-kbd-trigger';
+    kbdBtn.dataset.tiEl = '1';
+    kbdBtn.hidden = true;
+    kbdBtn.setAttribute('aria-label', 'Mở lì xì nhận lời chúc năm mới');
+    kbdBtn.innerHTML = `
+      <svg class="ti-lixi-kbd-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <use href="#ti-lixi-btn-icon" x="0" y="0" width="24" height="24"/>
+      </svg>
+      <span>Mở lì xì chúc Tết</span>
+    `;
+    kbdBtn.addEventListener('click', () => {
+      const seal = TET_LIXI_SEALS[Math.floor(Math.random() * TET_LIXI_SEALS.length)];
+      if (!wishOpen && !wishOpening) {
+        wishOpening = true;
+        openWishDialog(seal, kbdBtn);
+      }
+    });
+
+    layer.addEventListener('click', (ev) => {
+      const targetBtn = ev.target && typeof ev.target.closest === 'function'
+        ? ev.target.closest('.ti-lixi-item')
+        : null;
+      if (!targetBtn || !layer.contains(targetBtn)) return;
+      ev.stopPropagation();
+      const idx = Number(targetBtn.dataset.poolIndex);
+      const slot = Number.isInteger(idx) ? envelopePool[idx] : null;
+      if (slot) handleEnvelopeActivate(slot);
+    });
+
+    layer.appendChild(kbdBtn);
+    envelopePool.length = 0;
+    for (let i = 0; i < LIXI_POOL_SIZE; i++) {
+      envelopePool.push(createPoolSlot(layer, i));
+    }
+
+    doc.body.appendChild(layer);
+    geometryObserver?.observe(layer);
+    lixiLayer = layer;
+    lixiKbdTrigger = kbdBtn;
+    return layer;
+  }
+
+  function pickSafeLixiLane(vw, envW) {
+    const margin = Math.max(14, Math.round(vw * 0.035));
+    const maxX = Math.max(margin + envW, vw - margin - envW);
+    const span = Math.max(36, maxX - margin);
+    let candidate = margin + Math.random() * span;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const testX = margin + Math.random() * span;
+      if (recentLanes.every(prev => Math.abs(prev - testX) > 64)) {
+        candidate = testX;
+        break;
+      }
+    }
+    recentLanes.push(candidate);
+    if (recentLanes.length > 3) recentLanes.shift();
+    return Math.round(candidate);
+  }
+
+  function spawnOneEnvelope() {
+    if (!isMounted() || !lixiEnabled || !isInsideProgramView() || doc.hidden || wishOpen || isScrollingPaused) return false;
+    if (reducedMotion?.matches) return false;
+    const w = computeLixiWindow();
+    if (!w.inWindow) return false;
+
+    const layer = ensureLixiLayer();
+    const isMobile = cachedVw < 768 || isMobileOrTabletDevice();
+    const maxConcurrent = isMobile ? 6 : LIXI_POOL_SIZE;
+    if (countActiveEnvelopes() >= maxConcurrent) return false;
+
+    const slot = envelopePool.find(s => !s.active);
+    if (!slot) return false;
+
+    const tierKey = LIXI_TIER_CYCLE[envelopeSeq % LIXI_TIER_CYCLE.length];
+    const tier = LIXI_TIER_CONFIG[tierKey];
+    const seal = TET_LIXI_SEALS[envelopeSeq % TET_LIXI_SEALS.length];
+    envelopeSeq++;
+
+    const [minMs, maxMs] = isMobile ? tier.mobileMs : tier.desktopMs;
+    const naturalMs = Math.round(minMs + Math.random() * (maxMs - minMs));
+    const remMs = Math.max(350, w.remainingWindowMs);
+    const actualDurationMs = Math.min(naturalMs, Math.max(350, remMs - 40));
+    const progressRatio = actualDurationMs / naturalMs;
+
+    const envW = isMobile ? 44 : 56;
+    const startX = pickSafeLixiLane(cachedVw, envW);
+    const driftMax = isMobile ? 16 : 28;
+    const drift = (Math.random() - 0.5) * 2 * driftMax;
+    const rotStart = Number(((Math.random() - 0.5) * 10).toFixed(2));
+    const rotEnd = Math.max(-6, Math.min(6, Number((rotStart + (Math.random() - 0.5) * 8).toFixed(2))));
+
+    // Emerge immediately with ~45% visible right below top edge, descend at steady parallax speed.
+    const startY = isMobile ? 38 : 44;
+    const fullEndY = cachedVh + 88;
+    const endY = Math.round(startY + (fullEndY - startY) * progressRatio);
+    const midY1 = Math.round(startY + (endY - startY) * 0.30);
+    const midY2 = Math.round(startY + (endY - startY) * 0.72);
+    const peakOp = tier.opacity;
+    const sc = tier.scale;
+
+    slot.active = true;
+    slot.seal = seal;
+    slot.sealNode.textContent = seal;
+    slot.el.dataset.seal = seal;
+    slot.el.dataset.tier = tierKey;
+    slot.el.setAttribute('aria-label', `Mở bao lì xì ${seal} nhận lời chúc năm mới`);
+    slot.el.disabled = false;
+    slot.el.classList.remove('ti-lixi-item--opening');
+    slot.el.hidden = false;
+    slot.expiresAtMono = (win.performance?.now ? win.performance.now() : Date.now()) + actualDurationMs;
+
+    const keyframes = [
+      { transform: `translate3d(${startX}px, ${startY}px, 0) scale(${sc}) rotate(${rotStart}deg)`, opacity: 0 },
+      { transform: `translate3d(${Math.round(startX + drift * 0.08)}px, ${Math.round(startY + 6)}px, 0) scale(${sc}) rotate(${rotStart}deg)`, opacity: peakOp, offset: 0.04 },
+      { transform: `translate3d(${Math.round(startX + drift * 0.36)}px, ${midY1}px, 0) scale(${sc}) rotate(${Number((rotStart + (rotEnd - rotStart) * 0.32).toFixed(2))}deg)`, opacity: peakOp, offset: 0.34 },
+      { transform: `translate3d(${Math.round(startX + drift * 0.82)}px, ${midY2}px, 0) scale(${sc}) rotate(${Number((rotStart + (rotEnd - rotStart) * 0.78).toFixed(2))}deg)`, opacity: peakOp, offset: 0.85 },
+      { transform: `translate3d(${Math.round(startX + drift)}px, ${endY}px, 0) scale(${sc}) rotate(${rotEnd}deg)`, opacity: 0 },
+    ];
+
+    if (slot.effect && slot.animation) {
+      try {
+        slot.animation.cancel();
+        slot.effect.setKeyframes(keyframes);
+        slot.effect.updateTiming({ duration: actualDurationMs });
+        slot.animation.currentTime = 0;
+        slot.active = true;
+        slot.el.hidden = false;
+        slot.animation.play();
+      } catch {
+        slot.animation = slot.el.animate(keyframes, { duration: actualDurationMs, easing: 'linear', fill: 'forwards' });
+        slot.animation.onfinish = () => releasePoolSlot(slot);
+      }
+    } else if (typeof slot.el.animate === 'function') {
+      const anim = slot.el.animate(keyframes, { duration: actualDurationMs, easing: 'linear', fill: 'forwards' });
+      slot.animation = anim;
+      anim.onfinish = () => releasePoolSlot(slot);
+      anim.oncancel = () => { if (slot.active) releasePoolSlot(slot, true); };
+    }
+    return true;
+  }
+
+  function scheduleSpawnLoop() {
+    clearSpawnTimer();
+    const w = computeLixiWindow();
+    if (!isMounted() || !lixiEnabled || !isInsideProgramView() || doc.hidden || wishOpen || isScrollingPaused || !w.inWindow || reducedMotion?.matches) {
+      return;
+    }
+    const intervalMs = (cachedVw < 768 || isMobileOrTabletDevice()) ? 950 : 680;
+    spawnTimer = setTimeout(() => {
+      spawnTimer = 0;
+      const latest = computeLixiWindow();
+      if (!latest.inWindow) {
+        syncLixiSchedule();
+        return;
+      }
+      spawnOneEnvelope();
+      scheduleSpawnLoop();
+    }, intervalMs);
+  }
+
+  function startOpeningWaveIfNeeded(slotStartMs) {
+    if (openedWaveSlotMs === slotStartMs) return;
+    openedWaveSlotMs = slotStartMs;
+    clearWaveTimers();
+    const delays = (cachedVw < 768 || isMobileOrTabletDevice()) ? LIXI_OPEN_WAVE_MOBILE : LIXI_OPEN_WAVE_DESKTOP;
+    for (let i = 0; i < delays.length; i++) {
+      const d = delays[i];
+      if (d === 0) {
+        spawnOneEnvelope();
+      } else {
+        const tid = setTimeout(() => {
+          const idx = waveTimers.indexOf(tid);
+          if (idx >= 0) waveTimers.splice(idx, 1);
+          spawnOneEnvelope();
+        }, d);
+        waveTimers.push(tid);
+      }
+    }
+  }
+
+  function syncLixiSchedule() {
+    clearBoundaryTimer();
+    const now = getAppNow();
+    const w = computeLixiWindow(now);
+    currentSlotStartMs = w.slotStartMs;
+    currentNextBoundaryMs = w.nextBoundaryMs;
+    currentNextSlotLabel = w.nextSlotLabel;
+
+    if (!isMounted() || !lixiEnabled || !isInsideProgramView()) {
+      clearSpawnTimer();
+      clearAllEnvelopes();
+      if (lixiKbdTrigger) lixiKbdTrigger.hidden = true;
+      syncLixiControls();
+      return getLixiState();
+    }
+
+    const layer = ensureLixiLayer();
+    if (lixiKbdTrigger) {
+      lixiKbdTrigger.hidden = !w.inWindow;
+      layer.dataset.reducedMotion = reducedMotion?.matches ? '1' : '0';
+    }
+
+    if (w.inWindow && !doc.hidden && !wishOpen && !isScrollingPaused && !reducedMotion?.matches) {
+      if (openedWaveSlotMs !== w.slotStartMs && countActiveEnvelopes() === 0) {
+        startOpeningWaveIfNeeded(w.slotStartMs);
+      } else if (countActiveEnvelopes() === 0) {
+        spawnOneEnvelope();
+      }
+      scheduleSpawnLoop();
+    } else {
+      clearSpawnTimer();
+      clearWaveTimers();
+      if (!w.inWindow || doc.hidden) {
+        clearAllEnvelopes();
+        if (!w.inWindow) openedWaveSlotMs = -1;
+      }
+    }
+
+    const waitMs = Math.max(80, Math.min(w.nextBoundaryMs - w.nowMs + 25, 650000));
+    boundaryTimer = setTimeout(() => {
+      boundaryTimer = 0;
+      syncLixiSchedule();
+    }, waitMs);
+
+    syncLixiControls();
+    return getLixiState();
+  }
+
+  function triggerLixiShower() {
+    const w = computeLixiWindow();
+    if (!isMounted() || !lixiEnabled || !w.inWindow || !isInsideProgramView() || doc.hidden || wishOpen) {
+      return false;
+    }
+    return spawnOneEnvelope();
+  }
+
+  function getLixiState() {
+    const w = computeLixiWindow();
+    return {
+      enabled: lixiEnabled,
+      phase: !lixiEnabled ? 'off' : (w.inWindow ? 'active' : 'waiting'),
+      inWindow: w.inWindow,
+      slotStartMs: currentSlotStartMs || w.slotStartMs,
+      nextBoundaryMs: currentNextBoundaryMs || w.nextBoundaryMs,
+      nextSlotLabel: currentNextSlotLabel || w.nextSlotLabel,
+      remainingWindowMs: w.remainingWindowMs,
+      activeCount: countActiveEnvelopes(),
+      poolSize: envelopePool.length,
+      motionMode: reducedMotion?.matches ? 'reduced' : (isMobileOrTabletDevice() ? 'mobile' : 'desktop'),
+      wishOpen: Boolean(wishOpen),
+    };
+  }
+
+  function scheduleScrollResume() {
+    clearScrollResumeTimer();
+    const monoNow = win.performance?.now ? win.performance.now() : Date.now();
+    const elapsed = monoNow - lastScrollAtMono;
+    const remaining = Math.max(20, 120 - elapsed);
+    scrollResumeTimer = setTimeout(() => {
+      scrollResumeTimer = 0;
+      const checkNow = win.performance?.now ? win.performance.now() : Date.now();
+      if (checkNow - lastScrollAtMono < 115) {
+        scheduleScrollResume();
+        return;
+      }
+      isScrollingPaused = false;
+      if (lixiLayer) delete lixiLayer.dataset.scrolling;
+      scheduleSpawnLoop();
+    }, remaining);
+  }
+
+  function handleScrollPause() {
+    if (!isMounted() || !envelopePool.some(s => s.active)) return;
+    lastScrollAtMono = win.performance?.now ? win.performance.now() : Date.now();
+    if (!isScrollingPaused) {
+      isScrollingPaused = true;
+      clearSpawnTimer();
+      if (lixiLayer) lixiLayer.dataset.scrolling = '1';
+      scheduleScrollResume();
+    }
+  }
+
+  function handleVisibilityChange() {
+    if (doc.hidden) {
+      clearSpawnTimer();
+      clearAllEnvelopes();
+      return;
+    }
+    if (isMounted()) syncLixiSchedule();
+  }
+
+  function bindLixiLifecycle() {
+    if (!lixiScrollBound) {
+      lixiScrollBound = true;
+      win.addEventListener('scroll', handleScrollPause, { capture: true, passive: true });
+    }
+    if (!lixiVisibilityBound) {
+      lixiVisibilityBound = true;
+      doc.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+  }
+
+  function unbindLixiLifecycle() {
+    if (lixiScrollBound) {
+      win.removeEventListener('scroll', handleScrollPause, { capture: true });
+      lixiScrollBound = false;
+    }
+    if (lixiVisibilityBound) {
+      doc.removeEventListener('visibilitychange', handleVisibilityChange);
+      lixiVisibilityBound = false;
+    }
+  }
+
+  function applyMobileEntryStaticMode() {
+    if (!isMobileOrTabletDevice()) return;
+    mobileLixiManuallyToggled = false;
+    lixiEnabled = false;
+    clearBoundaryTimer();
+    clearSpawnTimer();
+    clearScrollResumeTimer();
+    isScrollingPaused = false;
+    clearAllEnvelopes();
+    closeWishDialog({ skipFocusRestore: true, skipReschedule: true });
+    if (isMounted()) syncLixiSchedule();
+    else syncLixiControls();
+  }
+
+  function resetMobileEntryStaticState() {
+    mobileLixiManuallyToggled = false;
+    wishBag = [];
+    lastWishIndex = -1;
+    closeWishDialog({ skipFocusRestore: true, skipReschedule: true });
+    if (isMobileOrTabletDevice()) {
+      applyMobileEntryStaticMode();
+    } else {
+      lixiEnabled = readLixiEnabled();
+    }
+  }
+
+  function setLixiEnabled(enabled, options = {}) {
+    const isMobile = isMobileOrTabletDevice();
+    const userInitiated = Boolean(options && options.userInitiated);
+    lixiEnabled = Boolean(enabled);
+    if (isMobile) {
+      mobileLixiManuallyToggled = userInitiated || true;
+    } else {
+      try {
+        win.localStorage.setItem(LIXI_STORAGE_KEY, String(lixiEnabled));
+      } catch {}
+    }
+
+    if (!lixiEnabled) {
+      clearAllEnvelopes();
+      closeWishDialog({ skipFocusRestore: true, skipReschedule: true });
+    }
+
+    const state = isMounted() ? syncLixiSchedule() : getLixiState();
+    if (userInitiated && typeof win.showToast === 'function') {
+      if (!lixiEnabled) {
+        win.showToast('Đã tắt hiệu ứng lì xì rơi');
+      } else if (state.inWindow) {
+        win.showToast('Đã bật lì xì rơi · Bấm bao lì xì để nhận lời chúc năm mới!');
+      } else {
+        win.showToast(`Đã bật lì xì rơi · Đợt tiếp theo lúc ${state.nextSlotLabel}.`);
+      }
+    }
+    return state;
+  }
+
+  function isLixiEnabled() {
+    return lixiEnabled;
   }
 
   function mountPetals(host, before = null) {
@@ -598,30 +1807,135 @@
     }
   }
 
+  function flushUiSync() {
+    uiSyncRaf = 0;
+    if (!isMounted()) return;
+    if (dirtyGeometry) {
+      dirtyGeometry = false;
+      refreshGeometry();
+    }
+    if (dirtyTitles) {
+      dirtyTitles = false;
+      refreshTitleMarks();
+    }
+    if (dirtyEmpty) {
+      dirtyEmpty = false;
+      refreshEmptyState();
+    }
+    if (dirtySchedule) {
+      dirtySchedule = false;
+      syncPetalMotion();
+      syncLixiSchedule();
+    }
+  }
+
+  function scheduleBatchSync(flags = {}) {
+    if (flags.titles) dirtyTitles = true;
+    if (flags.empty) dirtyEmpty = true;
+    if (flags.geometry) dirtyGeometry = true;
+    if (flags.schedule) dirtySchedule = true;
+    if (uiSyncRaf) return;
+    if (typeof win.requestAnimationFrame === 'function') {
+      uiSyncRaf = win.requestAnimationFrame(flushUiSync);
+    } else {
+      flushUiSync();
+    }
+  }
+
   function observeContent() {
     if (typeof win.MutationObserver !== 'function') return;
+    const isSelfDecorationNode = (node) => {
+      if (!node || node.nodeType !== 1) return false;
+      return node.getAttribute('data-ti-el') === '1' || Boolean(node.closest?.('[data-ti-el="1"]'));
+    };
+    const dash = doc.getElementById('mainDashboard');
+    const ls = doc.getElementById('loginScreen');
+    const list = doc.getElementById('pwItemsList');
+    const followTitle = doc.getElementById('followUpCardTitle');
+    const compTitle = doc.getElementById('competitionCardTitle');
+
     if (!contentObserver) {
-      contentObserver = new win.MutationObserver(() => {
+      contentObserver = new win.MutationObserver((mutations) => {
         if (!isMounted()) return;
-        refreshTitleMarks();
-        refreshEmptyState();
-        refreshGeometry();
-        syncPetalMotion();
+        let hasExternal = false;
+        const req = { titles: false, empty: false, geometry: false, schedule: false };
+
+        for (let i = 0; i < mutations.length; i++) {
+          const m = mutations[i];
+          if (m.type === 'attributes') {
+            if (m.attributeName === 'data-active-view') {
+              const nextView = dash?.getAttribute('data-active-view') || '';
+              if (lastObservedView && nextView && nextView !== lastObservedView) {
+                lastObservedView = nextView;
+                if (wishOpen) closeWishDialog({ skipReschedule: false });
+              }
+              req.schedule = true;
+              hasExternal = true;
+              continue;
+            }
+            if (isSelfDecorationNode(m.target)) continue;
+            hasExternal = true;
+            if (m.target === dash || m.target === ls || m.target === doc.documentElement || m.target === doc.body) {
+              req.schedule = true;
+            } else {
+              req.geometry = true;
+            }
+            continue;
+          }
+
+          if (isSelfDecorationNode(m.target)) continue;
+          let allSelf = true;
+          let addedEmptyIcon = false;
+          const addedNodes = m.addedNodes;
+          for (let j = 0; j < addedNodes.length; j++) {
+            const n = addedNodes[j];
+            if (!isSelfDecorationNode(n)) {
+              allSelf = false;
+              if (m.target === list && n.nodeType === 1) {
+                if (n.matches?.('[data-pw-empty-icon="true"]') || n.querySelector?.('[data-pw-empty-icon="true"]')) {
+                  addedEmptyIcon = true;
+                }
+              }
+            }
+          }
+          if (allSelf) {
+            const removedNodes = m.removedNodes;
+            for (let j = 0; j < removedNodes.length; j++) {
+              if (!isSelfDecorationNode(removedNodes[j])) { allSelf = false; break; }
+            }
+          }
+          if (allSelf) continue;
+
+          hasExternal = true;
+          if (m.target === list) {
+            if (addedEmptyIcon) req.empty = true;
+          } else if (m.target === followTitle || m.target === compTitle) {
+            req.titles = true;
+          } else if (m.target === dash || m.target === ls || m.target === doc.documentElement || m.target === doc.body) {
+            req.schedule = true;
+          } else {
+            req.geometry = true;
+          }
+        }
+        if (hasExternal) scheduleBatchSync(req);
       });
     }
-    const classChanges = { attributes: true, attributeFilter: ['class'] };
+    const classChanges = { attributes: true, attributeFilter: ['class', 'data-device-motion'] };
     contentObserver.observe(doc.documentElement, classChanges);
     contentObserver.observe(doc.body, classChanges);
-    const list = doc.getElementById('pwItemsList');
-    if (list) contentObserver.observe(list, { childList: true, subtree: true });
-    for (const id of ['followUpCardTitle', 'competitionCardTitle']) {
-      const title = doc.getElementById(id);
-      if (title) contentObserver.observe(title, { childList: true });
+    if (dash) {
+      lastObservedView = dash.getAttribute('data-active-view') || '';
+      contentObserver.observe(dash, { attributes: true, attributeFilter: ['class', 'data-active-view'] });
     }
+    if (ls) {
+      contentObserver.observe(ls, { attributes: true, attributeFilter: ['class'] });
+    }
+    if (list) contentObserver.observe(list, { childList: true });
+    if (followTitle) contentObserver.observe(followTitle, { childList: true });
+    if (compTitle) contentObserver.observe(compTitle, { childList: true });
     for (const { rightBlock } of headers.values()) {
       contentObserver.observe(rightBlock, {
         childList: true,
-        subtree: true,
         attributes: true,
         attributeFilter: ['class', 'hidden', 'style'],
       });
@@ -636,19 +1950,49 @@
     return isThemeActive() && Boolean(doc.getElementById('tiSvgDefs'));
   }
 
+  function onReducedMotionChange() {
+    syncPetalMotion();
+    syncLixiSchedule();
+  }
+
+  function onWindowResizeFallback() {
+    cachedVw = Math.max(320, win.innerWidth || cachedVw);
+    cachedVh = Math.max(480, win.innerHeight || cachedVh);
+    scheduleBatchSync({ geometry: true });
+  }
+
   function mount() {
     if (!isThemeActive()) return;
+    if (isMobileOrTabletDevice() && !mobileLixiManuallyToggled) {
+      lixiEnabled = false;
+    } else if (!isMobileOrTabletDevice()) {
+      lixiEnabled = readLixiEnabled();
+    }
     buildSvgDefs();
     if (!geometryObserver && typeof win.ResizeObserver === 'function') {
-      geometryObserver = new win.ResizeObserver(refreshGeometry);
+      geometryObserver = new win.ResizeObserver((entries) => {
+        let sawOther = false;
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i];
+          if (entry.target === lixiLayer && entry.contentRect) {
+            cachedVw = Math.max(320, Math.round(entry.contentRect.width));
+            cachedVh = Math.max(480, Math.round(entry.contentRect.height));
+          } else {
+            sawOther = true;
+          }
+        }
+        if (sawOther) scheduleBatchSync({ geometry: true });
+      });
     }
-    if (!geometryObserver) win.addEventListener('resize', refreshGeometry);
+    if (!geometryObserver) win.addEventListener('resize', onWindowResizeFallback);
 
     const dashboard = doc.getElementById('mainDashboard');
     mountPetals(dashboard, dashboard?.firstChild);
 
     const mainHeader = doc.getElementById('mainAppHeader');
+    const dropdown = mainHeader?.querySelector(':scope > div > #headerActionsDropdownWrapper');
     const profile = mainHeader?.querySelector(':scope > #headerUserProfileButton');
+    mountAtmosphereControls(dropdown?.parentElement, dropdown?.nextSibling);
     mountHeader(
       mainHeader,
       profile,
@@ -659,6 +2003,7 @@
 
     const notebook = doc.getElementById('personalWorkspacePageView');
     const notebookHeader = notebook?.querySelector('[data-pw-part="header"]');
+    mountAtmosphereControls(notebookHeader?.querySelector(':scope > [data-pw-part="header-actions"]'));
     mountHeader(
       notebookHeader,
       notebookHeader?.querySelector(':scope > div:first-of-type'),
@@ -666,6 +2011,12 @@
       notebookHeader?.querySelector('.fa-book-bookmark')?.parentElement,
       'notebook'
     );
+
+    if (!audioUnsubscribe && win.TetAudioController && typeof win.TetAudioController.subscribe === 'function') {
+      audioUnsubscribe = win.TetAudioController.subscribe(syncMusicControls);
+    } else {
+      syncMusicControls();
+    }
 
     addDecoration(doc.getElementById('mainWorkspaceView'), 'ti-horizon',
       () => createHorizon('ti-horizon--dashboard'));
@@ -677,27 +2028,69 @@
 
     if (!reducedMotion && typeof win.matchMedia === 'function') {
       reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)');
-      reducedMotion.addEventListener('change', syncPetalMotion);
+      reducedMotion.addEventListener('change', onReducedMotionChange);
     }
     syncPetalMotion();
     refreshTitleMarks();
     refreshEmptyState();
     refreshGeometry();
+    ensureLixiLayer();
+    bindLixiLifecycle();
+    syncLixiSchedule();
     observeContent();
+    if (!warmIdleId && !warmStarted) {
+      if (typeof win.requestIdleCallback === 'function') {
+        warmIdleId = win.requestIdleCallback(warmWishCard, { timeout: 600 });
+      } else {
+        warmIdleId = setTimeout(warmWishCard, 0);
+      }
+    }
   }
 
   function unmount() {
+    mountGeneration++;
+    clearWarmIdle();
+    warmStarted = false;
+    pa3cArtReady = false;
+    pa3cSerifReady = false;
+    dialogRefs = null;
+    lastScrollAtMono = 0;
+    lastNotebookHorizonOffset = 0;
+    if (uiSyncRaf && typeof win.cancelAnimationFrame === 'function') {
+      win.cancelAnimationFrame(uiSyncRaf);
+      uiSyncRaf = 0;
+    }
+    dirtyTitles = dirtyEmpty = dirtyGeometry = dirtySchedule = false;
+    openedWaveSlotMs = -1;
+    clearBoundaryTimer();
+    clearSpawnTimer();
+    clearScrollResumeTimer();
+    isScrollingPaused = false;
+    clearAllEnvelopes();
+    closeWishDialog({ skipFocusRestore: true, skipReschedule: true });
+    unbindLixiLifecycle();
+    if (typeof audioUnsubscribe === 'function') {
+      try { audioUnsubscribe(); } catch {}
+      audioUnsubscribe = null;
+    }
     contentObserver?.disconnect();
     contentObserver = null;
     geometryObserver?.disconnect();
     geometryObserver = null;
-    win.removeEventListener('resize', refreshGeometry);
-    reducedMotion?.removeEventListener('change', syncPetalMotion);
+    win.removeEventListener('resize', onWindowResizeFallback);
+    reducedMotion?.removeEventListener('change', onReducedMotionChange);
     reducedMotion = null;
     for (const animation of petalAnimations) animation.cancel();
     petalAnimations.length = 0;
+    envelopePool.length = 0;
     notebookHorizon = null;
     notebookToolbar = null;
+    lixiLayer = null;
+    lixiKbdTrigger = null;
+    lixiDialog = null;
+    lixiBackdrop = null;
+    unbindWishKeydown();
+    lastTriggerControl = null;
 
     const decoratedHeaders = new Set([...headers.keys(), ...doc.querySelectorAll(HEADER_SELECTOR)]);
     decoratedHeaders.forEach(clearArtProperties);
@@ -715,8 +2108,24 @@
 
     for (const root of [doc.documentElement, doc.body]) {
       if (root?.dataset.interiorTheme === THEME) delete root.dataset.interiorTheme;
+      root?.removeAttribute(LIXI_ATTRIBUTE);
     }
   }
 
-  win.TetInteriorTheme = { mount, unmount, isMounted, refreshEmptyState };
+  win.TetInteriorTheme = {
+    mount,
+    unmount,
+    isMounted,
+    refreshEmptyState,
+    isLixiEnabled,
+    setLixiEnabled,
+    getLixiState,
+    getPoolStats: () => ({ poolSize: envelopePool.length, activeCount: countActiveEnvelopes(), maxConcurrent: (cachedVw < 768 || isMobileOrTabletDevice()) ? 6 : LIXI_POOL_SIZE }),
+    syncLixiSchedule,
+    triggerLixiShower,
+    applyMobileEntryStaticMode,
+    resetMobileEntryStaticState,
+    getWishPoolSize: () => TI_LIXI_WISHES.length,
+    getWishCardReadiness: () => ({ artReady: pa3cArtReady, serifReady: pa3cSerifReady, artUrl: PA3C_ART_URL }),
+  };
 })(typeof window !== 'undefined' ? window : null, typeof document !== 'undefined' ? document : null);
