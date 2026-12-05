@@ -349,9 +349,36 @@
     }
   }
 
+  &[data-ni-music-state="blocked"] {
+    --ni-music-toggle-bg: #fffbf4;
+    --ni-music-toggle-line: #d8b47c;
+
+    &:hover {
+      --ni-music-toggle-bg: #fcf3e3;
+      --ni-music-toggle-line: #c79c59;
+    }
+
+    & .ni-music-unlock-dot {
+      display: block;
+      animation: niMusicPulse 1.1s ease-in-out infinite alternate;
+    }
+  }
+
   &[data-ni-music-state="playing"] {
     & .ni-music-toggle-icon { display: none; }
     & .ni-music-bars { display: inline-flex; }
+  }
+
+  & .ni-music-unlock-dot {
+    display: none;
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 5.5px;
+    height: 5.5px;
+    border-radius: 50%;
+    background: #d2902d;
+    box-shadow: 0 0 0 1px #fff;
   }
 
   & .ni-music-toggle-icon {
@@ -369,6 +396,8 @@
     gap: 2.2px;
     width: 17px;
     height: 13px;
+    contain: strict;
+    transform: translateZ(0);
 
     & i {
       display: block;
@@ -376,6 +405,7 @@
       border-radius: 2px;
       background: currentColor;
       transform-origin: center bottom;
+      will-change: transform;
       animation: niEqBars 0.85s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
     }
 
@@ -397,7 +427,7 @@
   to { opacity: 1; }
 }
 
-html.app-tab-hidden :is(html, body)[data-interior-theme="noel-advent"] :is(.ni-music-bars i, .ni-music-toggle-icon) {
+html.app-tab-hidden :is(html, body)[data-interior-theme="noel-advent"] :is(.ni-music-bars i, .ni-music-toggle-icon, .ni-music-unlock-dot) {
   animation: none !important;
 }
 
@@ -406,7 +436,7 @@ html.app-tab-hidden :is(html, body)[data-interior-theme="noel-advent"] :is(.ni-m
     transition: none;
   }
 
-  :is(html, body)[data-interior-theme="noel-advent"] :is(.ni-music-bars i, .ni-music-toggle-icon) {
+  :is(html, body)[data-interior-theme="noel-advent"] :is(.ni-music-bars i, .ni-music-toggle-icon, .ni-music-unlock-dot) {
     animation: none !important;
   }
 }
@@ -434,7 +464,8 @@ html.app-tab-hidden :is(html, body)[data-interior-theme="noel-advent"] :is(.ni-m
     }
 
     & .ni-snow-toggle-icon { width: 15px; height: 15px; }
-    & .ni-snow-toggle-dot { top: 14px; right: 10px; }
+    & .ni-snow-toggle-dot,
+    & .ni-music-unlock-dot { top: 14px; right: 10px; }
     & .ni-music-toggle-icon { width: 15px; height: 15px; }
     & .ni-music-bars { width: 15px; height: 12px; }
     & :is(.ni-snow-toggle-label, .ni-music-toggle-label) {
@@ -449,26 +480,6 @@ html.app-tab-hidden :is(html, body)[data-interior-theme="noel-advent"] :is(.ni-m
 }
 
 /* Tuyết và đường chân trời nằm sau nội dung. */
-:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-backdrop {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  overflow: hidden;
-}
-
-:is(html, body)[data-interior-theme="noel-advent"] #mainDashboard > .ni-snow-backdrop {
-  position: fixed;
-  contain: strict;
-  transform: translateZ(0);
-}
-
-:is(html, body)[data-interior-theme="noel-advent"] .ni-snow-svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
 :is(html, body)[data-interior-theme="noel-advent"] canvas.ni-snow-field,
 :is(html, body)[data-interior-theme="noel-advent"] .ni-snow-field {
   position: fixed;
@@ -485,7 +496,7 @@ html.app-tab-hidden :is(html, body)[data-interior-theme="noel-advent"] :is(.ni-m
   }
 }
 
-:is(html, body)[data-interior-theme="noel-advent"] #mainDashboard:has(#personalWorkspacePageView:not(.hidden, [hidden])) > .ni-snow-field,
+:is(html, body)[data-interior-theme="noel-advent"] #mainDashboard[data-active-view="notebook"] > .ni-snow-field,
 :is(html, body)[data-interior-theme="noel-advent"] #personalWorkspacePageView:is(.hidden, [hidden]) .ni-snow-field,
 :is(html, body)[data-noel-snow="off"] .ni-snow-field {
   display: none !important;
@@ -507,6 +518,7 @@ html.app-tab-hidden :is(html, body)[data-interior-theme="noel-advent"] :is(.ni-m
   inset: auto 0 0;
   overflow: hidden;
   margin: 0;
+  contain: strict;
   pointer-events: none;
 }
 
@@ -1087,7 +1099,7 @@ html.app-tab-hidden :is(html, body)[data-interior-theme="noel-advent"] :is(.ni-m
 
 @media (min-width: 768px) {
   /* Bảng cuộn theo trang, nên tiêu đề cần bám vào vùng cuộn của tài liệu. */
-  :is(html, body)[data-interior-theme="noel-advent"]:has(#personalWorkspacePageView:not(.hidden) #pwItemsList > .pw-table-columns) {
+  :is(html, body)[data-interior-theme="noel-advent"][data-active-view="notebook"]:has(#pwItemsList > .pw-table-columns) {
     &:is(body),
     & > body {
       overflow-x: clip !important;
@@ -1147,7 +1159,7 @@ html.app-tab-hidden :is(html, body)[data-interior-theme="noel-advent"] :is(.ni-m
 }
 
 /* Tràn viền 100% đồng nhất từ mái hiên, dải KPI, thanh lọc, danh sách đến thanh chân trang; mọi cột nội dung cùng lề 24px. */
-:is(html, body)[data-interior-theme="noel-advent"] #mainAppContent:has(#personalWorkspacePageView:not(.hidden)) {
+:is(html, body)[data-interior-theme="noel-advent"][data-active-view="notebook"] #mainAppContent {
   padding-inline: 0 !important;
   padding-bottom: 0 !important;
 }
@@ -1239,6 +1251,8 @@ html.app-tab-hidden :is(html, body)[data-interior-theme="noel-advent"] :is(.ni-m
 :is(html, body)[data-interior-theme="noel-advent"] #pwBottomStickyToolbar {
   background: linear-gradient(90deg, #f9edea, #fffdf8 52%, #fbf1eb) !important;
   border-top-color: #d2ac9a !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 
   & #pwSelectAllCheckbox { accent-color: #8b2331; }
 }
@@ -1953,10 +1967,18 @@ html.app-tab-hidden :is(html, body)[data-interior-theme="noel-advent"] :is(.ni-m
     }
   }
 
+  #toastNotification #toastBox {
+    background: #fffdfb;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
   #mobileBottomNav {
-    background: #fffdfbf5;
+    background: #fffdfb;
     border-top-color: #ebd6d4;
     box-shadow: 0 -4px 18px #79343d14;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
 
     & > button {
       color: #6c4a4f;

@@ -8,7 +8,8 @@
   const HAT_HOST = 'data-ni-hat-host';
   const SNOW_STORAGE_KEY = 'baocao_noel_snow_enabled_v1';
   const SNOW_ATTRIBUTE = 'data-noel-snow';
-  const SNOW_CANVAS_MAX_DPR = 2;
+  const SNOW_CANVAS_MAX_DPR = 1;
+  const SPRITE_ROT_FRAMES = 6;
 
   const sharedArtwork = `
       <defs>
@@ -326,18 +327,6 @@
       </symbol>
   `;
 
-  const snowBackdropArtwork = `
-    <circle cx="15" cy="65" r="52" fill="url(#ni-ruby-bokeh)" opacity="0.66"/>
-    <circle cx="74" cy="17" r="37" fill="url(#ni-bokeh)" opacity="0.66"/>
-    <circle cx="21" cy="248" r="42" fill="url(#ni-ruby-bokeh)" opacity="0.66"/>
-    <circle cx="23" cy="516" r="44" fill="url(#ni-bokeh)" opacity="0.66"/>
-    <circle cx="96" cy="568" r="31" fill="url(#ni-ruby-bokeh)" opacity="0.66"/>
-    <circle cx="1287" cy="38" r="47" fill="url(#ni-bokeh)" opacity="0.66"/>
-    <circle cx="1312" cy="164" r="40" fill="url(#ni-ruby-bokeh)" opacity="0.66"/>
-    <circle cx="1296" cy="482" r="49" fill="url(#ni-ruby-bokeh)" opacity="0.66"/>
-    <circle cx="1311" cy="566" r="47" fill="url(#ni-bokeh)" opacity="0.66"/>
-  `;
-
   const snowRidgeArtwork = `
     <path transform="translate(0 1.2)" d="M1.5 13C6 10.7 8.3 8.3 14 7.7 21 7 22.3 4.5 29 3.9 36 3.3 39.2 1 47 1
       c7.9 0 11.9 2.2 18.2 2.7 7.1.6 12-1 18.5-.1 7 .9 10.6 3.5 18.2 3.9
@@ -377,7 +366,8 @@
   let reducedMotionMql = null;
   let reducedMotionListener = null;
   let snowLifecycleBound = false;
-  let dashboardSnowCanvases = null;
+  let dashboardSnowCanvas = null;
+  let lastSnowSurface = '';
   let cachedDocScrollX = 0;
   let cachedDocScrollY = 0;
   const surfaceParticleCache = new Map();
@@ -547,12 +537,9 @@
       () => createSymbolSvg('ni-santa-hat', '0 0 48 32', 'ni-santa-hat'));
   }
 
-  function mountSnowBackdrop(host, before = null) {
-    return addDecoration(host, 'ni-snow-backdrop', () => {
-      const backdrop = createDecoration('ni-snow-backdrop');
-      backdrop.appendChild(createSvg('ni-snow-svg', '0 0 1320 628', snowBackdropArtwork, 'none'));
-      return backdrop;
-    }, before);
+  function mountSnowBackdrop() {
+    // Removed full-screen bokeh SVG backdrop in v340 to keep scrolling free of extra fixed compositing layers.
+    return null;
   }
 
   function addSnowRidges(card, withMiddle = false) {
@@ -636,19 +623,24 @@
   function updateMusicToggle(button, audioState = readAudioState()) {
     const isWanted = Boolean(audioState && audioState.wanted);
     const stateName = (audioState && audioState.status) || 'paused';
+    const isBlocked = stateName === 'blocked';
     const action = isWanted ? 'Tắt' : 'Bật';
-    const tooltip = stateName === 'loading' || stateName === 'waiting'
-      ? 'Đang tải nhạc Giáng sinh...'
-      : action + ' nhạc Giáng sinh';
+    const tooltip = isBlocked
+      ? 'Chạm hoặc nhấn phím để bật nhạc'
+      : ((stateName === 'loading' || stateName === 'waiting')
+        ? 'Đang tải nhạc Giáng sinh...'
+        : action + ' nhạc Giáng sinh');
     button.setAttribute('aria-pressed', String(isWanted));
-    button.setAttribute('aria-label', 'Nhạc Giáng sinh');
+    button.setAttribute('aria-label', isBlocked ? 'Chạm để bật nhạc Giáng sinh' : 'Nhạc Giáng sinh');
     button.setAttribute('data-tooltip', tooltip);
     button.setAttribute('data-ni-music-state', stateName);
     const labelEl = button.querySelector('.ni-music-toggle-label');
     if (labelEl) {
-      labelEl.textContent = (stateName === 'loading' || stateName === 'waiting')
-        ? 'Đang tải nhạc...'
-        : (isWanted ? 'Tắt nhạc Noel' : 'Nhạc Giáng sinh');
+      labelEl.textContent = isBlocked
+        ? 'Chạm bật nhạc'
+        : ((stateName === 'loading' || stateName === 'waiting')
+          ? 'Đang tải nhạc...'
+          : (isWanted ? 'Tắt nhạc Noel' : 'Nhạc Giáng sinh'));
     }
   }
 
@@ -723,11 +715,15 @@
     bars.setAttribute('aria-hidden', 'true');
     bars.append(doc.createElement('i'), doc.createElement('i'), doc.createElement('i'));
 
+    const unlockDot = doc.createElement('span');
+    unlockDot.className = 'ni-music-unlock-dot';
+    unlockDot.setAttribute('aria-hidden', 'true');
+
     const label = doc.createElement('span');
     label.className = 'ni-music-toggle-label';
     label.setAttribute('aria-hidden', 'true');
 
-    button.append(icon, bars, label);
+    button.append(icon, bars, unlockDot, label);
     updateMusicToggle(button);
     button.addEventListener('click', () => {
       toggleMusic();
@@ -778,55 +774,64 @@
     if (snowSpriteCache && snowSpriteDpr === dpr) return snowSpriteCache;
     snowSpriteDpr = dpr;
 
+    const makeRotatedFrames = (boxCss, drawFn) => {
+      const frames = [];
+      const px = Math.max(1, Math.ceil(boxCss * dpr));
+      const mid = boxCss * 0.5;
+      for (let f = 0; f < SPRITE_ROT_FRAMES; f++) {
+        const angle = (Math.PI / 3 / SPRITE_ROT_FRAMES) * f;
+        const c = doc.createElement('canvas');
+        c.width = px;
+        c.height = px;
+        const g = c.getContext('2d');
+        if (!g) return null;
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.translate(mid, mid);
+        g.rotate(angle);
+        g.translate(-mid, -mid);
+        drawFn(g, mid);
+        frames.push(c);
+      }
+      return { frames, drawSize: boxCss };
+    };
+
     const makeCrystal = (cssSize, outerWidth, innerWidth) => {
       const pad = 3;
       const box = cssSize + pad * 2;
-      const c = doc.createElement('canvas');
-      c.width = Math.max(1, Math.ceil(box * dpr));
-      c.height = Math.max(1, Math.ceil(box * dpr));
-      const g = c.getContext('2d');
-      if (!g) return null;
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const mid = box * 0.5;
       const s = cssSize / 24;
-      g.lineCap = 'round';
-      g.lineJoin = 'round';
-      g.strokeStyle = '#7B9BB7';
-      g.lineWidth = outerWidth;
-      drawSixFoldSnowBranch(g, mid, mid, 9.8 * s, 5.2 * s, 2.8 * s, 8.2 * s, 0);
-      g.strokeStyle = '#FFFFFF';
-      g.lineWidth = innerWidth;
-      drawSixFoldSnowBranch(g, mid, mid, 9.8 * s, 5.2 * s, 2.8 * s, 8.2 * s, 0);
-      g.beginPath();
-      g.arc(mid, mid, 1.45 * s, 0, Math.PI * 2);
-      g.fillStyle = '#FFFFFF';
-      g.fill();
-      g.strokeStyle = '#82A2BD';
-      g.lineWidth = 0.75;
-      g.stroke();
-      return { canvas: c, drawSize: box };
+      return makeRotatedFrames(box, (g, mid) => {
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+        g.strokeStyle = '#7B9BB7';
+        g.lineWidth = outerWidth;
+        drawSixFoldSnowBranch(g, mid, mid, 9.8 * s, 5.2 * s, 2.8 * s, 8.2 * s, 0);
+        g.strokeStyle = '#FFFFFF';
+        g.lineWidth = innerWidth;
+        drawSixFoldSnowBranch(g, mid, mid, 9.8 * s, 5.2 * s, 2.8 * s, 8.2 * s, 0);
+        g.beginPath();
+        g.arc(mid, mid, 1.45 * s, 0, Math.PI * 2);
+        g.fillStyle = '#FFFFFF';
+        g.fill();
+        g.strokeStyle = '#82A2BD';
+        g.lineWidth = 0.75;
+        g.stroke();
+      });
     };
 
     const makeStar = (cssSize) => {
       const pad = 2.5;
       const box = cssSize + pad * 2;
-      const c = doc.createElement('canvas');
-      c.width = Math.max(1, Math.ceil(box * dpr));
-      c.height = Math.max(1, Math.ceil(box * dpr));
-      const g = c.getContext('2d');
-      if (!g) return null;
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const mid = box * 0.5;
       const s = cssSize / 20;
-      g.lineCap = 'round';
-      g.lineJoin = 'round';
-      g.strokeStyle = '#85A5C0';
-      g.lineWidth = 2.05;
-      drawSixFoldSnowBranch(g, mid, mid, 7.8 * s, 4.3 * s, 2.1 * s, 0, 0);
-      g.strokeStyle = '#FFFFFF';
-      g.lineWidth = 0.95;
-      drawSixFoldSnowBranch(g, mid, mid, 7.8 * s, 4.3 * s, 2.1 * s, 0, 0);
-      return { canvas: c, drawSize: box };
+      return makeRotatedFrames(box, (g, mid) => {
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+        g.strokeStyle = '#85A5C0';
+        g.lineWidth = 2.05;
+        drawSixFoldSnowBranch(g, mid, mid, 7.8 * s, 4.3 * s, 2.1 * s, 0, 0);
+        g.strokeStyle = '#FFFFFF';
+        g.lineWidth = 0.95;
+        drawSixFoldSnowBranch(g, mid, mid, 7.8 * s, 4.3 * s, 2.1 * s, 0, 0);
+      });
     };
 
     const makeMote = (cssSize) => {
@@ -848,7 +853,7 @@
       g.beginPath();
       g.arc(mid, mid, r, 0, Math.PI * 2);
       g.fill();
-      return { canvas: c, drawSize: box };
+      return { frames: [c], drawSize: box };
     };
 
     snowSpriteCache = {
@@ -904,7 +909,12 @@
         windPx,
         lastX: 0,
         lastY: 0,
-        drawn: false
+        drawn: false,
+        prevClearX: 0,
+        prevClearY: 0,
+        prevClearW: 0,
+        prevClearH: 0,
+        hadPrevRect: false
       });
     }
     return out;
@@ -916,21 +926,25 @@
     const notebook = surface === 'notebook';
     const fgSide = notebook ? 4 : 5;
     const fgCenter = notebook ? 38 : 46;
-    const bgSide = notebook ? 4 : 6;
     entry = {
       foreground: [
         ...createParticleBucket(fgCenter, 'center', notebook ? 29 : 17, true),
         ...createParticleBucket(fgSide, 'left', notebook ? 71 : 61, true),
         ...createParticleBucket(fgSide, 'right', notebook ? 97 : 83, true)
       ],
-      background: [
-        ...createParticleBucket(bgSide, 'left', 11, false),
-        ...createParticleBucket(bgSide, 'right', 31, false),
-        ...createParticleBucket(6, 'center', 53, false)
-      ]
+      background: []
     };
     surfaceParticleCache.set(surface, entry);
     return entry;
+  }
+
+  function resetSurfacePrevRects(surface) {
+    const entry = surfaceParticleCache.get(surface);
+    if (!entry) return;
+    for (let i = 0; i < entry.foreground.length; i++) {
+      entry.foreground[i].hadPrevRect = false;
+      entry.foreground[i].drawn = false;
+    }
   }
 
   function createSnowCanvas(surface, layer) {
@@ -939,18 +953,17 @@
     markDecoration(canvas);
     canvas.dataset.niSnowSurface = surface;
     canvas.dataset.niSnowLayer = layer;
+    canvas._niNeedFullClear = true;
     return canvas;
   }
 
-  function mountSnowFields(host, surface, backgroundBefore = null) {
-    return ['background', 'foreground'].map(layer => {
-      const selector = ':scope > canvas.ni-snow-field[data-ni-snow-layer="' + layer + '"]' + DECORATION;
-      const existing = host.querySelector(selector);
-      if (existing) return existing;
-      const canvas = createSnowCanvas(surface, layer);
-      host.insertBefore(canvas, layer === 'foreground' ? null : backgroundBefore);
-      return canvas;
-    });
+  function mountSnowField(host, surface) {
+    const selector = ':scope > canvas.ni-snow-field[data-ni-snow-layer="foreground"]' + DECORATION;
+    const existing = host.querySelector(selector);
+    if (existing) return existing;
+    const canvas = createSnowCanvas(surface, 'foreground');
+    host.appendChild(canvas);
+    return canvas;
   }
 
   function syncCanvasSize(canvas, vw, vh, dpr) {
@@ -959,20 +972,22 @@
     if (canvas.width !== bw || canvas.height !== bh) {
       canvas.width = bw;
       canvas.height = bh;
+      canvas._niNeedFullClear = true;
     }
     return canvas.getContext('2d');
   }
 
-  function clearSurfaceCanvases(pair) {
-    if (!pair) return;
-    pair.forEach(canvas => {
-      if (!canvas) return;
+  function clearSurfaceCanvas(canvas, surface) {
+    if (canvas) {
       const ctx = canvas.getContext('2d');
       if (ctx) {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
       }
-    });
+      canvas._niNeedFullClear = true;
+      canvas._niLastClipSig = '';
+    }
+    if (surface) resetSurfacePrevRects(surface);
   }
 
   function measureNotebookClipGeometry() {
@@ -1041,14 +1056,35 @@
     };
   }
 
-  function drawParticleBucket(canvas, particles, sprites, vw, vh, dpr, clockSec, clipRect) {
+  function drawParticleBucket(canvas, particles, sprites, vw, vh, dpr, clockSec, clipRect, surface) {
     const ctx = syncCanvasSize(canvas, vw, vh, dpr);
     if (!ctx) {
       snowCtxFailed = true;
       return;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, vw, vh);
+
+    const clipSig = clipRect
+      ? (clipRect.empty ? 'empty' : `${Math.round(clipRect.left)},${Math.round(clipRect.top)},${Math.round(clipRect.right)},${Math.round(clipRect.bottom)}`)
+      : 'viewport';
+    const needFullClear = Boolean(canvas._niNeedFullClear) || canvas._niLastClipSig !== clipSig;
+    canvas._niNeedFullClear = false;
+    canvas._niLastClipSig = clipSig;
+
+    if (needFullClear) {
+      ctx.clearRect(0, 0, vw, vh);
+      for (let i = 0; i < particles.length; i++) {
+        particles[i].hadPrevRect = false;
+      }
+    } else {
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (p.hadPrevRect) {
+          ctx.clearRect(p.prevClearX, p.prevClearY, p.prevClearW, p.prevClearH);
+          p.hadPrevRect = false;
+        }
+      }
+    }
 
     if (clipRect && clipRect.empty) {
       for (let i = 0; i < particles.length; i++) particles[i].drawn = false;
@@ -1069,6 +1105,7 @@
       ctx.clip();
     }
 
+    const thirdPi = Math.PI / 3;
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       if (compact && p.skipOnMobile) {
@@ -1101,27 +1138,47 @@
       }
 
       const sprite = sprites[p.spriteKey];
-      if (!sprite || !sprite.canvas) {
+      const frames = sprite && sprite.frames;
+      if (!sprite || !frames || !frames.length) {
         p.drawn = false;
         continue;
       }
+      const frameIdx = frames.length === 1
+        ? 0
+        : (Math.floor(fraction((p.spinRad * prog) / thirdPi) * frames.length) % frames.length);
+      const frameCanvas = frames[frameIdx];
+      if (!frameCanvas) {
+        p.drawn = false;
+        continue;
+      }
+
       p.drawn = true;
-      const drawW = sprite.drawSize * p.scaleToSprite;
-      const half = drawW * 0.5;
+      const iw = Math.max(4, Math.round(sprite.drawSize * p.scaleToSprite));
+      const ix = Math.round(x - iw * 0.5);
+      const iy = Math.round(y - iw * 0.5);
       ctx.globalAlpha = p.opacity;
-      if (p.spinRad !== 0) {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(p.spinRad * prog);
-        ctx.drawImage(sprite.canvas, -half, -half, drawW, drawW);
-        ctx.restore();
-      } else {
-        ctx.drawImage(sprite.canvas, x - half, y - half, drawW, drawW);
+      ctx.drawImage(frameCanvas, ix, iy, iw, iw);
+
+      const cx = Math.max(0, ix - 2);
+      const cy = Math.max(0, iy - 2);
+      const cr = Math.min(vw, ix + iw + 2);
+      const cb = Math.min(vh, iy + iw + 2);
+      if (cr > cx && cb > cy) {
+        p.prevClearX = cx;
+        p.prevClearY = cy;
+        p.prevClearW = cr - cx;
+        p.prevClearH = cb - cy;
+        p.hadPrevRect = true;
       }
     }
 
     ctx.globalAlpha = 1;
     if (clipRect) ctx.restore();
+    if (surface && lastSnowSurface && lastSnowSurface !== surface) {
+      if (surface === 'notebook') clearSurfaceCanvas(dashboardSnowCanvas, 'dashboard');
+      else clearSurfaceCanvas(notebookSnow?.canvas, 'notebook');
+    }
+    if (surface) lastSnowSurface = surface;
   }
 
   function isNotebookCurrentlyActive() {
@@ -1137,18 +1194,17 @@
     if (!isMounted() || snowCtxFailed) return;
     const vw = win.innerWidth || doc.documentElement.clientWidth || 1280;
     const vh = win.innerHeight || doc.documentElement.clientHeight || 720;
-    const dpr = Math.min(win.devicePixelRatio || 1, SNOW_CANVAS_MAX_DPR);
+    const dpr = SNOW_CANVAS_MAX_DPR;
     const sprites = buildSnowSpriteCache(dpr);
 
     const onNotebook = isNotebookCurrentlyActive();
     const surface = onNotebook ? 'notebook' : 'dashboard';
-    const pair = onNotebook ? notebookSnow?.fields : dashboardSnowCanvases;
-    if (!pair || pair.length < 2) return;
+    const canvas = onNotebook ? notebookSnow?.canvas : dashboardSnowCanvas;
+    if (!canvas) return;
 
     if (onNotebook && (!notebookSnow.docGeom)) {
       measureNotebookClipGeometry();
     }
-    const bgClip = onNotebook ? computeViewportNotebookBounds(vw, vh, false) : null;
     const fgClip = onNotebook ? computeViewportNotebookBounds(vw, vh, true) : null;
     if (onNotebook) {
       notebookSnow.lastClip = fgClip.empty
@@ -1157,8 +1213,7 @@
     }
 
     const bucket = getSurfaceParticles(surface);
-    drawParticleBucket(pair[0], bucket.background, sprites, vw, vh, dpr, snowClockSec, bgClip);
-    drawParticleBucket(pair[1], bucket.foreground, sprites, vw, vh, dpr, snowClockSec, fgClip);
+    drawParticleBucket(canvas, bucket.foreground, sprites, vw, vh, dpr, snowClockSec, fgClip, surface);
   }
 
   function stopSnowLoop() {
@@ -1190,8 +1245,8 @@
     if (!isMounted() || !snowEnabled || doc.hidden || isReducedMotionActive() || snowCtxFailed) {
       stopSnowLoop();
       if (!snowEnabled) {
-        clearSurfaceCanvases(dashboardSnowCanvases);
-        clearSurfaceCanvases(notebookSnow?.fields);
+        clearSurfaceCanvas(dashboardSnowCanvas, 'dashboard');
+        clearSurfaceCanvas(notebookSnow?.canvas, 'notebook');
       }
       return;
     }
@@ -1266,11 +1321,10 @@
     const area = page?.querySelector('#pwItemsScrollContainer');
     if (!area || area === notebookSnow?.area) return;
     releaseNotebookSnow();
-    mountSnowBackdrop(area);
-    const fields = mountSnowFields(area, 'notebook');
+    const canvas = mountSnowField(area, 'notebook');
     const toolbar = page?.querySelector(':scope > #pwBottomStickyToolbar');
     const header = page?.querySelector(':scope > [data-pw-part="header"]');
-    notebookSnow = { page, area, fields, docGeom: null, lastClip: '' };
+    notebookSnow = { page, area, canvas, docGeom: null, lastClip: '' };
     if (typeof win.ResizeObserver === 'function') {
       notebookSnowObserver = new win.ResizeObserver(scheduleNotebookClipMeasure);
       [page, area, header, toolbar].filter(Boolean).forEach(el => notebookSnowObserver.observe(el));
@@ -1290,9 +1344,9 @@
       rafActive: snowRaf !== 0,
       snowEnabled,
       surface,
-      dpr: snowSpriteDpr || Math.min(win.devicePixelRatio || 1, SNOW_CANVAS_MAX_DPR),
+      dpr: SNOW_CANVAS_MAX_DPR,
       fgCount: bucket.foreground.length,
-      bgCount: bucket.background.length,
+      bgCount: 0,
       fgDrawnCount: fgPoints.length,
       fgClip: surface === 'notebook' ? (notebookSnow?.lastClip || '') : 'viewport',
       fgPoints
@@ -1409,8 +1463,7 @@
 
     const dashboard = doc.getElementById('mainDashboard');
     if (dashboard) {
-      const backdrop = mountSnowBackdrop(dashboard, dashboard.firstChild);
-      dashboardSnowCanvases = mountSnowFields(dashboard, 'dashboard', backdrop.nextSibling);
+      dashboardSnowCanvas = mountSnowField(dashboard, 'dashboard');
     }
 
     const mainHeader = doc.getElementById('mainAppHeader');
@@ -1502,9 +1555,10 @@
     }
     stopSnowLoop();
     unbindSnowLifecycle();
-    clearSurfaceCanvases(dashboardSnowCanvases);
-    clearSurfaceCanvases(notebookSnow?.fields);
-    dashboardSnowCanvases = null;
+    clearSurfaceCanvas(dashboardSnowCanvas, 'dashboard');
+    clearSurfaceCanvas(notebookSnow?.canvas, 'notebook');
+    dashboardSnowCanvas = null;
+    lastSnowSurface = '';
     releaseNotebookSnow();
     footerObserver?.disconnect();
     footerObserver = null;
