@@ -1,8 +1,10 @@
 // Service Worker for Báo Cáo Ban DVKH - Nhựa Tiền Phong PWA
-const CACHE_NAME = 'baocao-dvkh-pwa-v337';
-const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v337';
+const CACHE_NAME = 'baocao-dvkh-pwa-v338';
+const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v338';
+const NOEL_AUDIO_CACHE = 'baocao-dvkh-noel-audio-v1';
 const NOEL_ASSET_PREFIX = '/assets/noel-window/v284/';
-const TET_RUNTIME_CACHE = 'baocao-dvkh-tet-v337';
+const NOEL_AUDIO_PREFIX = '/assets/noel-window/v284/audio/';
+const TET_RUNTIME_CACHE = 'baocao-dvkh-tet-v338';
 const TET_ASSET_PREFIX = '/assets/tet-interior/v1/';
 
 // Precache ONLY core app shell & default 365-day theme (Sắc Nước Ban Mai).
@@ -56,7 +58,7 @@ self.addEventListener('activate', (event) => {
       return Promise.all(
         keys.map((key) => {
           const isOldCore = key.startsWith('baocao-dvkh-pwa-') && key !== CACHE_NAME;
-          const isOldNoel = key.startsWith('baocao-dvkh-noel-') && key !== NOEL_RUNTIME_CACHE;
+          const isOldNoel = key.startsWith('baocao-dvkh-noel-') && key !== NOEL_RUNTIME_CACHE && key !== NOEL_AUDIO_CACHE;
           const isOldTet = key.startsWith('baocao-dvkh-tet-') && key !== TET_RUNTIME_CACHE;
           if (isOldCore || isOldNoel || isOldTet) {
             return caches.delete(key);
@@ -70,27 +72,143 @@ self.addEventListener('activate', (event) => {
 // Revalidate app files against the server instead of reusing a fresh HTTP-cache entry.
 const APP_ASSET_PATHS = new Set(STATIC_ASSETS.map((url) => new URL(url, self.location.href).pathname));
 
-async function serveRangeFromCachedResponse(cachedResponse, rangeHeader) {
-  const buf = await cachedResponse.arrayBuffer();
-  const total = buf.byteLength;
-  const match = /bytes=(\d*)-(\d*)/i.exec(rangeHeader || '');
-  if (!match) return cachedResponse;
-  const start = match[1] ? parseInt(match[1], 10) : 0;
-  const end = match[2] ? Math.min(total - 1, parseInt(match[2], 10)) : total - 1;
-  if (start > end || start >= total) {
-    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
+const inFlightAudioFetches = new Map();
+
+function isIfRangeSatisfied(cachedResponse, ifRangeHeader) {
+  if (!ifRangeHeader) return true;
+  const val = ifRangeHeader.trim();
+  if (!val) return true;
+  if (val.startsWith('"') || val.startsWith('W/"')) {
+    const etag = cachedResponse.headers.get('ETag');
+    return Boolean(etag && etag.trim() === val);
   }
-  const slice = buf.slice(start, end + 1);
+  const lastModified = cachedResponse.headers.get('Last-Modified');
+  if (!lastModified) return false;
+  const reqMs = Date.parse(val);
+  const resMs = Date.parse(lastModified);
+  return Number.isFinite(reqMs) && Number.isFinite(resMs) && resMs <= reqMs;
+}
+
+async function serveRangeFromCachedResponse(cachedResponse, rangeHeader, request = null) {
+  const blob = await cachedResponse.blob();
+  const total = blob.size;
+  const contentType = cachedResponse.headers.get('Content-Type') || blob.type || 'audio/mpeg';
+  const makeFullResponse = () => {
+    const headers = {
+      'Content-Type': contentType,
+      'Content-Length': String(total),
+      'Accept-Ranges': 'bytes'
+    };
+    const etag = cachedResponse.headers.get('ETag');
+    const lastModified = cachedResponse.headers.get('Last-Modified');
+    if (etag) headers['ETag'] = etag;
+    if (lastModified) headers['Last-Modified'] = lastModified;
+    return new Response(blob, { status: 200, statusText: 'OK', headers });
+  };
+
+  if (!rangeHeader) return makeFullResponse();
+  if (request && !isIfRangeSatisfied(cachedResponse, request.headers.get('if-range'))) {
+    return makeFullResponse();
+  }
+
+  const trimmed = String(rangeHeader).trim();
+  if (trimmed.includes(',')) return makeFullResponse();
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(trimmed);
+  if (!match || (match[1] === '' && match[2] === '')) return makeFullResponse();
+
+  let start;
+  let end;
+  if (match[1] === '') {
+    const suffixLen = parseInt(match[2], 10);
+    if (!Number.isFinite(suffixLen) || suffixLen <= 0 || total === 0) {
+      return new Response(null, {
+        status: 416,
+        statusText: 'Range Not Satisfiable',
+        headers: { 'Content-Range': `bytes */${total}` }
+      });
+    }
+    start = Math.max(0, total - suffixLen);
+    end = total - 1;
+  } else {
+    start = parseInt(match[1], 10);
+    end = match[2] !== '' ? parseInt(match[2], 10) : total - 1;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start >= total || start > end) {
+      return new Response(null, {
+        status: 416,
+        statusText: 'Range Not Satisfiable',
+        headers: { 'Content-Range': `bytes */${total}` }
+      });
+    }
+    end = Math.min(end, total - 1);
+  }
+
+  const slice = blob.slice(start, end + 1);
+  const headers = {
+    'Content-Type': contentType,
+    'Content-Range': `bytes ${start}-${end}/${total}`,
+    'Content-Length': String(slice.size),
+    'Accept-Ranges': 'bytes'
+  };
+  const etag = cachedResponse.headers.get('ETag');
+  const lastModified = cachedResponse.headers.get('Last-Modified');
+  if (etag) headers['ETag'] = etag;
+  if (lastModified) headers['Last-Modified'] = lastModified;
+
   return new Response(slice, {
     status: 206,
     statusText: 'Partial Content',
-    headers: {
-      'Content-Type': cachedResponse.headers.get('Content-Type') || 'audio/mpeg',
-      'Content-Range': `bytes ${start}-${end}/${total}`,
-      'Content-Length': String(slice.byteLength),
-      'Accept-Ranges': 'bytes'
-    }
+    headers
   });
+}
+
+async function handleNoelAudioRequest(event, request) {
+  const url = new URL(request.url);
+  url.hash = '';
+  const cacheKey = url.href;
+  const rangeHeader = request.headers.get('range');
+  const cache = await caches.open(NOEL_AUDIO_CACHE);
+
+  const cached = await cache.match(cacheKey, { ignoreSearch: false });
+  if (cached) {
+    return rangeHeader ? serveRangeFromCachedResponse(cached, rangeHeader, request) : cached;
+  }
+
+  let fetchPromise = inFlightAudioFetches.get(cacheKey);
+  if (!fetchPromise) {
+    fetchPromise = fetch(cacheKey, { method: 'GET', credentials: 'same-origin' })
+      .then((res) => {
+        if (res && res.status === 200 && res.type === 'basic') {
+          const forCache = res.clone();
+          if (event && typeof event.waitUntil === 'function') {
+            event.waitUntil(cache.put(cacheKey, forCache).catch(() => { }));
+          } else {
+            cache.put(cacheKey, forCache).catch(() => { });
+          }
+        }
+        return res;
+      })
+      .finally(() => {
+        if (inFlightAudioFetches.get(cacheKey) === fetchPromise) {
+          inFlightAudioFetches.delete(cacheKey);
+        }
+      });
+    inFlightAudioFetches.set(cacheKey, fetchPromise);
+  }
+
+  try {
+    const masterRes = await fetchPromise;
+    if (masterRes && masterRes.status === 200) {
+      const cloned = masterRes.clone();
+      return rangeHeader ? serveRangeFromCachedResponse(cloned, rangeHeader, request) : cloned;
+    }
+    return masterRes;
+  } catch (e) {
+    const fallback = await cache.match(cacheKey, { ignoreSearch: false });
+    if (fallback) {
+      return rangeHeader ? serveRangeFromCachedResponse(fallback, rangeHeader, request) : fallback;
+    }
+    return new Response('', { status: 503, statusText: 'Offline' });
+  }
 }
 
 async function handleSeasonalRuntimeRequest(request, cacheName) {
@@ -105,7 +223,7 @@ async function handleSeasonalRuntimeRequest(request, cacheName) {
       }
     } catch (e) { }
     const cachedFull = await cache.match(request.url, { ignoreSearch: true });
-    if (cachedFull) return serveRangeFromCachedResponse(cachedFull, rangeHeader);
+    if (cachedFull) return serveRangeFromCachedResponse(cachedFull, rangeHeader, request);
     return new Response('', { status: 503, statusText: 'Offline' });
   }
 
@@ -127,6 +245,10 @@ self.addEventListener('fetch', (event) => {
   }
 
   const requestUrl = new URL(event.request.url);
+  if (requestUrl.origin === self.location.origin && requestUrl.pathname.includes(NOEL_AUDIO_PREFIX)) {
+    event.respondWith(handleNoelAudioRequest(event, event.request));
+    return;
+  }
   if (requestUrl.origin === self.location.origin && requestUrl.pathname.includes(NOEL_ASSET_PREFIX)) {
     event.respondWith(handleSeasonalRuntimeRequest(event.request, NOEL_RUNTIME_CACHE));
     return;

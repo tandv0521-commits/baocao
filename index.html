@@ -67,13 +67,13 @@
               var tiCss = document.createElement('link');
               tiCss.id = 'tetInteriorCss';
               tiCss.rel = 'stylesheet';
-              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=337';
+              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=338';
               headEl.appendChild(tiCss);
             }
             if (!document.getElementById('tetInteriorJs')) {
               var tiJs = document.createElement('script');
               tiJs.id = 'tetInteriorJs';
-              tiJs.src = 'assets/tet-interior/v1/tet-interior.js?r=337';
+              tiJs.src = 'assets/tet-interior/v1/tet-interior.js?r=338';
               tiJs.defer = true;
               headEl.appendChild(tiJs);
             }
@@ -88,13 +88,13 @@
             var niCss = document.createElement('link');
             niCss.id = 'noelInteriorCss';
             niCss.rel = 'stylesheet';
-            niCss.href = 'assets/noel-window/v284/noel-interior.css?r=337';
+            niCss.href = 'assets/noel-window/v284/noel-interior.css?r=338';
             headEl.appendChild(niCss);
           }
           if (!document.getElementById('noelInteriorJs')) {
             var niJs = document.createElement('script');
             niJs.id = 'noelInteriorJs';
-            niJs.src = 'assets/noel-window/v284/noel-interior.js?r=337';
+            niJs.src = 'assets/noel-window/v284/noel-interior.js?r=338';
             niJs.defer = true;
             headEl.appendChild(niJs);
           }
@@ -144,7 +144,7 @@
 
         var js = document.createElement('script');
         js.id = 'noelWindowJs';
-        js.src = base + '/noel-window.js?r=295';
+        js.src = base + '/noel-window.js?r=338';
         js.defer = true;
         head.appendChild(js);
 
@@ -190,8 +190,12 @@
       var _hadSWController = Boolean(navigator.serviceWorker.controller);
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         if (_hadSWController && !window._swRefreshing) {
-          window._swRefreshing = true;
-          window.location.reload();
+          if (window.NoelAudioController && typeof window.NoelAudioController.isWanted === 'function' && window.NoelAudioController.isWanted()) {
+            window._swReloadDeferredForAudio = true;
+          } else {
+            window._swRefreshing = true;
+            window.location.reload();
+          }
         }
         _hadSWController = true;
       });
@@ -13706,12 +13710,384 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     const NOEL_WINDOW_VERSION = 'v284';
     const NOEL_WINDOW_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.css?r=295';
-    const NOEL_WINDOW_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.js?r=295';
-    const NOEL_INTERIOR_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.css?r=337';
-    const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=337';
+    const NOEL_WINDOW_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.js?r=338';
+    const NOEL_INTERIOR_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.css?r=338';
+    const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=338';
+    const NOEL_AUDIO_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/audio/jingle-bells.mp3?r=338';
     const TET_INTERIOR_VERSION = 'v1';
-    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=337';
-    const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=337';
+    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=338';
+    const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=338';
+
+    (function installNoelAudioController(win, doc) {
+      if (!win || !doc || win.NoelAudioController) return;
+      const TARGET_VOLUME = 0.28;
+      const FADE_IN_MS = 210;
+      const FADE_OUT_MS = 150;
+      const subscribers = new Set();
+
+      let wanted = false;
+      let status = 'paused'; // 'paused' | 'loading' | 'playing' | 'waiting'
+      let opSeq = 0;
+      let currentGain = 0;
+      let audioEl = null;
+      let audioCtx = null;
+      let mediaSource = null;
+      let gainNode = null;
+      let useWebAudio = false;
+      let webAudioProbed = false;
+      let volumeRaf = 0;
+      let pauseTimer = 0;
+
+      function cancelFades() {
+        if (volumeRaf && typeof win.cancelAnimationFrame === 'function') {
+          win.cancelAnimationFrame(volumeRaf);
+        }
+        volumeRaf = 0;
+        if (pauseTimer) {
+          clearTimeout(pauseTimer);
+          pauseTimer = 0;
+        }
+      }
+
+      function getState() {
+        return {
+          wanted,
+          status,
+          playing: status === 'playing',
+          loading: status === 'loading' || status === 'waiting',
+          hasAudio: Boolean(audioEl),
+          currentTime: audioEl && Number.isFinite(audioEl.currentTime) ? audioEl.currentTime : 0
+        };
+      }
+
+      function notify() {
+        const snapshot = getState();
+        subscribers.forEach(fn => {
+          try { fn(snapshot); } catch (e) { }
+        });
+      }
+
+      function subscribe(fn) {
+        if (typeof fn !== 'function') return () => {};
+        subscribers.add(fn);
+        try { fn(getState()); } catch (e) { }
+        return () => { subscribers.delete(fn); };
+      }
+
+      function isNoelThemeStillActive() {
+        const ls = doc.getElementById('loginScreen');
+        const loginVisibleNoel = Boolean(ls && !ls.classList.contains('hidden') && ls.getAttribute('data-login-theme') === 'noel-advent');
+        const interiorNoel = Boolean(
+          (doc.body && doc.body.dataset && doc.body.dataset.interiorTheme === 'noel-advent') ||
+          (doc.documentElement && doc.documentElement.dataset && doc.documentElement.dataset.interiorTheme === 'noel-advent')
+        );
+        return loginVisibleNoel || interiorNoel;
+      }
+
+      function applyGainImmediate(val) {
+        const clamped = Math.max(0, Math.min(1, Number(val) || 0));
+        currentGain = clamped;
+        if (useWebAudio && gainNode && audioCtx) {
+          const now = audioCtx.currentTime;
+          try {
+            gainNode.gain.cancelScheduledValues(now);
+            gainNode.gain.setValueAtTime(clamped, now);
+          } catch (e) { }
+          if (audioEl) audioEl.volume = 1;
+        } else if (audioEl) {
+          audioEl.volume = clamped;
+        }
+      }
+
+      function rampGain(toValue, durationMs, seq, onDone) {
+        cancelFades();
+        const target = Math.max(0, Math.min(1, Number(toValue) || 0));
+        const dur = Math.max(0, Number(durationMs) || 0);
+        if (dur <= 10 || Math.abs(currentGain - target) < 0.004) {
+          applyGainImmediate(target);
+          if (typeof onDone === 'function') onDone();
+          return;
+        }
+
+        if (useWebAudio && gainNode && audioCtx && audioCtx.state === 'running') {
+          const now = audioCtx.currentTime;
+          try {
+            const liveVal = Number.isFinite(gainNode.gain.value) ? gainNode.gain.value : currentGain;
+            gainNode.gain.cancelScheduledValues(now);
+            gainNode.gain.setValueAtTime(liveVal, now);
+            gainNode.gain.linearRampToValueAtTime(target, now + dur / 1000);
+            currentGain = target;
+            if (typeof onDone === 'function') {
+              pauseTimer = setTimeout(() => {
+                pauseTimer = 0;
+                if (seq === opSeq) onDone();
+              }, dur + 16);
+            }
+            return;
+          } catch (e) { }
+        }
+
+        const startVal = currentGain;
+        const startTime = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        if (typeof win.requestAnimationFrame !== 'function') {
+          applyGainImmediate(target);
+          if (typeof onDone === 'function') onDone();
+          return;
+        }
+        const tick = (nowTs) => {
+          if (seq !== opSeq) { volumeRaf = 0; return; }
+          const t = Math.min(1, Math.max(0, (nowTs - startTime) / dur));
+          applyGainImmediate(startVal + (target - startVal) * t);
+          if (t < 1) {
+            volumeRaf = win.requestAnimationFrame(tick);
+          } else {
+            volumeRaf = 0;
+            if (typeof onDone === 'function') onDone();
+          }
+        };
+        volumeRaf = win.requestAnimationFrame(tick);
+      }
+
+      function maybeUpgradeToWebAudio(el) {
+        if (webAudioProbed || !el || !/^https?:$/i.test(win.location.protocol)) return;
+        webAudioProbed = true;
+        const Ctx = win.AudioContext || win.webkitAudioContext;
+        if (typeof Ctx !== 'function') return;
+        try {
+          const ctx = new Ctx();
+          const finishConnect = () => {
+            if (!audioEl || audioEl !== el || ctx.state !== 'running') {
+              try { if (ctx.state !== 'closed') ctx.close(); } catch (e) { }
+              return;
+            }
+            try {
+              const srcNode = ctx.createMediaElementSource(el);
+              const gNode = ctx.createGain();
+              gNode.gain.setValueAtTime(currentGain, ctx.currentTime);
+              srcNode.connect(gNode);
+              gNode.connect(ctx.destination);
+              audioCtx = ctx;
+              mediaSource = srcNode;
+              gainNode = gNode;
+              useWebAudio = true;
+              el.volume = 1;
+              if (wanted) {
+                rampGain(TARGET_VOLUME, FADE_IN_MS, opSeq);
+              }
+            } catch (e) {
+              useWebAudio = false;
+            }
+          };
+          if (ctx.state === 'running') {
+            finishConnect();
+          } else if (typeof ctx.resume === 'function') {
+            ctx.resume().then(finishConnect, () => {
+              try { if (ctx.state !== 'closed') ctx.close(); } catch (e) { }
+            });
+          }
+        } catch (e) { }
+      }
+
+      function ensureAudioElement() {
+        if (audioEl) return audioEl;
+        const el = new Audio();
+        el.preload = 'none';
+        el.loop = true;
+        el.playsInline = true;
+        el.volume = 0;
+        el.src = NOEL_AUDIO_SRC;
+
+        el.addEventListener('loadstart', () => {
+          if (audioEl !== el || !wanted) return;
+          if (status === 'paused') { status = 'loading'; notify(); }
+        });
+        el.addEventListener('waiting', () => {
+          if (audioEl !== el || !wanted) return;
+          if (status !== 'waiting') { status = 'waiting'; notify(); }
+        });
+        el.addEventListener('stalled', () => {
+          if (audioEl !== el || !wanted || el.paused) return;
+          if (el.readyState < 3 && status !== 'waiting') { status = 'waiting'; notify(); }
+        });
+        el.addEventListener('playing', () => {
+          if (audioEl !== el || !wanted) return;
+          status = 'playing';
+          rampGain(TARGET_VOLUME, FADE_IN_MS, opSeq);
+          notify();
+        });
+        el.addEventListener('pause', () => {
+          if (audioEl !== el) return;
+          cancelFades();
+          status = 'paused';
+          notify();
+        });
+        el.addEventListener('error', () => {
+          if (audioEl !== el) return;
+          cancelFades();
+          opSeq += 1;
+          wanted = false;
+          status = 'paused';
+          applyGainImmediate(0);
+          notify();
+        });
+
+        audioEl = el;
+        return el;
+      }
+
+      function play() {
+        const seq = ++opSeq;
+        cancelFades();
+        wanted = true;
+        const el = ensureAudioElement();
+        status = (!el.paused && el.readyState >= 2) ? 'playing' : 'loading';
+        notify();
+
+        if (!useWebAudio) {
+          maybeUpgradeToWebAudio(el);
+        } else if (audioCtx && audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
+          try { audioCtx.resume().catch(() => { }); } catch (e) { }
+        }
+
+        let playPromise;
+        try {
+          playPromise = el.play();
+        } catch (err) {
+          if (seq === opSeq) {
+            wanted = false;
+            status = 'paused';
+            applyGainImmediate(0);
+            notify();
+          }
+          return Promise.resolve({ ok: false, error: err });
+        }
+
+        rampGain(TARGET_VOLUME, FADE_IN_MS, seq);
+
+        if (playPromise && typeof playPromise.then === 'function') {
+          return playPromise.then(() => {
+            if (seq === opSeq && wanted) {
+              status = 'playing';
+              notify();
+            }
+            return { ok: true };
+          }, (err) => {
+            if (seq === opSeq) {
+              cancelFades();
+              wanted = false;
+              status = 'paused';
+              applyGainImmediate(0);
+              notify();
+            }
+            return { ok: false, error: err };
+          });
+        }
+        return Promise.resolve({ ok: true });
+      }
+
+      function pause(options = {}) {
+        const keepIntent = Boolean(options && options.keepIntent);
+        const immediate = Boolean(options && options.immediate);
+        const seq = ++opSeq;
+        if (!keepIntent) wanted = false;
+        if (!audioEl) {
+          cancelFades();
+          status = 'paused';
+          notify();
+          return Promise.resolve({ ok: true });
+        }
+        const finalizePause = () => {
+          if (seq !== opSeq) return;
+          try { if (audioEl) audioEl.pause(); } catch (e) { }
+          status = 'paused';
+          notify();
+        };
+        if (immediate || audioEl.paused) {
+          cancelFades();
+          applyGainImmediate(0);
+          finalizePause();
+          return Promise.resolve({ ok: true });
+        }
+        rampGain(0, FADE_OUT_MS, seq, finalizePause);
+        notify();
+        return Promise.resolve({ ok: true });
+      }
+
+      function stopAndRelease(options = {}) {
+        const immediate = Boolean(options && options.immediate);
+        const seq = ++opSeq;
+        wanted = false;
+        const cleanup = () => {
+          if (seq !== opSeq) return;
+          cancelFades();
+          const el = audioEl;
+          audioEl = null;
+          mediaSource = null;
+          gainNode = null;
+          useWebAudio = false;
+          webAudioProbed = false;
+          currentGain = 0;
+          status = 'paused';
+          if (el) {
+            try {
+              el.pause();
+              el.removeAttribute('src');
+              el.load();
+            } catch (e) { }
+          }
+          if (audioCtx) {
+            const ctx = audioCtx;
+            audioCtx = null;
+            try { if (ctx.state !== 'closed') ctx.close().catch(() => { }); } catch (e) { }
+          }
+          notify();
+        };
+        if (!audioEl || immediate || audioEl.paused) {
+          cleanup();
+          return;
+        }
+        rampGain(0, FADE_OUT_MS, seq, cleanup);
+        notify();
+      }
+
+      function toggle() {
+        return wanted ? pause() : play();
+      }
+
+      doc.addEventListener('visibilitychange', () => {
+        if (doc.hidden) {
+          if (audioEl && !audioEl.paused) {
+            pause({ keepIntent: true, immediate: false });
+          }
+        } else if (wanted && isNoelThemeStillActive()) {
+          play();
+        }
+      });
+
+      win.addEventListener('pagehide', () => {
+        if (audioEl && !audioEl.paused) {
+          pause({ keepIntent: true, immediate: true });
+        }
+      });
+
+      win.addEventListener('pageshow', (ev) => {
+        if (ev && ev.persisted && wanted && !doc.hidden && isNoelThemeStillActive()) {
+          play();
+        }
+      });
+
+      win.NoelAudioController = Object.freeze({
+        play,
+        pause,
+        toggle,
+        stopAndRelease,
+        subscribe,
+        getState,
+        isWanted: () => wanted,
+        isPlaying: () => status === 'playing',
+        getAudioElement: () => audioEl
+      });
+    })(typeof window !== 'undefined' ? window : null, typeof document !== 'undefined' ? document : null);
     let _noelAdventSecondTimer = null;
     let _noelWindowScriptLoading = false;
     let _noelInteriorScriptLoading = false;
@@ -13840,8 +14216,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const wantNoel = resolved === 'noel-advent';
       const wantTet = resolved === 'tet-2027-c';
 
-      if (!wantNoel && typeof window !== 'undefined' && window.NoelInteriorTheme && typeof window.NoelInteriorTheme.unmount === 'function') {
-        window.NoelInteriorTheme.unmount();
+      if (!wantNoel) {
+        if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.stopAndRelease === 'function') {
+          window.NoelAudioController.stopAndRelease();
+        }
+        if (typeof window !== 'undefined' && window.NoelInteriorTheme && typeof window.NoelInteriorTheme.unmount === 'function') {
+          window.NoelInteriorTheme.unmount();
+        }
       }
       if (!wantTet && typeof window !== 'undefined' && window.TetInteriorTheme && typeof window.TetInteriorTheme.unmount === 'function') {
         window.TetInteriorTheme.unmount();
@@ -25945,7 +26326,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       cachedDeptsDetailed = null;
       adminManageUsersCache = null;
 
-      // 2. Dọn sạch toàn bộ polling & Realtime channels khi rời Dashboard
+      // 2. Dọn sạch toàn bộ polling, nhạc Noel & Realtime channels khi rời Dashboard
+      if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.stopAndRelease === 'function') {
+        window.NoelAudioController.stopAndRelease();
+      }
       stopDashboardBackgroundSync();
       if (typeof resetPersonalWorkspaceLoginReminderState === 'function') {
         resetPersonalWorkspaceLoginReminderState({ hideNotebookToast: true });
@@ -54549,6 +54933,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (typeof exitLoginThemePreview === 'function') exitLoginThemePreview(true);
       if (typeof disposePeriodClosingNotice === 'function') {
         try { disposePeriodClosingNotice(); } catch (e) { }
+      }
+      if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.stopAndRelease === 'function') {
+        window.NoelAudioController.stopAndRelease();
       }
       if (typeof stopDashboardBackgroundSync === 'function') {
         stopDashboardBackgroundSync();
