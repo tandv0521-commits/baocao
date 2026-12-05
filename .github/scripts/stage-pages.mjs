@@ -63,6 +63,7 @@ const ASSETS_ALLOWLIST = [
   // Tet 2027 interior dynamic theme (v1)
   'assets/tet-interior/v1/tet-interior.css',
   'assets/tet-interior/v1/tet-interior.js',
+  'assets/tet-interior/v1/tet-wish-card-pa3c.webp',
 
   // Default 365-day theme (Sac Nuoc Ban Mai) plates & preview
   'assets/tailwind.generated.css',
@@ -98,6 +99,9 @@ const NOEL_REQUIRED_DYNAMIC_ASSETS = [
 const TET_REQUIRED_DYNAMIC_ASSETS = [
   'assets/tet-interior/v1/tet-interior.css',
   'assets/tet-interior/v1/tet-interior.js',
+  'assets/tet-interior/v1/tet-wish-card-pa3c.webp',
+  'assets/noel-window/v284/font/cormorant-garamond-600-latin.woff2',
+  'assets/noel-window/v284/font/cormorant-garamond-600-vietnamese.woff2',
 ];
 
 const FORBIDDEN_PATTERNS = [
