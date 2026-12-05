@@ -1,11 +1,13 @@
 // Service Worker for Báo Cáo Ban DVKH - Nhựa Tiền Phong PWA
-const CACHE_NAME = 'baocao-dvkh-pwa-v342';
-const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v342';
+const CACHE_NAME = 'baocao-dvkh-pwa-v345';
+const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v344';
 const NOEL_AUDIO_CACHE = 'baocao-dvkh-noel-audio-v1';
 const NOEL_ASSET_PREFIX = '/assets/noel-window/v284/';
 const NOEL_AUDIO_PREFIX = '/assets/noel-window/v284/audio/';
-const TET_RUNTIME_CACHE = 'baocao-dvkh-tet-v342';
+const TET_RUNTIME_CACHE = 'baocao-dvkh-tet-v345';
+const TET_AUDIO_CACHE = 'baocao-dvkh-tet-audio-v1';
 const TET_ASSET_PREFIX = '/assets/tet-interior/v1/';
+const TET_AUDIO_PREFIX = '/assets/tet-interior/v1/audio/';
 
 // Precache ONLY core app shell & default 365-day theme (Sắc Nước Ban Mai).
 // Noel Window assets load lazily via NOEL_RUNTIME_CACHE so default users fetch 0 KiB of Christmas files.
@@ -59,7 +61,7 @@ self.addEventListener('activate', (event) => {
         keys.map((key) => {
           const isOldCore = key.startsWith('baocao-dvkh-pwa-') && key !== CACHE_NAME;
           const isOldNoel = key.startsWith('baocao-dvkh-noel-') && key !== NOEL_RUNTIME_CACHE && key !== NOEL_AUDIO_CACHE;
-          const isOldTet = key.startsWith('baocao-dvkh-tet-') && key !== TET_RUNTIME_CACHE;
+          const isOldTet = key.startsWith('baocao-dvkh-tet-') && key !== TET_RUNTIME_CACHE && key !== TET_AUDIO_CACHE;
           if (isOldCore || isOldNoel || isOldTet) {
             return caches.delete(key);
           }
@@ -161,12 +163,12 @@ async function serveRangeFromCachedResponse(cachedResponse, rangeHeader, request
   });
 }
 
-async function handleNoelAudioRequest(event, request) {
+async function handleThemeAudioRequest(event, request, cacheName = NOEL_AUDIO_CACHE) {
   const url = new URL(request.url);
   url.hash = '';
   const cacheKey = url.href;
   const rangeHeader = request.headers.get('range');
-  const cache = await caches.open(NOEL_AUDIO_CACHE);
+  const cache = await caches.open(cacheName);
 
   const cached = await cache.match(cacheKey, { ignoreSearch: false });
   if (cached) {
@@ -195,6 +197,18 @@ async function handleNoelAudioRequest(event, request) {
     inFlightAudioFetches.set(cacheKey, fetchPromise);
   }
 
+  if (rangeHeader) {
+    try {
+      const rangeRes = await fetch(request);
+      if (rangeRes && (rangeRes.status === 200 || rangeRes.status === 206 || rangeRes.status === 416)) {
+        if (event && typeof event.waitUntil === 'function') {
+          event.waitUntil(fetchPromise.catch(() => { }));
+        }
+        return rangeRes;
+      }
+    } catch (e) { }
+  }
+
   try {
     const masterRes = await fetchPromise;
     if (masterRes && masterRes.status === 200) {
@@ -211,7 +225,7 @@ async function handleNoelAudioRequest(event, request) {
   }
 }
 
-async function handleSeasonalRuntimeRequest(request, cacheName) {
+async function handleSeasonalRuntimeRequest(event, request, cacheName) {
   const cache = await caches.open(cacheName);
   const rangeHeader = request.headers.get('range');
 
@@ -233,7 +247,10 @@ async function handleSeasonalRuntimeRequest(request, cacheName) {
   }
   const netRes = await fetch(request);
   if (netRes && netRes.status === 200 && netRes.type === 'basic') {
-    cache.put(request, netRes.clone()).catch(() => { });
+    const putPromise = cache.put(request, netRes.clone()).catch(() => { });
+    if (event && typeof event.waitUntil === 'function') {
+      event.waitUntil(putPromise);
+    }
   }
   return netRes;
 }
@@ -246,15 +263,19 @@ self.addEventListener('fetch', (event) => {
 
   const requestUrl = new URL(event.request.url);
   if (requestUrl.origin === self.location.origin && requestUrl.pathname.includes(NOEL_AUDIO_PREFIX)) {
-    event.respondWith(handleNoelAudioRequest(event, event.request));
+    event.respondWith(handleThemeAudioRequest(event, event.request, NOEL_AUDIO_CACHE));
     return;
   }
   if (requestUrl.origin === self.location.origin && requestUrl.pathname.includes(NOEL_ASSET_PREFIX)) {
-    event.respondWith(handleSeasonalRuntimeRequest(event.request, NOEL_RUNTIME_CACHE));
+    event.respondWith(handleSeasonalRuntimeRequest(event, event.request, NOEL_RUNTIME_CACHE));
+    return;
+  }
+  if (requestUrl.origin === self.location.origin && requestUrl.pathname.includes(TET_AUDIO_PREFIX) && requestUrl.pathname.toLowerCase().endsWith('.mp3')) {
+    event.respondWith(handleThemeAudioRequest(event, event.request, TET_AUDIO_CACHE));
     return;
   }
   if (requestUrl.origin === self.location.origin && requestUrl.pathname.includes(TET_ASSET_PREFIX)) {
-    event.respondWith(handleSeasonalRuntimeRequest(event.request, TET_RUNTIME_CACHE));
+    event.respondWith(handleSeasonalRuntimeRequest(event, event.request, TET_RUNTIME_CACHE));
     return;
   }
 

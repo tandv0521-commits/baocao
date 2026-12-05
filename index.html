@@ -67,13 +67,13 @@
               var tiCss = document.createElement('link');
               tiCss.id = 'tetInteriorCss';
               tiCss.rel = 'stylesheet';
-              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=342';
+              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=345';
               headEl.appendChild(tiCss);
             }
             if (!document.getElementById('tetInteriorJs')) {
               var tiJs = document.createElement('script');
               tiJs.id = 'tetInteriorJs';
-              tiJs.src = 'assets/tet-interior/v1/tet-interior.js?r=341';
+              tiJs.src = 'assets/tet-interior/v1/tet-interior.js?r=345';
               tiJs.defer = true;
               headEl.appendChild(tiJs);
             }
@@ -13749,6 +13749,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       } catch (e) { }
       return new Date();
     }
+    if (typeof window !== 'undefined') window.getAppCurrentNow = getAppCurrentNow;
 
     function getTet2027PhaseInfo(nowDate = getAppCurrentNow()) {
       const dt = (nowDate instanceof Date) ? nowDate : new Date(nowDate);
@@ -13800,8 +13801,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=341';
     const NOEL_AUDIO_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/audio/jingle-bells.mp3?r=338';
     const TET_INTERIOR_VERSION = 'v1';
-    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=342';
-    const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=341';
+    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=345';
+    const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=345';
+    // Đặt file MP3 Tết vào assets/tet-interior/v1/audio/ rồi điền đường dẫn vào TET_AUDIO_SRC (ví dụ: 'assets/tet-interior/v1/audio/nhac-tet.mp3?r=1')
+    const TET_AUDIO_SRC = '';
 
     (function installNoelAudioController(win, doc) {
       if (!win || !doc || win.NoelAudioController) return;
@@ -14320,6 +14323,533 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         getAudioElement: () => audioEl
       });
     })(typeof window !== 'undefined' ? window : null, typeof document !== 'undefined' ? document : null);
+
+    (function installTetAudioController(win, doc) {
+      if (!win || !doc || win.TetAudioController) return;
+      const TARGET_VOLUME = 0.28;
+      const FADE_IN_MS = 210;
+      const FADE_OUT_MS = 150;
+      const MUSIC_STORAGE_KEY = 'baocao_tet_music_enabled_v1';
+      const SILENT_WAV_DATA_URI = 'data:audio/wav;base64,UklGRkQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
+      const subscribers = new Set();
+
+      const getSourceUrl = () => String(typeof TET_AUDIO_SRC === 'string' ? TET_AUDIO_SRC : '').trim();
+      const isReady = () => Boolean(getSourceUrl());
+
+      let wanted = false;
+      let status = isReady() ? 'paused' : 'unconfigured'; // 'unconfigured' | 'paused' | 'loading' | 'playing' | 'waiting' | 'blocked' | 'error'
+      let opSeq = 0;
+      let autoUnlockPending = false;
+      let unlockAttemptInFlight = false;
+      let pendingEntryAutoPlay = false;
+      let priming = false;
+      let primeToken = 0;
+      let unlockDetach = null;
+      let currentGain = 0;
+      let audioEl = null;
+      let volumeRaf = 0;
+      let fadeFallbackTimer = 0;
+
+      function isMobileOrTabletStaticClient() {
+        try {
+          if (typeof isMobileOrTabletClient === 'function') return Boolean(isMobileOrTabletClient());
+          if (win && typeof win.isMobileOrTabletClient === 'function') return Boolean(win.isMobileOrTabletClient());
+          if (doc && doc.documentElement && doc.documentElement.getAttribute('data-device-motion') === 'static') return true;
+        } catch (e) { }
+        return false;
+      }
+
+      function readMusicPref() {
+        if (!isReady() || isMobileOrTabletStaticClient()) return false;
+        try {
+          return win.localStorage.getItem(MUSIC_STORAGE_KEY) !== 'false';
+        } catch (e) {
+          return true;
+        }
+      }
+
+      function writeMusicPref(enabled) {
+        if (!isReady() || isMobileOrTabletStaticClient()) return;
+        try {
+          win.localStorage.setItem(MUSIC_STORAGE_KEY, String(Boolean(enabled)));
+        } catch (e) { }
+      }
+
+      function clearAutoUnlockListeners() {
+        autoUnlockPending = false;
+        unlockAttemptInFlight = false;
+        if (typeof unlockDetach === 'function') {
+          try { unlockDetach(); } catch (e) { }
+          unlockDetach = null;
+        }
+      }
+
+      function isAutoplayBlockedError(err) {
+        if (!err) return false;
+        const name = String(err.name || '');
+        const msg = String(err.message || err || '');
+        return name === 'NotAllowedError' || /notallowed|gesture|interact|autoplay|user activation/i.test(msg);
+      }
+
+      function isTetThemeStillActive() {
+        const ls = doc.getElementById('loginScreen');
+        const loginVisibleTet = Boolean(ls && !ls.classList.contains('hidden') && ls.getAttribute('data-login-theme') === 'tet-2027-c');
+        const interiorTet = Boolean(
+          (doc.body && doc.body.dataset && doc.body.dataset.interiorTheme === 'tet-2027-c') ||
+          (doc.documentElement && doc.documentElement.dataset && doc.documentElement.dataset.interiorTheme === 'tet-2027-c')
+        );
+        return loginVisibleTet || interiorTet;
+      }
+
+      function isDashboardReadyTet() {
+        if (!isTetThemeStillActive()) return false;
+        const dash = doc.getElementById('mainDashboard');
+        if (!dash || dash.classList.contains('hidden')) return false;
+        const ls = doc.getElementById('loginScreen');
+        if (ls && !ls.classList.contains('hidden')) return false;
+        return true;
+      }
+
+      function cancelFades() {
+        if (volumeRaf && typeof win.cancelAnimationFrame === 'function') {
+          win.cancelAnimationFrame(volumeRaf);
+        }
+        volumeRaf = 0;
+        if (fadeFallbackTimer) {
+          clearTimeout(fadeFallbackTimer);
+          fadeFallbackTimer = 0;
+        }
+      }
+
+      function getState() {
+        const ready = isReady();
+        return {
+          ready,
+          wanted: ready ? wanted : false,
+          status: ready ? status : 'unconfigured',
+          playing: ready && status === 'playing',
+          loading: ready && (status === 'loading' || status === 'waiting'),
+          blocked: ready && status === 'blocked',
+          error: ready && status === 'error',
+          primed: Boolean(priming),
+          hasAudio: Boolean(audioEl),
+          currentTime: audioEl && Number.isFinite(audioEl.currentTime) ? audioEl.currentTime : 0
+        };
+      }
+
+      function notify() {
+        const snapshot = getState();
+        subscribers.forEach(fn => {
+          try { fn(snapshot); } catch (e) { }
+        });
+      }
+
+      function subscribe(fn) {
+        if (typeof fn !== 'function') return () => {};
+        subscribers.add(fn);
+        try { fn(getState()); } catch (e) { }
+        return () => { subscribers.delete(fn); };
+      }
+
+      function applyGainImmediate(val) {
+        const clamped = Math.max(0, Math.min(1, Number(val) || 0));
+        currentGain = clamped;
+        if (audioEl) audioEl.volume = clamped;
+      }
+
+      function rampGain(toValue, durationMs, seq, onDone) {
+        cancelFades();
+        const target = Math.max(0, Math.min(1, Number(toValue) || 0));
+        const dur = Math.max(0, Number(durationMs) || 0);
+        if (dur <= 10 || doc.hidden || typeof win.requestAnimationFrame !== 'function' || Math.abs(currentGain - target) < 0.004) {
+          applyGainImmediate(target);
+          if (typeof onDone === 'function') onDone();
+          return;
+        }
+        const startVal = currentGain;
+        const startTime = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        let finished = false;
+        const finishFade = () => {
+          if (finished) return;
+          finished = true;
+          cancelFades();
+          if (seq !== opSeq) return;
+          applyGainImmediate(target);
+          if (typeof onDone === 'function') onDone();
+        };
+        fadeFallbackTimer = setTimeout(finishFade, dur + 80);
+        const tick = (nowTs) => {
+          if (finished || seq !== opSeq) { volumeRaf = 0; return; }
+          const t = Math.min(1, Math.max(0, (nowTs - startTime) / dur));
+          applyGainImmediate(startVal + (target - startVal) * t);
+          if (t < 1) {
+            volumeRaf = win.requestAnimationFrame(tick);
+          } else {
+            finishFade();
+          }
+        };
+        volumeRaf = win.requestAnimationFrame(tick);
+      }
+
+      function ensureAudioElement(forPrime = false) {
+        if (audioEl) return audioEl;
+        const srcUrl = getSourceUrl();
+        const el = new Audio();
+        el.preload = 'none';
+        el.loop = !forPrime;
+        el.playsInline = true;
+        el.muted = false;
+        el.volume = 0;
+        if (!forPrime && srcUrl) {
+          el.src = srcUrl;
+          el.setAttribute('data-tet-track', srcUrl);
+        }
+
+        el.addEventListener('loadstart', () => {
+          if (audioEl !== el || priming || !wanted) return;
+          if (status === 'paused' || status === 'blocked' || status === 'error') { status = 'loading'; notify(); }
+        });
+        el.addEventListener('waiting', () => {
+          if (audioEl !== el || priming || !wanted) return;
+          if (status !== 'waiting') { status = 'waiting'; notify(); }
+        });
+        el.addEventListener('stalled', () => {
+          if (audioEl !== el || priming || !wanted || el.paused) return;
+          if (el.readyState < 3 && status !== 'waiting') { status = 'waiting'; notify(); }
+        });
+        el.addEventListener('playing', () => {
+          if (audioEl !== el || priming || !wanted) return;
+          status = 'playing';
+          clearAutoUnlockListeners();
+          if (currentGain < TARGET_VOLUME - 0.01 && !volumeRaf) {
+            rampGain(TARGET_VOLUME, FADE_IN_MS, opSeq);
+          }
+          notify();
+        });
+        el.addEventListener('pause', () => {
+          if (audioEl !== el || priming || status === 'blocked') return;
+          cancelFades();
+          status = 'paused';
+          notify();
+        });
+        el.addEventListener('error', () => {
+          if (audioEl !== el || priming) return;
+          cancelFades();
+          opSeq += 1;
+          wanted = false;
+          unlockAttemptInFlight = false;
+          status = 'error';
+          applyGainImmediate(0);
+          notify();
+        });
+
+        audioEl = el;
+        return el;
+      }
+
+      function armAutoUnlockListeners() {
+        if (!isReady() || unlockDetach || !readMusicPref()) return;
+        autoUnlockPending = true;
+        unlockAttemptInFlight = false;
+        const onUnlockGesture = (ev) => {
+          if (ev && ev.isTrusted === false) return;
+          if (ev && ev.type === 'pointerdown' && ev.pointerType && ev.pointerType !== 'mouse') return;
+          if (ev && ev.type === 'keydown' && ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Escape'].includes(ev.key)) return;
+          const target = ev && ev.target;
+          if (target && typeof target.closest === 'function' && target.closest('.ti-music-toggle')) return;
+          if (unlockAttemptInFlight || doc.hidden || !readMusicPref() || wanted || !isTetThemeStillActive()) return;
+          unlockAttemptInFlight = true;
+          play({ isAutoPlay: true, userInitiated: false, fromUnlockGesture: true });
+        };
+        const opts = { capture: true, passive: true };
+        win.addEventListener('click', onUnlockGesture, opts);
+        win.addEventListener('keydown', onUnlockGesture, opts);
+        win.addEventListener('pointerdown', onUnlockGesture, opts);
+        unlockDetach = () => {
+          win.removeEventListener('click', onUnlockGesture, opts);
+          win.removeEventListener('keydown', onUnlockGesture, opts);
+          win.removeEventListener('pointerdown', onUnlockGesture, opts);
+        };
+      }
+
+      function primeOnUserGesture(token = 1) {
+        if (!isReady()) return { ok: false, skipped: true, reason: 'unconfigured' };
+        if (isMobileOrTabletStaticClient()) return { ok: false, skipped: true, reason: 'mobile-static' };
+        if (wanted || !readMusicPref() || !isTetThemeStillActive()) return { ok: false, skipped: true };
+        const el = ensureAudioElement(true);
+        priming = true;
+        primeToken = token;
+        cancelFades();
+        el.loop = false;
+        el.muted = false;
+        applyGainImmediate(0);
+        if (el.getAttribute('data-tet-track') !== 'silent-prime') {
+          el.src = SILENT_WAV_DATA_URI;
+          el.setAttribute('data-tet-track', 'silent-prime');
+        }
+        let primePromise;
+        try {
+          primePromise = el.play();
+        } catch (err) {
+          priming = false;
+          primeToken = 0;
+          return { ok: false, error: err };
+        }
+        if (primePromise && typeof primePromise.then === 'function') {
+          primePromise.then(() => {
+            if (priming && primeToken === token && !wanted && audioEl === el) {
+              try { el.pause(); } catch (e) { }
+            }
+          }, () => {
+            if (priming && primeToken === token) {
+              priming = false;
+              primeToken = 0;
+            }
+          });
+        }
+        return { ok: true, primed: true };
+      }
+
+      function cancelPrime(token) {
+        if (!priming) return;
+        if (token !== undefined && token !== primeToken) return;
+        priming = false;
+        primeToken = 0;
+        if (audioEl && !wanted && audioEl.getAttribute('data-tet-track') === 'silent-prime') {
+          try {
+            audioEl.pause();
+            audioEl.removeAttribute('src');
+            audioEl.removeAttribute('data-tet-track');
+            audioEl.load();
+          } catch (e) { }
+        }
+      }
+
+      function play(options = {}) {
+        if (!isReady()) {
+          status = 'unconfigured';
+          notify();
+          return Promise.resolve({ ok: false, unconfigured: true });
+        }
+        const srcUrl = getSourceUrl();
+        const isAutoPlay = Boolean(options && options.isAutoPlay);
+        const userInitiated = Boolean(options && options.userInitiated);
+        const fromUnlockGesture = Boolean(options && options.fromUnlockGesture);
+        if (userInitiated) writeMusicPref(true);
+        if (!fromUnlockGesture) clearAutoUnlockListeners();
+        pendingEntryAutoPlay = false;
+        priming = false;
+        primeToken = 0;
+
+        const seq = ++opSeq;
+        cancelFades();
+        wanted = true;
+        const el = ensureAudioElement(false);
+        el.loop = true;
+        el.muted = false;
+        if (el.getAttribute('data-tet-track') !== srcUrl) {
+          el.src = srcUrl;
+          el.setAttribute('data-tet-track', srcUrl);
+          try { el.currentTime = 0; } catch (e) { }
+        }
+        if (el.paused) applyGainImmediate(0);
+        status = (!el.paused && el.readyState >= 2) ? 'playing' : 'loading';
+        notify();
+
+        let playPromise;
+        try {
+          playPromise = el.play();
+        } catch (err) {
+          playPromise = Promise.reject(err);
+        }
+
+        if (playPromise && typeof playPromise.then === 'function') {
+          return playPromise.then(() => {
+            if (seq !== opSeq || !wanted || audioEl !== el) return { ok: false, stale: true };
+            clearAutoUnlockListeners();
+            status = 'playing';
+            rampGain(TARGET_VOLUME, FADE_IN_MS, seq);
+            notify();
+            return { ok: true };
+          }, (err) => {
+            if (seq !== opSeq || audioEl !== el) return { ok: false, stale: true };
+            cancelFades();
+            applyGainImmediate(0);
+            if (isAutoPlay && isAutoplayBlockedError(err)) {
+              wanted = false;
+              status = 'blocked';
+              unlockAttemptInFlight = false;
+              armAutoUnlockListeners();
+              notify();
+              return { ok: false, blockedByPolicy: true, error: err };
+            }
+            wanted = false;
+            status = 'error';
+            clearAutoUnlockListeners();
+            notify();
+            return { ok: false, error: err };
+          });
+        }
+
+        status = 'playing';
+        rampGain(TARGET_VOLUME, FADE_IN_MS, seq);
+        notify();
+        clearAutoUnlockListeners();
+        return Promise.resolve({ ok: true });
+      }
+
+      function pause(options = {}) {
+        const keepIntent = Boolean(options && options.keepIntent);
+        const userInitiated = Boolean(options && options.userInitiated);
+        const immediate = Boolean(options && options.immediate);
+        const seq = ++opSeq;
+        priming = false;
+        primeToken = 0;
+        pendingEntryAutoPlay = false;
+        if (!keepIntent) {
+          wanted = false;
+          if (userInitiated) writeMusicPref(false);
+          clearAutoUnlockListeners();
+        }
+        if (!isReady()) {
+          status = 'unconfigured';
+          notify();
+          return Promise.resolve({ ok: true, unconfigured: true });
+        }
+        if (!audioEl) {
+          cancelFades();
+          status = 'paused';
+          notify();
+          return Promise.resolve({ ok: true });
+        }
+        const finalizePause = () => {
+          if (seq !== opSeq) return;
+          try { if (audioEl) audioEl.pause(); } catch (e) { }
+          status = 'paused';
+          notify();
+        };
+        if (immediate || audioEl.paused) {
+          cancelFades();
+          applyGainImmediate(0);
+          finalizePause();
+          return Promise.resolve({ ok: true });
+        }
+        rampGain(0, FADE_OUT_MS, seq, finalizePause);
+        notify();
+        return Promise.resolve({ ok: true });
+      }
+
+      function stopAndRelease(options = {}) {
+        const immediate = Boolean(options && options.immediate);
+        const seq = ++opSeq;
+        wanted = false;
+        priming = false;
+        primeToken = 0;
+        pendingEntryAutoPlay = false;
+        clearAutoUnlockListeners();
+        const cleanup = () => {
+          if (seq !== opSeq) return;
+          cancelFades();
+          const el = audioEl;
+          audioEl = null;
+          currentGain = 0;
+          status = isReady() ? 'paused' : 'unconfigured';
+          if (el) {
+            try {
+              el.pause();
+              el.removeAttribute('src');
+              el.removeAttribute('data-tet-track');
+              el.load();
+            } catch (e) { }
+          }
+          notify();
+        };
+        if (!audioEl || immediate || audioEl.paused) {
+          cleanup();
+          return;
+        }
+        rampGain(0, FADE_OUT_MS, seq, cleanup);
+        notify();
+      }
+
+      function toggle() {
+        if (!isReady()) {
+          status = 'unconfigured';
+          notify();
+          return Promise.resolve({ ok: false, unconfigured: true });
+        }
+        return wanted ? pause({ userInitiated: true }) : play({ userInitiated: true });
+      }
+
+      function autoPlayOnProgramEntry() {
+        if (!isReady()) {
+          pendingEntryAutoPlay = false;
+          return Promise.resolve({ ok: false, skipped: true, reason: 'unconfigured' });
+        }
+        if (isMobileOrTabletStaticClient()) {
+          pendingEntryAutoPlay = false;
+          if (wanted || audioEl || autoUnlockPending) {
+            stopAndRelease({ immediate: true });
+          }
+          return Promise.resolve({ ok: false, skipped: true, reason: 'mobile-static' });
+        }
+        if (!readMusicPref() || wanted || !isTetThemeStillActive()) {
+          return Promise.resolve({ ok: false, skipped: true });
+        }
+        if (!isDashboardReadyTet()) {
+          return Promise.resolve({ ok: false, skipped: true });
+        }
+        if (doc.hidden) {
+          pendingEntryAutoPlay = true;
+          return Promise.resolve({ ok: false, skipped: true });
+        }
+        if (autoUnlockPending && status === 'blocked') {
+          return Promise.resolve({ ok: false, blockedByPolicy: true, alreadyPending: true });
+        }
+        pendingEntryAutoPlay = false;
+        return play({ isAutoPlay: true, userInitiated: false });
+      }
+
+      doc.addEventListener('visibilitychange', () => {
+        if (!isReady()) return;
+        if (doc.hidden) {
+          if (audioEl && !audioEl.paused) pause({ keepIntent: true, immediate: true });
+        } else if (wanted && isTetThemeStillActive()) {
+          play({ isAutoPlay: false, userInitiated: false });
+        } else if (!isMobileOrTabletStaticClient() && (pendingEntryAutoPlay || (!wanted && !autoUnlockPending)) && readMusicPref() && isDashboardReadyTet()) {
+          autoPlayOnProgramEntry();
+        }
+      });
+
+      win.addEventListener('pagehide', () => {
+        if (audioEl && !audioEl.paused) pause({ keepIntent: true, immediate: true });
+      });
+
+      win.addEventListener('pageshow', (ev) => {
+        if (ev && ev.persisted && isReady() && wanted && !doc.hidden && isTetThemeStillActive()) {
+          play({ isAutoPlay: false, userInitiated: false });
+        }
+      });
+
+      win.TetAudioController = Object.freeze({
+        isReady,
+        play,
+        pause,
+        toggle,
+        stopAndRelease,
+        primeOnUserGesture,
+        cancelPrime,
+        autoPlayOnProgramEntry,
+        subscribe,
+        getState,
+        isWanted: () => wanted,
+        isPlaying: () => isReady() && status === 'playing',
+        isStaticMobileMode: isMobileOrTabletStaticClient,
+        isAutoPlayEnabled: readMusicPref,
+        isAutoUnlockPending: () => autoUnlockPending,
+        getAudioElement: () => audioEl
+      });
+    })(typeof window !== 'undefined' ? window : null, typeof document !== 'undefined' ? document : null);
     let _noelAdventSecondTimer = null;
     let _noelWindowScriptLoading = false;
     let _noelInteriorScriptLoading = false;
@@ -14456,8 +14986,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           window.NoelInteriorTheme.unmount();
         }
       }
-      if (!wantTet && typeof window !== 'undefined' && window.TetInteriorTheme && typeof window.TetInteriorTheme.unmount === 'function') {
-        window.TetInteriorTheme.unmount();
+      if (!wantTet) {
+        if (typeof window !== 'undefined' && window.TetAudioController && typeof window.TetAudioController.stopAndRelease === 'function') {
+          window.TetAudioController.stopAndRelease();
+        }
+        if (typeof window !== 'undefined' && window.TetInteriorTheme && typeof window.TetInteriorTheme.unmount === 'function') {
+          window.TetInteriorTheme.unmount();
+        }
       }
 
       if (!wantNoel && !wantTet) {
@@ -14476,8 +15011,18 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           link.href = TET_INTERIOR_CSS_HREF;
           doc.head.appendChild(link);
         }
+        const triggerTetEntryAudioIfReady = () => {
+          const dash = doc.getElementById('mainDashboard');
+          const ls = doc.getElementById('loginScreen');
+          if (dash && !dash.classList.contains('hidden') && (!ls || ls.classList.contains('hidden'))) {
+            if (typeof window !== 'undefined' && window.TetAudioController && typeof window.TetAudioController.autoPlayOnProgramEntry === 'function') {
+              window.TetAudioController.autoPlayOnProgramEntry();
+            }
+          }
+        };
         if (typeof window !== 'undefined' && window.TetInteriorTheme && typeof window.TetInteriorTheme.mount === 'function') {
           window.TetInteriorTheme.mount();
+          triggerTetEntryAudioIfReady();
           return;
         }
         if (_tetInteriorScriptLoading || !doc.head) return;
@@ -19810,6 +20355,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         isoDate: `${y}-${pad(m)}-${pad(d)}`
       };
     }
+    if (typeof window !== 'undefined') window.getVietnamDateParts = getVietnamDateParts;
 
     function getPeriodClosingNoticeAccountKey(user) {
       if (!user) return '';
@@ -21425,6 +21971,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.primeOnUserGesture === 'function') {
             window.NoelAudioController.primeOnUserGesture(_audioPrimeToken);
           }
+          if (typeof window !== 'undefined' && window.TetAudioController && typeof window.TetAudioController.primeOnUserGesture === 'function') {
+            window.TetAudioController.primeOnUserGesture(_audioPrimeToken);
+          }
         } catch (e) { }
       }
 
@@ -21457,6 +22006,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           try {
             if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.cancelPrime === 'function') {
               window.NoelAudioController.cancelPrime(_audioPrimeToken);
+            }
+            if (typeof window !== 'undefined' && window.TetAudioController && typeof window.TetAudioController.cancelPrime === 'function') {
+              window.TetAudioController.cancelPrime(_audioPrimeToken);
             }
           } catch (e) { }
           const code = authRes && authRes.code ? authRes.code : 'UNKNOWN';
@@ -21575,6 +22127,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.cancelPrime === 'function') {
             window.NoelAudioController.cancelPrime(_audioPrimeToken);
           }
+          if (typeof window !== 'undefined' && window.TetAudioController && typeof window.TetAudioController.cancelPrime === 'function') {
+            window.TetAudioController.cancelPrime(_audioPrimeToken);
+          }
         } catch (e) { }
         resetLoginButton();
         showLoginErrorGeneral("Lỗi kết nối", err.message || err);
@@ -21640,8 +22195,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.stopAndRelease === 'function') {
           window.NoelAudioController.stopAndRelease({ immediate: true });
         }
+        if (typeof window !== 'undefined' && window.TetAudioController && typeof window.TetAudioController.stopAndRelease === 'function') {
+          window.TetAudioController.stopAndRelease({ immediate: true });
+        }
         if (typeof window !== 'undefined' && window.NoelInteriorTheme && typeof window.NoelInteriorTheme.applyMobileEntryStaticMode === 'function') {
           window.NoelInteriorTheme.applyMobileEntryStaticMode();
+        }
+        if (typeof window !== 'undefined' && window.TetInteriorTheme && typeof window.TetInteriorTheme.applyMobileEntryStaticMode === 'function') {
+          window.TetInteriorTheme.applyMobileEntryStaticMode();
         }
       }
       if (typeof syncNoelInteriorThemeLifecycle === 'function' && typeof _confirmedLoginThemeState !== 'undefined') {
@@ -21754,6 +22315,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         try {
           if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.autoPlayOnProgramEntry === 'function') {
             window.NoelAudioController.autoPlayOnProgramEntry();
+          }
+          if (typeof window !== 'undefined' && window.TetAudioController && typeof window.TetAudioController.autoPlayOnProgramEntry === 'function') {
+            window.TetAudioController.autoPlayOnProgramEntry();
           }
         } catch (e) { }
         try { updatePersonalWorkspaceReminders(); } catch (e) { console.warn("Lỗi updatePersonalWorkspaceReminders:", e); }
@@ -26594,8 +27158,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.stopAndRelease === 'function') {
         window.NoelAudioController.stopAndRelease();
       }
+      if (typeof window !== 'undefined' && window.TetAudioController && typeof window.TetAudioController.stopAndRelease === 'function') {
+        window.TetAudioController.stopAndRelease({ immediate: true });
+      }
       if (typeof window !== 'undefined' && window.NoelInteriorTheme && typeof window.NoelInteriorTheme.resetMobileEntryStaticState === 'function') {
         window.NoelInteriorTheme.resetMobileEntryStaticState();
+      }
+      if (typeof window !== 'undefined' && window.TetInteriorTheme && typeof window.TetInteriorTheme.resetMobileEntryStaticState === 'function') {
+        window.TetInteriorTheme.resetMobileEntryStaticState();
       }
       stopDashboardBackgroundSync();
       if (typeof resetPersonalWorkspaceLoginReminderState === 'function') {
@@ -55214,8 +55784,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.stopAndRelease === 'function') {
         window.NoelAudioController.stopAndRelease();
       }
+      if (typeof window !== 'undefined' && window.TetAudioController && typeof window.TetAudioController.stopAndRelease === 'function') {
+        window.TetAudioController.stopAndRelease({ immediate: true });
+      }
       if (typeof window !== 'undefined' && window.NoelInteriorTheme && typeof window.NoelInteriorTheme.resetMobileEntryStaticState === 'function') {
         window.NoelInteriorTheme.resetMobileEntryStaticState();
+      }
+      if (typeof window !== 'undefined' && window.TetInteriorTheme && typeof window.TetInteriorTheme.resetMobileEntryStaticState === 'function') {
+        window.TetInteriorTheme.resetMobileEntryStaticState();
       }
       if (typeof stopDashboardBackgroundSync === 'function') {
         stopDashboardBackgroundSync();
