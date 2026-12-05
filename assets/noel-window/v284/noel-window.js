@@ -210,9 +210,11 @@
   let treeGlowSprites = null;
   let bulbGlowSprites = null;
 
-  // Snowfall state (batched into 3 opacity buckets for 3 draw calls total per frame)
+  // Snowfall state (coherent breeze + soft radial glow sprites + smoothed dt)
   let snowBuckets = [[], [], []];
+  let loginSnowSprites = null;
   let snowW = 0, snowH = 0, snowTotal = 0;
+  let snowTime = 0, snowSmoothDt = 0;
 
   // Courtyard children state (desktop only, offscreen 192x256 cached per quantized pose + night tint)
   const courtyardKids = [
@@ -690,7 +692,36 @@
     paintLightsGlow(performance.now());
   }
 
-  // ---------------- BATCHED SNOWFALL + UNIFIED FX CANVAS (DPR=1) ----------------
+  function buildLoginSnowSprites() {
+    if (loginSnowSprites) return loginSnowSprites;
+    const makeGlowFlake = (sizePx, coreStop, midAlpha) => {
+      const box = Math.ceil(sizePx * 2);
+      const c = document.createElement('canvas');
+      c.width = box;
+      c.height = box;
+      const g = c.getContext('2d');
+      if (!g) return null;
+      const mid = box * 0.5;
+      const r = box * 0.48;
+      const grad = g.createRadialGradient(mid - r * 0.12, mid - r * 0.14, 0, mid, mid, r);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      grad.addColorStop(coreStop, `rgba(240, 249, 255, ${midAlpha})`);
+      grad.addColorStop(1, 'rgba(218, 238, 252, 0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(mid, mid, r, 0, TAU);
+      g.fill();
+      return { canvas: c, box };
+    };
+    loginSnowSprites = [
+      makeGlowFlake(6, 0.42, 0.55),
+      makeGlowFlake(9, 0.46, 0.70),
+      makeGlowFlake(13, 0.50, 0.82)
+    ];
+    return loginSnowSprites;
+  }
+
+  // ---------------- COHERENT WIND SNOWFALL + UNIFIED FX CANVAS (DPR=1) ----------------
   function resizeFxCanvas() {
     if (!fxCanvas) return;
     snowW = Math.max(1, Math.round(window.innerWidth || 1280));
@@ -703,6 +734,7 @@
       fxCtx.imageSmoothingEnabled = true;
     }
 
+    buildLoginSnowSprites();
     const maxCount = isCompact() ? 58 : Math.min(114, Math.max(66, Math.round(snowW * snowH / 13500)));
     snowTotal = maxCount;
     snowBuckets = [[], [], []];
@@ -713,48 +745,74 @@
         idx: i,
         x: Math.random() * snowW,
         y: Math.random() * snowH,
-        r: 0.8 + depth * 1.85,
-        speed: 12 + depth * 23,
-        phase: Math.random() * TAU,
-        sway: 4 + Math.random() * 8.5,
-        drift: -1.4 + Math.random() * 4.2
+        r: 1.45 + depth * 2.45,
+        speed: 14 + depth * 24,
+        windFactor: 0.45 + depth * 0.75,
+        freq1: 0.45 + Math.random() * 0.50,
+        amp1: 4 + Math.random() * 9.5,
+        freq2: 0.95 + Math.random() * 0.85,
+        amp2: 1.8 + Math.random() * 4.5,
+        phi1: Math.random() * TAU,
+        phi2: Math.random() * TAU
       });
     }
   }
 
-  function paintSnow(ctx, dt, nowMs) {
+  function paintSnow(ctx, dt) {
+    const sprites = buildLoginSnowSprites();
     const dayRatio = 0.62;
     const visibleCount = snowTotal * (dayRatio + (1 - dayRatio) * nightLevel);
     const speedMult = 0.85 + nightLevel * 0.25;
     const sizeMult = 1 + nightLevel * 0.22;
     const bucketAlphas = [
-      (0.28 + nightLevel * 0.06).toFixed(2),
-      (0.50 + nightLevel * 0.08).toFixed(2),
-      (0.74 + nightLevel * 0.08).toFixed(2)
+      0.34 + nightLevel * 0.10,
+      0.56 + nightLevel * 0.12,
+      0.78 + nightLevel * 0.12
     ];
+    const globalWind = 6.5 + Math.sin(snowTime * 0.21) * 9.5 + Math.sin(snowTime * 0.077 + 1.2) * 5;
+    const margin = 16;
 
     for (let b = 0; b < 3; b++) {
       const list = snowBuckets[b];
       if (!list.length) continue;
-      ctx.beginPath();
-      ctx.fillStyle = `rgba(249,253,255,${bucketAlphas[b]})`;
+      const sprite = sprites && sprites[b];
+      const baseAlpha = bucketAlphas[b];
+      if (!sprite || !sprite.canvas) {
+        ctx.fillStyle = `rgba(249,253,255,${baseAlpha.toFixed(2)})`;
+      } else {
+        ctx.globalAlpha = baseAlpha;
+      }
+      let prevAlpha = baseAlpha;
       for (let i = 0; i < list.length; i++) {
         const f = list[i];
         if (dt > 0) {
-          f.y += f.speed * speedMult * dt;
-          f.x += f.drift * (1 + nightLevel * 0.3) * dt;
-          if (f.y > snowH + 8) { f.y = -8; f.x = Math.random() * snowW; }
-          if (f.x > snowW + 14) f.x = -14;
-          if (f.x < -14) f.x = snowW + 14;
+          const flutterVx = Math.sin(snowTime * f.freq1 + f.phi1) * f.amp1 + Math.sin(snowTime * f.freq2 + f.phi2) * f.amp2;
+          f.y += f.speed * speedMult * (1 + 0.07 * Math.sin(snowTime * f.freq2 + f.phi1)) * dt;
+          f.x += (globalWind * (1 + nightLevel * 0.25) * f.windFactor + flutterVx) * dt;
+          if (f.y > snowH + margin) { f.y = -margin; f.x = Math.random() * snowW; }
+          if (f.x > snowW + margin) f.x -= (snowW + margin * 2);
+          if (f.x < -margin) f.x += (snowW + margin * 2);
         }
         if (f.idx >= visibleCount) continue;
-        const sx = f.x + Math.sin(nowMs * 0.00045 + f.phase) * f.sway;
-        const rad = f.r * sizeMult;
-        ctx.moveTo(sx + rad, f.y);
-        ctx.arc(sx, f.y, rad, 0, TAU);
+        const fadeTop = f.y < 32 ? Math.max(0, (f.y + 8) / 40) : 1;
+        const fadeBot = f.y > snowH - 40 ? Math.max(0, (snowH - f.y + 8) / 48) : 1;
+        const alpha = baseAlpha * fadeTop * fadeBot;
+        if (alpha <= 0.01) continue;
+        const drawSize = f.r * 2.5 * sizeMult;
+        if (sprite && sprite.canvas) {
+          if (alpha !== prevAlpha) {
+            ctx.globalAlpha = alpha;
+            prevAlpha = alpha;
+          }
+          ctx.drawImage(sprite.canvas, f.x - drawSize * 0.5, f.y - drawSize * 0.5, drawSize, drawSize);
+        } else {
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r * sizeMult, 0, TAU);
+          ctx.fill();
+        }
       }
-      ctx.fill();
     }
+    ctx.globalAlpha = 1;
   }
 
   // ---------------- COURTYARD CHILDREN (NO CTX.FILTER) + TREE SPRITE GLINTS ----------------
@@ -1281,12 +1339,19 @@
     if (rafHandle) cancelAnimationFrame(rafHandle);
     rafHandle = 0;
     lastTs = 0;
+    snowSmoothDt = 0;
   }
 
   function tick(ts) {
     rafHandle = 0;
-    if (!mounted || paused || document.hidden) return;
-    const dt = lastTs ? Math.min(0.05, Math.max(0, (ts - lastTs) / 1000)) : 0.016;
+    if (!mounted || paused || document.hidden) {
+      snowSmoothDt = 0;
+      return;
+    }
+    const rawDt = lastTs ? Math.min(0.034, Math.max(0.001, (ts - lastTs) / 1000)) : (1 / 60);
+    snowSmoothDt = snowSmoothDt > 0 ? (snowSmoothDt * 0.65 + rawDt * 0.35) : rawDt;
+    const dt = snowSmoothDt;
+    snowTime += dt;
     lastTs = ts;
 
     if (Math.abs(nightTarget - nightLevel) > 0.002) {
@@ -1865,7 +1930,9 @@
         hasClockTimer: clockTimer !== null,
         hasAudio: Boolean(audio.hasAudio),
         musicPlaying: Boolean(audio.wanted),
-        audioStatus: audio.status
+        audioStatus: audio.status,
+        snowCount: snowTotal,
+        snowTime: Number(snowTime.toFixed(3))
       };
     },
     _utils: Object.freeze({

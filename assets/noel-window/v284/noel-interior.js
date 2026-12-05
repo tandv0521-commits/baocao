@@ -9,7 +9,7 @@
   const SNOW_STORAGE_KEY = 'baocao_noel_snow_enabled_v1';
   const SNOW_ATTRIBUTE = 'data-noel-snow';
   const SNOW_CANVAS_MAX_DPR = 1;
-  const SPRITE_ROT_FRAMES = 6;
+  const SPRITE_SUPERSAMPLE = 2;
 
   const sharedArtwork = `
       <defs>
@@ -360,9 +360,10 @@
   let snowEnabled = readSnowEnabled();
   let snowRaf = 0;
   let snowLastTickMs = 0;
+  let snowSmoothDt = 0;
   let snowClockSec = 0;
   let snowSpriteCache = null;
-  let snowSpriteDpr = 0;
+  let activeSnowDpr = 1;
   let snowCtxFailed = false;
   let reducedMotionMql = null;
   let reducedMotionListener = null;
@@ -816,39 +817,28 @@
     }
   }
 
-  function buildSnowSpriteCache(dpr) {
-    if (snowSpriteCache && snowSpriteDpr === dpr) return snowSpriteCache;
-    snowSpriteDpr = dpr;
+  function buildSnowSpriteCache() {
+    if (snowSpriteCache) return snowSpriteCache;
 
-    const makeRotatedFrames = (boxCss, drawFn) => {
-      const frames = [];
-      const px = Math.max(1, Math.ceil(boxCss * dpr));
-      const mid = boxCss * 0.5;
-      for (let f = 0; f < SPRITE_ROT_FRAMES; f++) {
-        const angle = (Math.PI / 3 / SPRITE_ROT_FRAMES) * f;
-        const c = doc.createElement('canvas');
-        c.width = px;
-        c.height = px;
-        const g = c.getContext('2d');
-        if (!g) return null;
-        g.setTransform(dpr, 0, 0, dpr, 0, 0);
-        g.translate(mid, mid);
-        g.rotate(angle);
-        g.translate(-mid, -mid);
-        drawFn(g, mid);
-        frames.push(c);
-      }
-      return { frames, drawSize: boxCss };
+    const makeSupersampled = (boxCss, drawFn) => {
+      const c = doc.createElement('canvas');
+      c.width = Math.max(1, Math.ceil(boxCss * SPRITE_SUPERSAMPLE));
+      c.height = Math.max(1, Math.ceil(boxCss * SPRITE_SUPERSAMPLE));
+      const g = c.getContext('2d');
+      if (!g) return null;
+      g.setTransform(SPRITE_SUPERSAMPLE, 0, 0, SPRITE_SUPERSAMPLE, 0, 0);
+      drawFn(g, boxCss * 0.5);
+      return { canvas: c, boxCss };
     };
 
     const makeCrystal = (cssSize, outerWidth, innerWidth) => {
       const pad = 3;
-      const box = cssSize + pad * 2;
+      const boxCss = cssSize + pad * 2;
       const s = cssSize / 24;
-      return makeRotatedFrames(box, (g, mid) => {
+      const sprite = makeSupersampled(boxCss, (g, mid) => {
         g.lineCap = 'round';
         g.lineJoin = 'round';
-        g.strokeStyle = '#7B9BB7';
+        g.strokeStyle = 'rgba(123, 155, 183, 0.82)';
         g.lineWidth = outerWidth;
         drawSixFoldSnowBranch(g, mid, mid, 9.8 * s, 5.2 * s, 2.8 * s, 8.2 * s, 0);
         g.strokeStyle = '#FFFFFF';
@@ -858,137 +848,182 @@
         g.arc(mid, mid, 1.45 * s, 0, Math.PI * 2);
         g.fillStyle = '#FFFFFF';
         g.fill();
-        g.strokeStyle = '#82A2BD';
-        g.lineWidth = 0.75;
+        g.strokeStyle = 'rgba(130, 162, 189, 0.82)';
+        g.lineWidth = 0.72;
         g.stroke();
       });
+      return sprite ? { ...sprite, nominalSize: cssSize } : null;
     };
 
     const makeStar = (cssSize) => {
       const pad = 2.5;
-      const box = cssSize + pad * 2;
+      const boxCss = cssSize + pad * 2;
       const s = cssSize / 20;
-      return makeRotatedFrames(box, (g, mid) => {
+      const sprite = makeSupersampled(boxCss, (g, mid) => {
         g.lineCap = 'round';
         g.lineJoin = 'round';
-        g.strokeStyle = '#85A5C0';
-        g.lineWidth = 2.05;
+        g.strokeStyle = 'rgba(130, 164, 192, 0.78)';
+        g.lineWidth = 1.9;
         drawSixFoldSnowBranch(g, mid, mid, 7.8 * s, 4.3 * s, 2.1 * s, 0, 0);
         g.strokeStyle = '#FFFFFF';
-        g.lineWidth = 0.95;
+        g.lineWidth = 0.92;
         drawSixFoldSnowBranch(g, mid, mid, 7.8 * s, 4.3 * s, 2.1 * s, 0, 0);
       });
+      return sprite ? { ...sprite, nominalSize: cssSize } : null;
     };
 
-    const makeMote = (cssSize) => {
-      const box = cssSize + 2;
-      const c = doc.createElement('canvas');
-      c.width = Math.max(1, Math.ceil(box * dpr));
-      c.height = Math.max(1, Math.ceil(box * dpr));
-      const g = c.getContext('2d');
-      if (!g) return null;
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const mid = box * 0.5;
-      const r = cssSize * 0.46;
-      const grad = g.createRadialGradient(mid - r * 0.16, mid - r * 0.24, 0, mid, mid, r);
-      grad.addColorStop(0, '#FFFFFF');
-      grad.addColorStop(0.45, '#DCECF9');
-      grad.addColorStop(0.78, 'rgba(155, 187, 214, 0.86)');
-      grad.addColorStop(1, 'rgba(135, 171, 199, 0)');
-      g.fillStyle = grad;
-      g.beginPath();
-      g.arc(mid, mid, r, 0, Math.PI * 2);
-      g.fill();
-      return { frames: [c], drawSize: box };
+    const makePuff = (cssSize, softFrostRim) => {
+      const boxCss = cssSize + 2.5;
+      const sprite = makeSupersampled(boxCss, (g, mid) => {
+        const r = cssSize * 0.48;
+        const grad = g.createRadialGradient(mid - r * 0.14, mid - r * 0.18, 0, mid, mid, r);
+        grad.addColorStop(0, '#FFFFFF');
+        if (softFrostRim) {
+          grad.addColorStop(0.46, 'rgba(220, 236, 249, 0.94)');
+          grad.addColorStop(0.78, 'rgba(145, 180, 210, 0.72)');
+        } else {
+          grad.addColorStop(0.50, 'rgba(232, 243, 252, 0.86)');
+          grad.addColorStop(0.80, 'rgba(165, 198, 224, 0.48)');
+        }
+        grad.addColorStop(1, 'rgba(135, 171, 199, 0)');
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(mid, mid, r, 0, Math.PI * 2);
+        g.fill();
+      });
+      return sprite ? { ...sprite, nominalSize: cssSize } : null;
     };
 
     snowSpriteCache = {
-      crystal_sm: makeCrystal(13, 2.1, 0.95),
-      crystal_lg: makeCrystal(17.5, 2.25, 1.0),
-      star: makeStar(11.5),
-      mote: makeMote(8.5)
+      micro_puff: makePuff(6, false),
+      soft_puff: makePuff(9, true),
+      star: makeStar(12),
+      crystal_sm: makeCrystal(13, 1.9, 0.9),
+      crystal_lg: makeCrystal(17, 2.05, 0.95)
     };
     return snowSpriteCache;
   }
 
-  function createParticleBucket(count, lane, seed, foreground) {
+  function createParticleBucket(count, lane, seed, vw, vh) {
     const out = [];
+    const span = vh + 52;
     for (let i = 0; i < count; i++) {
       const n = i + seed;
       const xSeq = fraction((n + 1) * 0.618033989);
       const sample = fraction((n + 1) * 0.414213562);
+      const sample2 = fraction((n + 1) * 0.318309886);
       const jitter = fraction((n + 1) * 0.754877666);
       const phase = (i + 0.14 + 0.72 * fraction((n + 1) * 0.569840291)) / count;
-      const kindMod = foreground ? i % 10 : i % 3;
-      const kind = foreground
-        ? (kindMod < 4 ? 'crystal' : (kindMod < 7 ? 'star' : 'mote'))
-        : (kindMod === 0 ? 'crystal' : 'mote');
-      const size = kind === 'crystal'
-        ? (foreground ? 12 + 6 * sample : 8.5 + 4.5 * sample)
-        : (kind === 'star'
-          ? 9 + 4 * sample
-          : (foreground ? 5.6 + 3.4 * sample : 4.2 + 2.6 * sample));
-      const duration = foreground
-        ? (kind === 'crystal' ? 13.5 + 6.5 * jitter : (kind === 'star' ? 16.5 + 7 * jitter : 19 + 8 * jitter))
-        : 22 + 10 * jitter;
-      const opacity = foreground
-        ? (kind === 'crystal' ? 0.64 + 0.2 * sample : (kind === 'star' ? 0.56 + 0.2 * sample : 0.56 + 0.22 * sample))
-        : (kind === 'crystal' ? 0.56 + 0.18 * sample : 0.44 + 0.2 * sample);
-      const spinRad = (kind === 'mote' ? 0 : (38 + 56 * sample) * (n % 2 ? -1 : 1)) * Math.PI / 180;
-      const windPx = (lane === 'center'
-        ? (foreground ? (12 + 16 * sample) : (9 + 8 * sample))
-        : (foreground ? (5 + 6 * sample) : (3 + 4 * sample))) * (n % 2 ? -1 : 1);
+      const zRank = fraction((n + 3) * 0.754877666);
+      const spinDir = n % 2 ? -1 : 1;
+
+      let spriteKey;
+      let size;
+      let baseVy;
+      let opacity;
+      let windFactor;
+      let spinSpeed;
+
+      if (zRank < 0.38) {
+        spriteKey = 'micro_puff';
+        size = 3.6 + 2.2 * sample;
+        baseVy = 16 + 10 * jitter;
+        opacity = 0.34 + 0.18 * sample2;
+        windFactor = 0.45 + 0.20 * sample;
+        spinSpeed = 0;
+      } else if (zRank < 0.72) {
+        const isStar = i % 2 === 0;
+        spriteKey = isStar ? 'star' : 'soft_puff';
+        size = isStar ? (8.5 + 3.0 * sample) : (6.0 + 2.5 * sample);
+        baseVy = 26 + 14 * jitter;
+        opacity = 0.48 + 0.20 * sample2;
+        windFactor = 0.70 + 0.25 * sample;
+        spinSpeed = isStar ? (0.24 + 0.24 * sample2) * spinDir : 0;
+      } else {
+        const isLg = sample >= 0.55;
+        spriteKey = isLg ? 'crystal_lg' : 'crystal_sm';
+        size = isLg ? (13.5 + 3.0 * sample) : (11.0 + 2.5 * sample);
+        baseVy = 38 + 16 * jitter;
+        opacity = 0.62 + 0.22 * sample2;
+        windFactor = 0.95 + 0.30 * sample;
+        spinSpeed = (0.30 + 0.32 * sample2) * spinDir;
+      }
+
+      const edgePx = lane === 'center' ? 0 : (12 + 20 * xSeq);
+      const x = lane === 'center'
+        ? (-26 + (vw + 52) * xSeq)
+        : (lane === 'left' ? edgePx : (vw - edgePx));
+      const y = -26 + span * phase;
 
       out.push({
         index: i,
-        skipOnMobile: foreground && (i % 3 === 2),
+        skipOnMobile: i % 3 === 2,
         lane,
-        edgePx: lane === 'center' ? 0 : (10 + 18 * xSeq),
-        centerRatio: 0.04 + 0.92 * xSeq,
-        spriteKey: kind === 'crystal' ? (size >= 14.8 ? 'crystal_lg' : 'crystal_sm') : kind,
-        scaleToSprite: kind === 'crystal' ? size / (size >= 14.8 ? 17.5 : 13) : (kind === 'star' ? size / 11.5 : size / 8.5),
+        edgePx,
+        centerRatio: xSeq,
+        spriteKey,
         size,
-        duration,
-        phase,
+        baseVy,
         opacity,
-        spinRad,
-        windPx,
-        lastX: 0,
-        lastY: 0,
-        drawn: false,
-        prevClearX: 0,
-        prevClearY: 0,
-        prevClearW: 0,
-        prevClearH: 0,
-        hadPrevRect: false
+        windFactor,
+        spinSpeed,
+        freq1: 0.42 + 0.53 * sample,
+        amp1: 6 + 12 * sample2,
+        freq2: 0.95 + 0.90 * jitter,
+        amp2: 2.5 + 5.0 * sample,
+        phi1: Math.PI * 2 * fraction((n + 1) * 0.314159265),
+        phi2: Math.PI * 2 * fraction((n + 1) * 0.271828183),
+        x,
+        y,
+        angle: Math.PI * 2 * sample2,
+        wrapSeq: 0,
+        lastX: x,
+        lastY: y,
+        drawn: false
       });
     }
     return out;
   }
 
-  function getSurfaceParticles(surface) {
+  function getSurfaceParticles(surface, vw, vh) {
     let entry = surfaceParticleCache.get(surface);
-    if (entry) return entry;
-    const notebook = surface === 'notebook';
-    const fgSide = notebook ? 4 : 5;
-    const fgCenter = notebook ? 38 : 46;
-    entry = {
-      foreground: [
-        ...createParticleBucket(fgCenter, 'center', notebook ? 29 : 17, true),
-        ...createParticleBucket(fgSide, 'left', notebook ? 71 : 61, true),
-        ...createParticleBucket(fgSide, 'right', notebook ? 97 : 83, true)
-      ],
-      background: []
-    };
-    surfaceParticleCache.set(surface, entry);
+    if (!entry) {
+      const notebook = surface === 'notebook';
+      const fgSide = notebook ? 4 : 5;
+      const fgCenter = notebook ? 38 : 46;
+      entry = {
+        vw,
+        vh,
+        foreground: [
+          ...createParticleBucket(fgCenter, 'center', notebook ? 29 : 17, vw, vh),
+          ...createParticleBucket(fgSide, 'left', notebook ? 71 : 61, vw, vh),
+          ...createParticleBucket(fgSide, 'right', notebook ? 97 : 83, vw, vh)
+        ],
+        background: []
+      };
+      surfaceParticleCache.set(surface, entry);
+      return entry;
+    }
+    if (vw > 0 && vh > 0 && (entry.vw !== vw || entry.vh !== vh)) {
+      const sx = vw / Math.max(1, entry.vw);
+      const sy = vh / Math.max(1, entry.vh);
+      for (let i = 0; i < entry.foreground.length; i++) {
+        const p = entry.foreground[i];
+        p.x *= sx;
+        p.y *= sy;
+        p.lastX = p.x;
+        p.lastY = p.y;
+      }
+      entry.vw = vw;
+      entry.vh = vh;
+    }
     return entry;
   }
 
-  function resetSurfacePrevRects(surface) {
+  function resetSurfaceParticles(surface) {
     const entry = surfaceParticleCache.get(surface);
     if (!entry) return;
     for (let i = 0; i < entry.foreground.length; i++) {
-      entry.foreground[i].hadPrevRect = false;
       entry.foreground[i].drawn = false;
     }
   }
@@ -1020,7 +1055,7 @@
       canvas.height = bh;
       canvas._niNeedFullClear = true;
     }
-    return canvas.getContext('2d');
+    return canvas._niCtx || (canvas._niCtx = canvas.getContext('2d'));
   }
 
   function clearSurfaceCanvas(canvas, surface) {
@@ -1033,7 +1068,7 @@
       canvas._niNeedFullClear = true;
       canvas._niLastClipSig = '';
     }
-    if (surface) resetSurfacePrevRects(surface);
+    if (surface) resetSurfaceParticles(surface);
   }
 
   function measureNotebookClipGeometry() {
@@ -1102,35 +1137,21 @@
     };
   }
 
-  function drawParticleBucket(canvas, particles, sprites, vw, vh, dpr, clockSec, clipRect, surface) {
+  function stepAndDrawParticles(canvas, particles, sprites, vw, vh, dpr, clockSec, dt, clipRect, surface) {
     const ctx = syncCanvasSize(canvas, vw, vh, dpr);
     if (!ctx) {
       snowCtxFailed = true;
       return;
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const clipSig = clipRect
       ? (clipRect.empty ? 'empty' : `${Math.round(clipRect.left)},${Math.round(clipRect.top)},${Math.round(clipRect.right)},${Math.round(clipRect.bottom)}`)
       : 'viewport';
-    const needFullClear = Boolean(canvas._niNeedFullClear) || canvas._niLastClipSig !== clipSig;
     canvas._niNeedFullClear = false;
     canvas._niLastClipSig = clipSig;
 
-    if (needFullClear) {
-      ctx.clearRect(0, 0, vw, vh);
-      for (let i = 0; i < particles.length; i++) {
-        particles[i].hadPrevRect = false;
-      }
-    } else {
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
-        if (p.hadPrevRect) {
-          ctx.clearRect(p.prevClearX, p.prevClearY, p.prevClearW, p.prevClearH);
-          p.hadPrevRect = false;
-        }
-      }
-    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     if (clipRect && clipRect.empty) {
       for (let i = 0; i < particles.length; i++) particles[i].drawn = false;
@@ -1138,88 +1159,100 @@
     }
 
     const compact = vw < 640;
-    const spanLeft = clipRect ? clipRect.left : 0;
-    const spanRight = clipRect ? clipRect.right : vw;
-    const spanWidth = Math.max(0, spanRight - spanLeft);
-    const yStart = clipRect ? (clipRect.top - 20) : -20;
-    const ySpan = (clipRect ? (vh - clipRect.top) : vh) + 40;
+    const margin = 26;
+    const topBound = clipRect ? clipRect.top : 0;
+    const botBound = clipRect ? clipRect.bottom : vh;
+    const globalWind = 8.5 + Math.sin(clockSec * 0.19) * 11.5 + Math.sin(clockSec * 0.073 + 1.4) * 6.5;
+
+    ctx.imageSmoothingEnabled = true;
 
     if (clipRect) {
       ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.beginPath();
-      ctx.rect(clipRect.left, clipRect.top, spanWidth, Math.max(0, clipRect.bottom - clipRect.top));
+      ctx.rect(clipRect.left, clipRect.top, Math.max(0, clipRect.right - clipRect.left), Math.max(0, clipRect.bottom - clipRect.top));
       ctx.clip();
     }
 
-    const thirdPi = Math.PI / 3;
+    let transformIsIdentity = false;
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       if (compact && p.skipOnMobile) {
         p.drawn = false;
         continue;
       }
-      const prog = fraction((clockSec / p.duration) + p.phase);
-      const sway = prog < 0.25
-        ? (prog / 0.25)
-        : (prog < 0.5
-          ? (1 - ((prog - 0.25) / 0.25) * 1.2)
-          : (prog < 0.75
-            ? (-0.2 - ((prog - 0.5) / 0.25) * 0.65)
-            : (-0.85 + ((prog - 0.75) / 0.25) * 0.85)));
-      const baseX = p.lane === 'center'
-        ? (spanLeft + spanWidth * p.centerRatio)
-        : (p.lane === 'left' ? (spanLeft + p.edgePx) : (spanRight - p.edgePx));
-      const x = baseX + p.windPx * sway;
-      const y = yStart + ySpan * prog;
-      p.lastX = x;
-      p.lastY = y;
 
-      if (y < -28 || y > vh + 28 || x < -28 || x > vw + 28) {
+      if (dt > 0) {
+        const flutterVx = Math.sin(clockSec * p.freq1 + p.phi1) * p.amp1 + Math.sin(clockSec * p.freq2 + p.phi2) * p.amp2;
+        const vy = p.baseVy * (1 + 0.08 * Math.sin(clockSec * p.freq2 + p.phi1));
+        p.x += (globalWind * p.windFactor + flutterVx) * dt;
+        p.y += vy * dt;
+        p.angle += p.spinSpeed * dt;
+
+        if (p.y > vh + margin) {
+          p.y = -margin;
+          p.wrapSeq++;
+          if (p.lane === 'left') {
+            p.x = p.edgePx;
+          } else if (p.lane === 'right') {
+            p.x = vw - p.edgePx;
+          } else {
+            p.x = -margin + (vw + margin * 2) * fraction((p.index + p.wrapSeq * 1.6180339 + 0.37) * 0.618033989);
+          }
+        }
+        if (p.x > vw + margin) p.x -= (vw + margin * 2);
+        else if (p.x < -margin) p.x += (vw + margin * 2);
+      }
+
+      p.lastX = p.x;
+      p.lastY = p.y;
+
+      if (p.y < -margin || p.y > vh + margin || p.x < -margin || p.x > vw + margin) {
         p.drawn = false;
         continue;
       }
-      if (clipRect && (x < clipRect.left || x > clipRect.right || y < clipRect.top || y > clipRect.bottom)) {
+      if (clipRect && (p.x < clipRect.left - 16 || p.x > clipRect.right + 16 || p.y < clipRect.top - 16 || p.y > clipRect.bottom + 16)) {
         p.drawn = false;
         continue;
       }
 
       const sprite = sprites[p.spriteKey];
-      const frames = sprite && sprite.frames;
-      if (!sprite || !frames || !frames.length) {
-        p.drawn = false;
-        continue;
-      }
-      const frameIdx = frames.length === 1
-        ? 0
-        : (Math.floor(fraction((p.spinRad * prog) / thirdPi) * frames.length) % frames.length);
-      const frameCanvas = frames[frameIdx];
-      if (!frameCanvas) {
+      if (!sprite || !sprite.canvas) {
         p.drawn = false;
         continue;
       }
 
+      const fadeTop = Math.min(1, Math.max(0, (p.y - topBound + 12) / 48));
+      const fadeBot = Math.min(1, Math.max(0, (botBound - p.y + 12) / 56));
+      const alpha = p.opacity * fadeTop * fadeBot;
+      if (alpha <= 0.01) {
+        p.drawn = false;
+        continue;
+      }
+
+      const drawSize = sprite.boxCss * (p.size / sprite.nominalSize);
+      const halfDraw = drawSize * 0.5;
+      ctx.globalAlpha = alpha;
+      if (p.spinSpeed === 0) {
+        if (!transformIsIdentity) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          transformIsIdentity = true;
+        }
+        ctx.drawImage(sprite.canvas, p.x - halfDraw, p.y - halfDraw, drawSize, drawSize);
+      } else {
+        const cos = Math.cos(p.angle) * dpr;
+        const sin = Math.sin(p.angle) * dpr;
+        ctx.setTransform(cos, sin, -sin, cos, p.x * dpr, p.y * dpr);
+        transformIsIdentity = false;
+        ctx.drawImage(sprite.canvas, -halfDraw, -halfDraw, drawSize, drawSize);
+      }
       p.drawn = true;
-      const iw = Math.max(4, Math.round(sprite.drawSize * p.scaleToSprite));
-      const ix = Math.round(x - iw * 0.5);
-      const iy = Math.round(y - iw * 0.5);
-      ctx.globalAlpha = p.opacity;
-      ctx.drawImage(frameCanvas, ix, iy, iw, iw);
-
-      const cx = Math.max(0, ix - 2);
-      const cy = Math.max(0, iy - 2);
-      const cr = Math.min(vw, ix + iw + 2);
-      const cb = Math.min(vh, iy + iw + 2);
-      if (cr > cx && cb > cy) {
-        p.prevClearX = cx;
-        p.prevClearY = cy;
-        p.prevClearW = cr - cx;
-        p.prevClearH = cb - cy;
-        p.hadPrevRect = true;
-      }
     }
 
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     if (clipRect) ctx.restore();
+
     if (surface && lastSnowSurface && lastSnowSurface !== surface) {
       if (surface === 'notebook') clearSurfaceCanvas(dashboardSnowCanvas, 'dashboard');
       else clearSurfaceCanvas(notebookSnow?.canvas, 'notebook');
@@ -1236,12 +1269,12 @@
     return Boolean(reducedMotionMql && reducedMotionMql.matches);
   }
 
-  function paintSnowFrame() {
+  function paintSnowFrame(dt = 0) {
     if (!isMounted() || snowCtxFailed) return;
     const vw = win.innerWidth || doc.documentElement.clientWidth || 1280;
     const vh = win.innerHeight || doc.documentElement.clientHeight || 720;
-    const dpr = SNOW_CANVAS_MAX_DPR;
-    const sprites = buildSnowSpriteCache(dpr);
+    activeSnowDpr = Math.min(win.devicePixelRatio || 1, SNOW_CANVAS_MAX_DPR);
+    const sprites = buildSnowSpriteCache();
 
     const onNotebook = isNotebookCurrentlyActive();
     const surface = onNotebook ? 'notebook' : 'dashboard';
@@ -1258,8 +1291,8 @@
         : [Math.round(fgClip.top), Math.round(vw - fgClip.right), Math.round(vh - fgClip.bottom), Math.round(fgClip.left)].join('px ') + 'px';
     }
 
-    const bucket = getSurfaceParticles(surface);
-    drawParticleBucket(canvas, bucket.foreground, sprites, vw, vh, dpr, snowClockSec, fgClip, surface);
+    const bucket = getSurfaceParticles(surface, vw, vh);
+    stepAndDrawParticles(canvas, bucket.foreground, sprites, vw, vh, activeSnowDpr, snowClockSec, dt, fgClip, surface);
   }
 
   function stopSnowLoop() {
@@ -1268,20 +1301,22 @@
       snowRaf = 0;
     }
     snowLastTickMs = 0;
+    snowSmoothDt = 0;
   }
 
   function tickSnow(nowMs) {
     snowRaf = 0;
     if (!snowEnabled || doc.hidden || isReducedMotionActive() || !isMounted() || snowCtxFailed) {
       snowLastTickMs = 0;
+      snowSmoothDt = 0;
       return;
     }
-    if (snowLastTickMs > 0) {
-      const dt = Math.min(0.05, Math.max(0, (nowMs - snowLastTickMs) / 1000));
-      snowClockSec += dt;
-    }
+    const rawDt = snowLastTickMs > 0 ? (nowMs - snowLastTickMs) / 1000 : (1 / 60);
+    const clampedDt = Math.min(0.034, Math.max(0.001, rawDt));
+    snowSmoothDt = snowSmoothDt > 0 ? (snowSmoothDt * 0.65 + clampedDt * 0.35) : clampedDt;
+    snowClockSec += snowSmoothDt;
     snowLastTickMs = nowMs;
-    paintSnowFrame();
+    paintSnowFrame(snowSmoothDt);
     if (snowEnabled && !doc.hidden && !isReducedMotionActive() && isMounted() && !snowCtxFailed) {
       snowRaf = win.requestAnimationFrame(tickSnow);
     }
@@ -1296,11 +1331,11 @@
       }
       return;
     }
-    paintSnowFrame();
-    if (!snowRaf) {
-      snowLastTickMs = 0;
-      snowRaf = win.requestAnimationFrame(tickSnow);
-    }
+    if (snowRaf) return;
+    paintSnowFrame(0);
+    snowLastTickMs = 0;
+    snowSmoothDt = 0;
+    snowRaf = win.requestAnimationFrame(tickSnow);
   }
 
   function onDocumentScroll() {
@@ -1312,8 +1347,8 @@
     cachedDocScrollX = win.scrollX || 0;
     cachedDocScrollY = win.scrollY || 0;
     scheduleNotebookClipMeasure();
-    if (snowEnabled && isMounted() && !doc.hidden) {
-      paintSnowFrame();
+    if (!snowRaf && snowEnabled && !isReducedMotionActive() && isMounted() && !doc.hidden) {
+      paintSnowFrame(0);
     }
   }
 
@@ -1380,17 +1415,19 @@
 
   function getSnowStats() {
     const surface = isNotebookCurrentlyActive() ? 'notebook' : 'dashboard';
-    const bucket = getSurfaceParticles(surface);
+    const vw = win.innerWidth || doc.documentElement.clientWidth || 1280;
+    const vh = win.innerHeight || doc.documentElement.clientHeight || 720;
+    const bucket = getSurfaceParticles(surface, vw, vh);
     const fgPoints = [];
     for (let i = 0; i < bucket.foreground.length; i++) {
       const p = bucket.foreground[i];
-      if (p.drawn) fgPoints.push({ x: p.lastX, y: p.lastY, size: p.size, kind: p.spriteKey });
+      if (p.drawn) fgPoints.push({ x: p.lastX, y: p.lastY, angle: p.angle, size: p.size, kind: p.spriteKey });
     }
     return {
       rafActive: snowRaf !== 0,
       snowEnabled,
       surface,
-      dpr: SNOW_CANVAS_MAX_DPR,
+      dpr: activeSnowDpr,
       fgCount: bucket.foreground.length,
       bgCount: 0,
       fgDrawnCount: fgPoints.length,
