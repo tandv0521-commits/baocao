@@ -8,6 +8,7 @@
   const HAT_HOST = 'data-ni-hat-host';
   const SNOW_STORAGE_KEY = 'baocao_noel_snow_enabled_v1';
   const SNOW_ATTRIBUTE = 'data-noel-snow';
+  const SNOW_CANVAS_MAX_DPR = 2;
 
   const sharedArtwork = `
       <defs>
@@ -338,6 +339,11 @@
   `;
 
   const snowRidgeArtwork = `
+    <path transform="translate(0 1.2)" d="M1.5 13C6 10.7 8.3 8.3 14 7.7 21 7 22.3 4.5 29 3.9 36 3.3 39.2 1 47 1
+      c7.9 0 11.9 2.2 18.2 2.7 7.1.6 12-1 18.5-.1 7 .9 10.6 3.5 18.2 3.9
+      9.4.5 16.8-.1 25.6 1.6 7 1.3 11.7 2 14.5 2.3-8.1 1-19 .1-31 .6
+      -14.2.6-20.2.1-29 .4-10 .4-14.4-.2-23 .3-10 .6-18 .3-26.6.1
+      -9.3-.2-14.1.1-20.4.7-4.2.4-7.8.5-10.5-.5Z" fill="#7a94ad" opacity=".24"/>
     <path d="M1.5 13C6 10.7 8.3 8.3 14 7.7 21 7 22.3 4.5 29 3.9 36 3.3 39.2 1 47 1
       c7.9 0 11.9 2.2 18.2 2.7 7.1.6 12-1 18.5-.1 7 .9 10.6 3.5 18.2 3.9
       9.4.5 16.8-.1 25.6 1.6 7 1.3 11.7 2 14.5 2.3-8.1 1-19 .1-31 .6
@@ -355,13 +361,29 @@
   `;
 
   let contentObserver = null;
+  let contentMutationRaf = 0;
   let footerObserver = null;
+  let audioUnsubscribe = null;
   let notebookSnow = null;
   let notebookSnowObserver = null;
-  let notebookSnowFrame = 0;
+  let notebookMeasureRaf = 0;
   let snowEnabled = readSnowEnabled();
+  let snowRaf = 0;
+  let snowLastTickMs = 0;
+  let snowClockSec = 0;
+  let snowSpriteCache = null;
+  let snowSpriteDpr = 0;
+  let snowCtxFailed = false;
+  let reducedMotionMql = null;
+  let reducedMotionListener = null;
+  let snowLifecycleBound = false;
+  let dashboardSnowCanvases = null;
+  let cachedDocScrollX = 0;
+  let cachedDocScrollY = 0;
+  const surfaceParticleCache = new Map();
   const hatHosts = new Map();
   const headerSceneObservers = new Map();
+  const headerSceneRafs = new Map();
 
   function markDecoration(el) {
     el.setAttribute('data-ni-el', '1');
@@ -412,7 +434,10 @@
     if (!leftBlock || !rightBlock || headerSceneObservers.has(header) ||
         typeof win.ResizeObserver !== 'function') return;
 
+    let lastLayoutSig = '';
     const update = () => {
+      headerSceneRafs.delete(header);
+      if (!header.isConnected) return;
       const headerRect = header.getBoundingClientRect();
       const leftRect = leftBlock.getBoundingClientRect();
       const rightRect = rightBlock.getBoundingClientRect();
@@ -430,8 +455,20 @@
         rowBottom = Math.min(rowBottom, rect.bottom);
       }
 
+      const wrapped = rowTop >= rowBottom;
+      const sig = [
+        Math.round(headerRect.width),
+        Math.round(leftEnd),
+        Math.round(rightStart),
+        wrapped ? 1 : 0,
+        leftRect.width > 0 ? 1 : 0,
+        rightRect.width > 0 ? 1 : 0
+      ].join(':');
+      if (sig === lastLayoutSig) return;
+      lastLayoutSig = sig;
+
       if (headerRect.width < 960 || freeWidth < 234 || !leftRect.width ||
-          !rightRect.width || rowTop >= rowBottom) {
+          !rightRect.width || wrapped) {
         strip.setAttribute('data-ni-scene-hidden', '1');
         header.style.removeProperty('--ni-scene-left');
         header.style.removeProperty('--ni-strip-scale');
@@ -439,7 +476,8 @@
         return;
       }
 
-      if (freeWidth >= 340) {
+      // Full PA10 + N2 fits cleanly with 22px margins once freeWidth >= ceil(444 * 0.72 + 44) = 364px.
+      if (freeWidth >= 364) {
         strip.removeAttribute('data-ni-strip-mode');
         const scale = Math.min(1, Math.max(0.72, (freeWidth - 44) / 444));
         const renderedW = Math.round(444 * scale);
@@ -461,7 +499,12 @@
       strip.removeAttribute('data-ni-scene-hidden');
     };
 
-    const observer = new win.ResizeObserver(update);
+    const scheduleUpdate = () => {
+      if (headerSceneRafs.has(header)) return;
+      headerSceneRafs.set(header, win.requestAnimationFrame(update));
+    };
+
+    const observer = new win.ResizeObserver(scheduleUpdate);
     headerSceneObservers.set(header, observer);
     [header, leftBlock, rightBlock, ...rightBlock.children].forEach(el => observer.observe(el));
     update();
@@ -517,7 +560,7 @@
     const sides = withMiddle ? ['left', 'right', 'middle'] : ['left', 'right'];
     for (const side of sides) {
       if (card.querySelector(':scope > .ni-snow-ridge[data-ni-snow-side="' + side + '"]' + DECORATION)) continue;
-      const ridge = createSvg('ni-snow-ridge', '0 0 144 14', snowRidgeArtwork, 'none');
+      const ridge = createSvg('ni-snow-ridge', '0 0 144 16', snowRidgeArtwork, 'none');
       ridge.dataset.niSnowSide = side;
       card.appendChild(ridge);
     }
@@ -564,6 +607,56 @@
     doc.querySelectorAll('.ni-snow-toggle[data-ni-snow-toggle="1"]' + DECORATION).forEach(updateSnowToggle);
   }
 
+  function readAudioState() {
+    const ctrl = win.NoelAudioController;
+    if (ctrl && typeof ctrl.getState === 'function') return ctrl.getState();
+    return { wanted: false, status: 'paused', playing: false, loading: false, hasAudio: false, currentTime: 0 };
+  }
+
+  function isMusicPlaying() {
+    return readAudioState().playing;
+  }
+
+  function toggleMusic() {
+    const ctrl = win.NoelAudioController;
+    if (!ctrl || typeof ctrl.toggle !== 'function') return Promise.resolve({ ok: false });
+    const willPlay = !ctrl.isWanted();
+    return Promise.resolve(ctrl.toggle()).then(res => {
+      if (typeof win.showToast === 'function') {
+        if (willPlay && res && res.ok === false) {
+          win.showToast('Không thể phát nhạc Giáng sinh lúc này', true);
+        } else {
+          win.showToast(willPlay ? 'Đã bật nhạc Giáng sinh' : 'Đã tắt nhạc Giáng sinh');
+        }
+      }
+      return res;
+    });
+  }
+
+  function updateMusicToggle(button, audioState = readAudioState()) {
+    const isWanted = Boolean(audioState && audioState.wanted);
+    const stateName = (audioState && audioState.status) || 'paused';
+    const action = isWanted ? 'Tắt' : 'Bật';
+    const tooltip = stateName === 'loading' || stateName === 'waiting'
+      ? 'Đang tải nhạc Giáng sinh...'
+      : action + ' nhạc Giáng sinh';
+    button.setAttribute('aria-pressed', String(isWanted));
+    button.setAttribute('aria-label', 'Nhạc Giáng sinh');
+    button.setAttribute('data-tooltip', tooltip);
+    button.setAttribute('data-ni-music-state', stateName);
+    const labelEl = button.querySelector('.ni-music-toggle-label');
+    if (labelEl) {
+      labelEl.textContent = (stateName === 'loading' || stateName === 'waiting')
+        ? 'Đang tải nhạc...'
+        : (isWanted ? 'Tắt nhạc Noel' : 'Nhạc Giáng sinh');
+    }
+  }
+
+  function syncMusicControls(audioState = readAudioState()) {
+    doc.querySelectorAll('.ni-music-toggle[data-ni-music-toggle="1"]' + DECORATION)
+      .forEach(btn => updateMusicToggle(btn, audioState));
+  }
+
   function setSnowEnabled(enabled) {
     snowEnabled = Boolean(enabled);
     try {
@@ -572,12 +665,16 @@
       // Keep the current session's preference when persistent storage is unavailable.
     }
     if (isMounted()) syncSnowState();
-    if (snowEnabled) scheduleNotebookSnowClip();
-    else cancelNotebookSnowClip();
+    if (snowEnabled) {
+      scheduleNotebookClipMeasure();
+      syncSnowLoop();
+    } else {
+      cancelNotebookClipMeasure();
+      stopSnowLoop();
+    }
   }
 
-  function mountSnowToggle(host, before = null) {
-    if (!host || host.querySelector(':scope > .ni-snow-toggle' + DECORATION)) return;
+  function createSnowToggleButton() {
     const button = doc.createElement('button');
     button.type = 'button';
     button.className = 'ni-snow-toggle';
@@ -605,14 +702,166 @@
         win.showToast(snowEnabled ? 'Đã bật hiệu ứng tuyết rơi' : 'Đã tắt hiệu ứng tuyết rơi');
       }
     });
-    host.insertBefore(button, before);
+    return button;
+  }
+
+  function createMusicToggleButton() {
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'ni-music-toggle';
+    button.dataset.niEl = '1';
+    button.dataset.niMusicToggle = '1';
+
+    const icon = createSvg('ni-music-toggle-icon', '0 0 24 24', `
+      <path d="M9 18V5.5l10-2v11.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M9 9.5l10-2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      <circle cx="6.5" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="1.85"/>
+      <circle cx="16.5" cy="16" r="2.6" fill="none" stroke="currentColor" stroke-width="1.85"/>
+    `);
+    const bars = doc.createElement('span');
+    bars.className = 'ni-music-bars';
+    bars.setAttribute('aria-hidden', 'true');
+    bars.append(doc.createElement('i'), doc.createElement('i'), doc.createElement('i'));
+
+    const label = doc.createElement('span');
+    label.className = 'ni-music-toggle-label';
+    label.setAttribute('aria-hidden', 'true');
+
+    button.append(icon, bars, label);
+    updateMusicToggle(button);
+    button.addEventListener('click', () => {
+      toggleMusic();
+    });
+    return button;
+  }
+
+  function mountAtmosphereControls(host, before = null) {
+    if (!host) return;
+    if (host.querySelector(':scope > .ni-atmosphere-controls' + DECORATION)) return;
+    const group = doc.createElement('div');
+    group.className = 'ni-atmosphere-controls';
+    group.dataset.niEl = '1';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Hiệu ứng Giáng sinh');
+    group.append(createSnowToggleButton(), createMusicToggleButton());
+    host.insertBefore(group, before);
   }
 
   function fraction(value) {
     return value - Math.floor(value);
   }
 
-  function addSnowFlakes(field, count, lane, seed, foreground) {
+  function drawSixFoldSnowBranch(ctx, cx, cy, len, outerR, tipLen, innerR, innerLen) {
+    for (let k = 0; k < 6; k++) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(k * Math.PI / 3);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -len);
+      if (tipLen > 0) {
+        ctx.moveTo(-tipLen * 0.72, -(outerR + tipLen * 0.65));
+        ctx.lineTo(0, -outerR);
+        ctx.lineTo(tipLen * 0.72, -(outerR + tipLen * 0.65));
+      }
+      if (innerLen > 0) {
+        ctx.moveTo(-innerLen * 0.72, -(innerR + innerLen * 0.65));
+        ctx.lineTo(0, -innerR);
+        ctx.lineTo(innerLen * 0.72, -(innerR + innerLen * 0.65));
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function buildSnowSpriteCache(dpr) {
+    if (snowSpriteCache && snowSpriteDpr === dpr) return snowSpriteCache;
+    snowSpriteDpr = dpr;
+
+    const makeCrystal = (cssSize, outerWidth, innerWidth) => {
+      const pad = 3;
+      const box = cssSize + pad * 2;
+      const c = doc.createElement('canvas');
+      c.width = Math.max(1, Math.ceil(box * dpr));
+      c.height = Math.max(1, Math.ceil(box * dpr));
+      const g = c.getContext('2d');
+      if (!g) return null;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const mid = box * 0.5;
+      const s = cssSize / 24;
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      g.strokeStyle = '#7B9BB7';
+      g.lineWidth = outerWidth;
+      drawSixFoldSnowBranch(g, mid, mid, 9.8 * s, 5.2 * s, 2.8 * s, 8.2 * s, 0);
+      g.strokeStyle = '#FFFFFF';
+      g.lineWidth = innerWidth;
+      drawSixFoldSnowBranch(g, mid, mid, 9.8 * s, 5.2 * s, 2.8 * s, 8.2 * s, 0);
+      g.beginPath();
+      g.arc(mid, mid, 1.45 * s, 0, Math.PI * 2);
+      g.fillStyle = '#FFFFFF';
+      g.fill();
+      g.strokeStyle = '#82A2BD';
+      g.lineWidth = 0.75;
+      g.stroke();
+      return { canvas: c, drawSize: box };
+    };
+
+    const makeStar = (cssSize) => {
+      const pad = 2.5;
+      const box = cssSize + pad * 2;
+      const c = doc.createElement('canvas');
+      c.width = Math.max(1, Math.ceil(box * dpr));
+      c.height = Math.max(1, Math.ceil(box * dpr));
+      const g = c.getContext('2d');
+      if (!g) return null;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const mid = box * 0.5;
+      const s = cssSize / 20;
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      g.strokeStyle = '#85A5C0';
+      g.lineWidth = 2.05;
+      drawSixFoldSnowBranch(g, mid, mid, 7.8 * s, 4.3 * s, 2.1 * s, 0, 0);
+      g.strokeStyle = '#FFFFFF';
+      g.lineWidth = 0.95;
+      drawSixFoldSnowBranch(g, mid, mid, 7.8 * s, 4.3 * s, 2.1 * s, 0, 0);
+      return { canvas: c, drawSize: box };
+    };
+
+    const makeMote = (cssSize) => {
+      const box = cssSize + 2;
+      const c = doc.createElement('canvas');
+      c.width = Math.max(1, Math.ceil(box * dpr));
+      c.height = Math.max(1, Math.ceil(box * dpr));
+      const g = c.getContext('2d');
+      if (!g) return null;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const mid = box * 0.5;
+      const r = cssSize * 0.46;
+      const grad = g.createRadialGradient(mid - r * 0.16, mid - r * 0.24, 0, mid, mid, r);
+      grad.addColorStop(0, '#FFFFFF');
+      grad.addColorStop(0.45, '#DCECF9');
+      grad.addColorStop(0.78, 'rgba(155, 187, 214, 0.86)');
+      grad.addColorStop(1, 'rgba(135, 171, 199, 0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(mid, mid, r, 0, Math.PI * 2);
+      g.fill();
+      return { canvas: c, drawSize: box };
+    };
+
+    snowSpriteCache = {
+      crystal_sm: makeCrystal(13, 2.1, 0.95),
+      crystal_lg: makeCrystal(17.5, 2.25, 1.0),
+      star: makeStar(11.5),
+      mote: makeMote(8.5)
+    };
+    return snowSpriteCache;
+  }
+
+  function createParticleBucket(count, lane, seed, foreground) {
+    const out = [];
     for (let i = 0; i < count; i++) {
       const n = i + seed;
       const xSeq = fraction((n + 1) * 0.618033989);
@@ -634,127 +883,382 @@
       const opacity = foreground
         ? (kind === 'crystal' ? 0.64 + 0.2 * sample : (kind === 'star' ? 0.56 + 0.2 * sample : 0.56 + 0.22 * sample))
         : (kind === 'crystal' ? 0.56 + 0.18 * sample : 0.44 + 0.2 * sample);
-      const spin = kind === 'mote' ? 0 : (38 + 56 * sample) * (n % 2 ? -1 : 1);
+      const spinRad = (kind === 'mote' ? 0 : (38 + 56 * sample) * (n % 2 ? -1 : 1)) * Math.PI / 180;
+      const windPx = (lane === 'center'
+        ? (foreground ? (12 + 16 * sample) : (9 + 8 * sample))
+        : (foreground ? (5 + 6 * sample) : (3 + 4 * sample))) * (n % 2 ? -1 : 1);
 
-      let x;
-      let wind;
-      if (lane === 'center') {
-        const ratio = 0.04 + 0.92 * xSeq;
-        x = 'calc(var(--ni-note-snow-left, 0px) + (100% - var(--ni-note-snow-left, 0px) - var(--ni-note-snow-right, 0px)) * ' + ratio.toFixed(4) + ')';
-        wind = foreground ? (12 + 16 * sample) : (9 + 8 * sample);
-      } else {
-        const edge = (10 + 18 * xSeq).toFixed(1) + 'px';
-        x = lane === 'left'
-          ? 'calc(var(--ni-note-snow-left, 0px) + ' + edge + ')'
-          : 'calc(100% - var(--ni-note-snow-right, 0px) - ' + edge + ')';
-        wind = foreground ? (5 + 6 * sample) : (3 + 4 * sample);
-      }
-
-      const flake = doc.createElement('span');
-      flake.className = 'ni-snow-flake';
-      flake.dataset.niFlakeKind = kind;
-      markDecoration(flake);
-      flake.style.setProperty('--ni-flake-x', x);
-      flake.style.setProperty('--ni-flake-size', size.toFixed(2) + 'px');
-      flake.style.setProperty('--ni-flake-wind', (wind * (n % 2 ? -1 : 1)).toFixed(2) + 'px');
-      flake.style.setProperty('--ni-flake-spin', spin.toFixed(1) + 'deg');
-      flake.style.setProperty('--ni-flake-time', duration.toFixed(2) + 's');
-      flake.style.setProperty('--ni-flake-delay', (-phase * duration).toFixed(2) + 's');
-      flake.style.setProperty('--ni-flake-opacity', opacity.toFixed(3));
-      flake.appendChild(kind === 'crystal'
-        ? createSymbolSvg('', '0 0 24 24', 'ni-snow-crystal')
-        : (kind === 'star'
-          ? createSymbolSvg('', '0 0 20 20', 'ni-snow-star')
-          : createSymbolSvg('', '0 0 14 14', 'ni-snow-mote')));
-      field.appendChild(flake);
+      out.push({
+        index: i,
+        skipOnMobile: foreground && (i % 3 === 2),
+        lane,
+        edgePx: lane === 'center' ? 0 : (10 + 18 * xSeq),
+        centerRatio: 0.04 + 0.92 * xSeq,
+        spriteKey: kind === 'crystal' ? (size >= 14.8 ? 'crystal_lg' : 'crystal_sm') : kind,
+        scaleToSprite: kind === 'crystal' ? size / (size >= 14.8 ? 17.5 : 13) : (kind === 'star' ? size / 11.5 : size / 8.5),
+        size,
+        duration,
+        phase,
+        opacity,
+        spinRad,
+        windPx,
+        lastX: 0,
+        lastY: 0,
+        drawn: false
+      });
     }
+    return out;
+  }
+
+  function getSurfaceParticles(surface) {
+    let entry = surfaceParticleCache.get(surface);
+    if (entry) return entry;
+    const notebook = surface === 'notebook';
+    const fgSide = notebook ? 4 : 5;
+    const fgCenter = notebook ? 38 : 46;
+    const bgSide = notebook ? 4 : 6;
+    entry = {
+      foreground: [
+        ...createParticleBucket(fgCenter, 'center', notebook ? 29 : 17, true),
+        ...createParticleBucket(fgSide, 'left', notebook ? 71 : 61, true),
+        ...createParticleBucket(fgSide, 'right', notebook ? 97 : 83, true)
+      ],
+      background: [
+        ...createParticleBucket(bgSide, 'left', 11, false),
+        ...createParticleBucket(bgSide, 'right', 31, false),
+        ...createParticleBucket(6, 'center', 53, false)
+      ]
+    };
+    surfaceParticleCache.set(surface, entry);
+    return entry;
+  }
+
+  function createSnowCanvas(surface, layer) {
+    const canvas = doc.createElement('canvas');
+    canvas.className = 'ni-snow-field';
+    markDecoration(canvas);
+    canvas.dataset.niSnowSurface = surface;
+    canvas.dataset.niSnowLayer = layer;
+    return canvas;
   }
 
   function mountSnowFields(host, surface, backgroundBefore = null) {
-    const notebook = surface === 'notebook';
     return ['background', 'foreground'].map(layer => {
-      const selector = ':scope > .ni-snow-field[data-ni-snow-layer="' + layer + '"]' + DECORATION;
+      const selector = ':scope > canvas.ni-snow-field[data-ni-snow-layer="' + layer + '"]' + DECORATION;
       const existing = host.querySelector(selector);
       if (existing) return existing;
-
-      const field = createDecoration('ni-snow-field');
-      field.dataset.niSnowSurface = surface;
-      field.dataset.niSnowLayer = layer;
-      const foreground = layer === 'foreground';
-      if (foreground) {
-        const sideCount = notebook ? 4 : 5;
-        const centerCount = notebook ? 38 : 46;
-        addSnowFlakes(field, centerCount, 'center', notebook ? 29 : 17, true);
-        addSnowFlakes(field, sideCount, 'left', notebook ? 71 : 61, true);
-        addSnowFlakes(field, sideCount, 'right', notebook ? 97 : 83, true);
-      } else {
-        const sideCount = notebook ? 4 : 6;
-        addSnowFlakes(field, sideCount, 'left', 11, false);
-        addSnowFlakes(field, sideCount, 'right', 31, false);
-        addSnowFlakes(field, 6, 'center', 53, false);
-      }
-      host.insertBefore(field, foreground ? null : backgroundBefore);
-      return field;
+      const canvas = createSnowCanvas(surface, layer);
+      host.insertBefore(canvas, layer === 'foreground' ? null : backgroundBefore);
+      return canvas;
     });
   }
 
-  function updateNotebookSnowClip() {
-    notebookSnowFrame = 0;
-    const { page, area, fields } = notebookSnow;
-    const viewport = fields[0].getBoundingClientRect();
-    if (!viewport.width || !viewport.height) return;
+  function syncCanvasSize(canvas, vw, vh, dpr) {
+    const bw = Math.max(1, Math.round(vw * dpr));
+    const bh = Math.max(1, Math.round(vh * dpr));
+    if (canvas.width !== bw || canvas.height !== bh) {
+      canvas.width = bw;
+      canvas.height = bh;
+    }
+    return canvas.getContext('2d');
+  }
+
+  function clearSurfaceCanvases(pair) {
+    if (!pair) return;
+    pair.forEach(canvas => {
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    });
+  }
+
+  function measureNotebookClipGeometry() {
+    notebookMeasureRaf = 0;
+    if (!notebookSnow || notebookSnow.page.matches('.hidden, [hidden]')) return;
+    const { page, area } = notebookSnow;
+    const sx = win.scrollX || 0;
+    const sy = win.scrollY || 0;
+    cachedDocScrollX = sx;
+    cachedDocScrollY = sy;
 
     const areaBounds = area.getBoundingClientRect();
     const pageBounds = page.getBoundingClientRect();
     const header = page.querySelector(':scope > [data-pw-part="header"]');
     const toolbar = page.querySelector(':scope > #pwBottomStickyToolbar');
     const headerBottom = header ? header.getBoundingClientRect().bottom : pageBounds.top;
-    const toolbarTop = toolbar ? toolbar.getBoundingClientRect().top : pageBounds.bottom;
+    const toolbarHeight = toolbar ? Math.ceil(toolbar.getBoundingClientRect().height) : 0;
 
-    const bgTop = Math.max(0, areaBounds.top - viewport.top);
-    const bgRight = Math.max(0, viewport.right - areaBounds.right);
-    const bgBottom = Math.max(0, viewport.bottom - areaBounds.bottom);
-    const bgLeft = Math.max(0, areaBounds.left - viewport.left);
-    const bgClip = [bgTop + 'px', bgRight + 'px', bgBottom + 'px', bgLeft + 'px'].join(' ');
+    notebookSnow.docGeom = {
+      bgLeft: areaBounds.left + sx,
+      bgTop: areaBounds.top + sy,
+      bgRight: areaBounds.right + sx,
+      bgBottom: areaBounds.bottom + sy,
+      fgLeft: pageBounds.left + sx,
+      fgTop: headerBottom + sy,
+      fgRight: pageBounds.right + sx,
+      fgBottom: pageBounds.bottom + sy,
+      toolbarHeight
+    };
+  }
 
-    const fgTop = Math.max(0, headerBottom - viewport.top);
-    const fgRight = Math.max(0, viewport.right - pageBounds.right);
-    const fgBottom = Math.max(0, viewport.bottom - Math.min(pageBounds.bottom, toolbarTop));
-    const fgLeft = Math.max(0, pageBounds.left - viewport.left);
-    const fgClip = (fgTop + fgBottom >= viewport.height)
-      ? '100% 0 0 0'
-      : [fgTop + 'px', fgRight + 'px', fgBottom + 'px', fgLeft + 'px'].join(' ');
+  function scheduleNotebookClipMeasure() {
+    if (!snowEnabled || notebookMeasureRaf || !notebookSnow || notebookSnow.page.matches('.hidden, [hidden]')) return;
+    notebookMeasureRaf = win.requestAnimationFrame(measureNotebookClipGeometry);
+  }
 
-    const sig = bgClip + '|' + fgClip;
-    if (sig === notebookSnow.clip) return;
-    notebookSnow.clip = sig;
+  function cancelNotebookClipMeasure() {
+    if (notebookMeasureRaf) win.cancelAnimationFrame(notebookMeasureRaf);
+    notebookMeasureRaf = 0;
+  }
 
-    for (const field of fields) {
-      const isFg = field.dataset.niSnowLayer === 'foreground';
-      field.style.setProperty('--ni-note-snow-clip', isFg ? fgClip : bgClip);
-      field.style.setProperty('--ni-note-snow-left', (isFg ? fgLeft : bgLeft) + 'px');
-      field.style.setProperty('--ni-note-snow-right', (isFg ? fgRight : bgRight) + 'px');
-      field.style.setProperty('--ni-note-snow-top', (isFg ? fgTop : bgTop) + 'px');
+  function computeViewportNotebookBounds(vw, vh, foreground) {
+    if (!notebookSnow || !notebookSnow.docGeom) {
+      return { left: 0, top: 0, right: vw, bottom: vh, empty: true };
+    }
+    const g = notebookSnow.docGeom;
+    const sx = cachedDocScrollX;
+    const sy = cachedDocScrollY;
+    const rawLeft = (foreground ? g.fgLeft : g.bgLeft) - sx;
+    const rawTop = (foreground ? g.fgTop : g.bgTop) - sy;
+    const rawRight = (foreground ? g.fgRight : g.bgRight) - sx;
+    const rawBottom = foreground
+      ? Math.min(g.fgBottom - sy, vh - g.toolbarHeight)
+      : (g.bgBottom - sy);
+
+    const left = Math.max(0, rawLeft);
+    const top = Math.max(0, rawTop);
+    const right = Math.min(vw, rawRight);
+    const bottom = Math.min(vh, rawBottom);
+    return {
+      left,
+      top,
+      right,
+      bottom,
+      empty: right - left <= 1 || bottom - top <= 1
+    };
+  }
+
+  function drawParticleBucket(canvas, particles, sprites, vw, vh, dpr, clockSec, clipRect) {
+    const ctx = syncCanvasSize(canvas, vw, vh, dpr);
+    if (!ctx) {
+      snowCtxFailed = true;
+      return;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, vw, vh);
+
+    if (clipRect && clipRect.empty) {
+      for (let i = 0; i < particles.length; i++) particles[i].drawn = false;
+      return;
+    }
+
+    const compact = vw < 640;
+    const spanLeft = clipRect ? clipRect.left : 0;
+    const spanRight = clipRect ? clipRect.right : vw;
+    const spanWidth = Math.max(0, spanRight - spanLeft);
+    const yStart = clipRect ? (clipRect.top - 20) : -20;
+    const ySpan = (clipRect ? (vh - clipRect.top) : vh) + 40;
+
+    if (clipRect) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(clipRect.left, clipRect.top, spanWidth, Math.max(0, clipRect.bottom - clipRect.top));
+      ctx.clip();
+    }
+
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      if (compact && p.skipOnMobile) {
+        p.drawn = false;
+        continue;
+      }
+      const prog = fraction((clockSec / p.duration) + p.phase);
+      const sway = prog < 0.25
+        ? (prog / 0.25)
+        : (prog < 0.5
+          ? (1 - ((prog - 0.25) / 0.25) * 1.2)
+          : (prog < 0.75
+            ? (-0.2 - ((prog - 0.5) / 0.25) * 0.65)
+            : (-0.85 + ((prog - 0.75) / 0.25) * 0.85)));
+      const baseX = p.lane === 'center'
+        ? (spanLeft + spanWidth * p.centerRatio)
+        : (p.lane === 'left' ? (spanLeft + p.edgePx) : (spanRight - p.edgePx));
+      const x = baseX + p.windPx * sway;
+      const y = yStart + ySpan * prog;
+      p.lastX = x;
+      p.lastY = y;
+
+      if (y < -28 || y > vh + 28 || x < -28 || x > vw + 28) {
+        p.drawn = false;
+        continue;
+      }
+      if (clipRect && (x < clipRect.left || x > clipRect.right || y < clipRect.top || y > clipRect.bottom)) {
+        p.drawn = false;
+        continue;
+      }
+
+      const sprite = sprites[p.spriteKey];
+      if (!sprite || !sprite.canvas) {
+        p.drawn = false;
+        continue;
+      }
+      p.drawn = true;
+      const drawW = sprite.drawSize * p.scaleToSprite;
+      const half = drawW * 0.5;
+      ctx.globalAlpha = p.opacity;
+      if (p.spinRad !== 0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(p.spinRad * prog);
+        ctx.drawImage(sprite.canvas, -half, -half, drawW, drawW);
+        ctx.restore();
+      } else {
+        ctx.drawImage(sprite.canvas, x - half, y - half, drawW, drawW);
+      }
+    }
+
+    ctx.globalAlpha = 1;
+    if (clipRect) ctx.restore();
+  }
+
+  function isNotebookCurrentlyActive() {
+    const page = notebookSnow?.page || doc.getElementById('personalWorkspacePageView');
+    return Boolean(page && !page.matches('.hidden, [hidden]'));
+  }
+
+  function isReducedMotionActive() {
+    return Boolean(reducedMotionMql && reducedMotionMql.matches);
+  }
+
+  function paintSnowFrame() {
+    if (!isMounted() || snowCtxFailed) return;
+    const vw = win.innerWidth || doc.documentElement.clientWidth || 1280;
+    const vh = win.innerHeight || doc.documentElement.clientHeight || 720;
+    const dpr = Math.min(win.devicePixelRatio || 1, SNOW_CANVAS_MAX_DPR);
+    const sprites = buildSnowSpriteCache(dpr);
+
+    const onNotebook = isNotebookCurrentlyActive();
+    const surface = onNotebook ? 'notebook' : 'dashboard';
+    const pair = onNotebook ? notebookSnow?.fields : dashboardSnowCanvases;
+    if (!pair || pair.length < 2) return;
+
+    if (onNotebook && (!notebookSnow.docGeom)) {
+      measureNotebookClipGeometry();
+    }
+    const bgClip = onNotebook ? computeViewportNotebookBounds(vw, vh, false) : null;
+    const fgClip = onNotebook ? computeViewportNotebookBounds(vw, vh, true) : null;
+    if (onNotebook) {
+      notebookSnow.lastClip = fgClip.empty
+        ? 'empty'
+        : [Math.round(fgClip.top), Math.round(vw - fgClip.right), Math.round(vh - fgClip.bottom), Math.round(fgClip.left)].join('px ') + 'px';
+    }
+
+    const bucket = getSurfaceParticles(surface);
+    drawParticleBucket(pair[0], bucket.background, sprites, vw, vh, dpr, snowClockSec, bgClip);
+    drawParticleBucket(pair[1], bucket.foreground, sprites, vw, vh, dpr, snowClockSec, fgClip);
+  }
+
+  function stopSnowLoop() {
+    if (snowRaf) {
+      win.cancelAnimationFrame(snowRaf);
+      snowRaf = 0;
+    }
+    snowLastTickMs = 0;
+  }
+
+  function tickSnow(nowMs) {
+    snowRaf = 0;
+    if (!snowEnabled || doc.hidden || isReducedMotionActive() || !isMounted() || snowCtxFailed) {
+      snowLastTickMs = 0;
+      return;
+    }
+    if (snowLastTickMs > 0) {
+      const dt = Math.min(0.05, Math.max(0, (nowMs - snowLastTickMs) / 1000));
+      snowClockSec += dt;
+    }
+    snowLastTickMs = nowMs;
+    paintSnowFrame();
+    if (snowEnabled && !doc.hidden && !isReducedMotionActive() && isMounted() && !snowCtxFailed) {
+      snowRaf = win.requestAnimationFrame(tickSnow);
     }
   }
 
-  function scheduleNotebookSnowClip() {
-    if (!snowEnabled || notebookSnowFrame || !notebookSnow || notebookSnow.page.matches('.hidden, [hidden]')) return;
-    notebookSnowFrame = win.requestAnimationFrame(updateNotebookSnowClip);
+  function syncSnowLoop() {
+    if (!isMounted() || !snowEnabled || doc.hidden || isReducedMotionActive() || snowCtxFailed) {
+      stopSnowLoop();
+      if (!snowEnabled) {
+        clearSurfaceCanvases(dashboardSnowCanvases);
+        clearSurfaceCanvases(notebookSnow?.fields);
+      }
+      return;
+    }
+    paintSnowFrame();
+    if (!snowRaf) {
+      snowLastTickMs = 0;
+      snowRaf = win.requestAnimationFrame(tickSnow);
+    }
   }
 
-  function cancelNotebookSnowClip() {
-    if (notebookSnowFrame) win.cancelAnimationFrame(notebookSnowFrame);
-    notebookSnowFrame = 0;
+  function onDocumentScroll() {
+    cachedDocScrollX = win.scrollX || 0;
+    cachedDocScrollY = win.scrollY || 0;
+  }
+
+  function onViewportResize() {
+    cachedDocScrollX = win.scrollX || 0;
+    cachedDocScrollY = win.scrollY || 0;
+    scheduleNotebookClipMeasure();
+    if (snowEnabled && isMounted() && !doc.hidden) {
+      paintSnowFrame();
+    }
+  }
+
+  function onVisibilityChange() {
+    if (doc.hidden) {
+      stopSnowLoop();
+    } else {
+      cachedDocScrollX = win.scrollX || 0;
+      cachedDocScrollY = win.scrollY || 0;
+      scheduleNotebookClipMeasure();
+      syncSnowLoop();
+    }
+  }
+
+  function bindSnowLifecycle() {
+    if (snowLifecycleBound) return;
+    snowLifecycleBound = true;
+    cachedDocScrollX = win.scrollX || 0;
+    cachedDocScrollY = win.scrollY || 0;
+    if (!reducedMotionMql && typeof win.matchMedia === 'function') {
+      reducedMotionMql = win.matchMedia('(prefers-reduced-motion: reduce)');
+      reducedMotionListener = () => syncSnowLoop();
+      reducedMotionMql.addEventListener?.('change', reducedMotionListener);
+    }
+    win.addEventListener('scroll', onDocumentScroll, { passive: true });
+    win.addEventListener('resize', onViewportResize, { passive: true });
+    doc.addEventListener('visibilitychange', onVisibilityChange);
+  }
+
+  function unbindSnowLifecycle() {
+    if (!snowLifecycleBound) return;
+    snowLifecycleBound = false;
+    win.removeEventListener('scroll', onDocumentScroll);
+    win.removeEventListener('resize', onViewportResize);
+    doc.removeEventListener('visibilitychange', onVisibilityChange);
+    if (reducedMotionMql && reducedMotionListener) {
+      reducedMotionMql.removeEventListener?.('change', reducedMotionListener);
+    }
+    reducedMotionListener = null;
   }
 
   function releaseNotebookSnow() {
     if (!notebookSnow) return;
-    cancelNotebookSnowClip();
+    cancelNotebookClipMeasure();
     notebookSnowObserver?.disconnect();
     notebookSnowObserver = null;
-    win.removeEventListener('scroll', scheduleNotebookSnowClip, true);
-    win.removeEventListener('resize', scheduleNotebookSnowClip);
     notebookSnow = null;
   }
 
@@ -764,14 +1268,35 @@
     releaseNotebookSnow();
     mountSnowBackdrop(area);
     const fields = mountSnowFields(area, 'notebook');
-    notebookSnow = { page, area, fields, clip: '' };
+    const toolbar = page?.querySelector(':scope > #pwBottomStickyToolbar');
+    const header = page?.querySelector(':scope > [data-pw-part="header"]');
+    notebookSnow = { page, area, fields, docGeom: null, lastClip: '' };
     if (typeof win.ResizeObserver === 'function') {
-      notebookSnowObserver = new win.ResizeObserver(scheduleNotebookSnowClip);
-      [page, area, fields[0]].forEach(el => notebookSnowObserver.observe(el));
+      notebookSnowObserver = new win.ResizeObserver(scheduleNotebookClipMeasure);
+      [page, area, header, toolbar].filter(Boolean).forEach(el => notebookSnowObserver.observe(el));
     }
-    win.addEventListener('scroll', scheduleNotebookSnowClip, { passive: true, capture: true });
-    win.addEventListener('resize', scheduleNotebookSnowClip, { passive: true });
-    scheduleNotebookSnowClip();
+    scheduleNotebookClipMeasure();
+  }
+
+  function getSnowStats() {
+    const surface = isNotebookCurrentlyActive() ? 'notebook' : 'dashboard';
+    const bucket = getSurfaceParticles(surface);
+    const fgPoints = [];
+    for (let i = 0; i < bucket.foreground.length; i++) {
+      const p = bucket.foreground[i];
+      if (p.drawn) fgPoints.push({ x: p.lastX, y: p.lastY, size: p.size, kind: p.spriteKey });
+    }
+    return {
+      rafActive: snowRaf !== 0,
+      snowEnabled,
+      surface,
+      dpr: snowSpriteDpr || Math.min(win.devicePixelRatio || 1, SNOW_CANVAS_MAX_DPR),
+      fgCount: bucket.foreground.length,
+      bgCount: bucket.background.length,
+      fgDrawnCount: fgPoints.length,
+      fgClip: surface === 'notebook' ? (notebookSnow?.lastClip || '') : 'viewport',
+      fgPoints
+    };
   }
 
   function refreshTitleMarks() {
@@ -879,16 +1404,18 @@
     if (!isThemeActive()) return;
     buildSharedDefs();
     syncSnowState();
+    snowCtxFailed = false;
+    bindSnowLifecycle();
 
     const dashboard = doc.getElementById('mainDashboard');
     if (dashboard) {
       const backdrop = mountSnowBackdrop(dashboard, dashboard.firstChild);
-      mountSnowFields(dashboard, 'dashboard', backdrop.nextSibling);
+      dashboardSnowCanvases = mountSnowFields(dashboard, 'dashboard', backdrop.nextSibling);
     }
 
     const mainHeader = doc.getElementById('mainAppHeader');
     const dropdown = mainHeader?.querySelector(':scope > div > #headerActionsDropdownWrapper');
-    mountSnowToggle(dropdown?.parentElement, dropdown?.nextSibling);
+    mountAtmosphereControls(dropdown?.parentElement, dropdown?.nextSibling);
     mountHeader(
       mainHeader,
       doc.querySelector('#headerUserProfileButton > span[aria-hidden="true"]'),
@@ -897,12 +1424,18 @@
 
     const notebook = doc.getElementById('personalWorkspacePageView');
     const notebookHeader = notebook?.querySelector('[data-pw-part="header"]');
-    mountSnowToggle(notebookHeader?.querySelector(':scope > [data-pw-part="header-actions"]'));
+    mountAtmosphereControls(notebookHeader?.querySelector(':scope > [data-pw-part="header-actions"]'));
     mountHeader(
       notebookHeader,
       notebookHeader?.querySelector('.fa-book-bookmark')?.parentElement,
       'notebook'
     );
+
+    if (!audioUnsubscribe && win.NoelAudioController && typeof win.NoelAudioController.subscribe === 'function') {
+      audioUnsubscribe = win.NoelAudioController.subscribe(syncMusicControls);
+    } else {
+      syncMusicControls();
+    }
 
     const workspace = doc.getElementById('mainWorkspaceView');
     mountDashboardSnowRidges(workspace);
@@ -912,15 +1445,39 @@
     addDecoration(workspace, 'ni-horizon', () => createHorizon('ni-horizon--dashboard'));
     mountNotebookHorizon(notebook);
     mountNotebookSnow(notebook);
+    syncSnowLoop();
 
     refreshEmptyState();
     if (!contentObserver && typeof win.MutationObserver === 'function') {
-      contentObserver = new win.MutationObserver(() => {
+      const isSelfDecorationNode = (node) => {
+        if (!node || node.nodeType !== 1) return false;
+        return node.getAttribute('data-ni-el') === '1' || Boolean(node.closest?.('[data-ni-el="1"]'));
+      };
+      const scheduleMutationSync = () => {
+        if (contentMutationRaf || !isMounted()) return;
+        contentMutationRaf = win.requestAnimationFrame(() => {
+          contentMutationRaf = 0;
+          if (!isMounted()) return;
+          mountNotebookSnowRidges();
+          scheduleNotebookClipMeasure();
+          refreshTitleMarks();
+          refreshEmptyState();
+          syncSnowLoop();
+        });
+      };
+      contentObserver = new win.MutationObserver((mutations) => {
         if (!isMounted()) return;
-        mountNotebookSnowRidges();
-        scheduleNotebookSnowClip();
-        refreshTitleMarks();
-        refreshEmptyState();
+        const meaningful = mutations.some(m => {
+          if (m.type === 'attributes') return true;
+          for (const n of m.addedNodes) {
+            if (!isSelfDecorationNode(n)) return true;
+          }
+          for (const n of m.removedNodes) {
+            if (!isSelfDecorationNode(n)) return true;
+          }
+          return false;
+        });
+        if (meaningful) scheduleMutationSync();
       });
       const pwList = doc.getElementById('pwItemsList');
       const summaryGrid = doc.getElementById('pwSummaryCardGrid');
@@ -933,11 +1490,26 @@
   }
 
   function unmount() {
+    if (contentMutationRaf) {
+      win.cancelAnimationFrame(contentMutationRaf);
+      contentMutationRaf = 0;
+    }
     contentObserver?.disconnect();
     contentObserver = null;
+    if (audioUnsubscribe) {
+      try { audioUnsubscribe(); } catch (e) { }
+      audioUnsubscribe = null;
+    }
+    stopSnowLoop();
+    unbindSnowLifecycle();
+    clearSurfaceCanvases(dashboardSnowCanvases);
+    clearSurfaceCanvases(notebookSnow?.fields);
+    dashboardSnowCanvases = null;
     releaseNotebookSnow();
     footerObserver?.disconnect();
     footerObserver = null;
+    headerSceneRafs.forEach(rafId => win.cancelAnimationFrame(rafId));
+    headerSceneRafs.clear();
     headerSceneObservers.forEach((observer, header) => {
       observer.disconnect();
       header.style.removeProperty('--ni-scene-left');
@@ -967,5 +1539,15 @@
     return isThemeActive() && Boolean(doc.getElementById('niSvgDefs'));
   }
 
-  win.NoelInteriorTheme = { mount, unmount, isMounted, refreshEmptyState, setSnowEnabled, isSnowEnabled };
+  win.NoelInteriorTheme = {
+    mount,
+    unmount,
+    isMounted,
+    refreshEmptyState,
+    setSnowEnabled,
+    isSnowEnabled,
+    toggleMusic,
+    isMusicPlaying,
+    getSnowStats
+  };
 })(typeof window !== 'undefined' ? window : null, typeof document !== 'undefined' ? document : null);

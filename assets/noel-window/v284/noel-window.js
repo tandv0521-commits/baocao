@@ -198,9 +198,9 @@
   let nightLevel = 0;
   let nightTarget = 0;
 
-  // Audio (strictly lazy: preload="none", src attached ONLY on first user Play click)
-  let audioEl = null;
-  let musicPlaying = false;
+  // Audio state mirrors page-level window.NoelAudioController (lazy: 0 KiB until Play)
+  const lastGardenSig = { day: '', night: '' };
+  let exitingLocked = false;
 
   // Camera & loaded assets
   const worldCamera = { scale: 1, left: 0, top: 0 };
@@ -444,6 +444,9 @@
     if (!canvas) return;
     const vw = Math.max(1, Math.round(window.innerWidth || 1280));
     const vh = Math.max(1, Math.round(window.innerHeight || 720));
+    const sig = `${vw}:${vh}:${img ? img.src : ''}:${worldCamera.scale.toFixed(4)}:${worldCamera.left.toFixed(1)}:${worldCamera.top.toFixed(1)}`;
+    if (lastGardenSig[mode] === sig && canvas.width === vw && canvas.height === vh) return;
+    lastGardenSig[mode] = sig;
     // Cap garden backing store to 1x CSS pixels (matches 1280px WebP cleanly without 5MP VRAM bloat)
     if (canvas.width !== vw || canvas.height !== vh) {
       canvas.width = vw;
@@ -1307,7 +1310,7 @@
 
   function startOrPaint() {
     if (!mounted) return;
-    if (paused || document.hidden) {
+    if (paused || exitingLocked || document.hidden) {
       stopRaf();
       return;
     }
@@ -1416,45 +1419,30 @@
     clockTimer = setTimeout(scheduleMinuteClock, delay);
   }
 
-  // ---------------- LAZY HOLIDAY AUDIO ----------------
-  function syncMusicButton() {
+  // ---------------- SHARED HOLIDAY AUDIO BRIDGE ----------------
+  function getAudioState() {
+    const ctrl = (typeof window !== 'undefined') ? window.NoelAudioController : null;
+    if (ctrl && typeof ctrl.getState === 'function') return ctrl.getState();
+    return { wanted: false, status: 'paused', playing: false, loading: false, hasAudio: false, currentTime: 0 };
+  }
+
+  function syncMusicButton(state = getAudioState()) {
     if (!btnMusicEl) return;
-    btnMusicEl.setAttribute('aria-pressed', String(musicPlaying));
-    btnMusicEl.setAttribute('title', musicPlaying ? 'Tạm dừng nhạc Giáng sinh' : 'Bật nhạc Giáng sinh nhẹ nhàng');
-    btnMusicEl.setAttribute('aria-label', musicPlaying ? 'Tạm dừng nhạc Giáng sinh' : 'Bật nhạc Giáng sinh nhẹ nhàng');
+    const isWanted = Boolean(state && state.wanted);
+    const status = (state && state.status) || 'paused';
+    btnMusicEl.setAttribute('aria-pressed', String(isWanted));
+    btnMusicEl.setAttribute('data-nw-music-state', status);
+    const label = isWanted ? 'Tạm dừng nhạc Giáng sinh' : 'Bật nhạc Giáng sinh nhẹ nhàng';
+    btnMusicEl.setAttribute('title', label);
+    btnMusicEl.setAttribute('aria-label', label);
   }
 
   function toggleMusic() {
     if (!mounted) return;
-    if (!audioEl) {
-      audioEl = new Audio();
-      audioEl.preload = 'none';
-      audioEl.loop = true;
-      audioEl.volume = 0.28;
-      audioEl.src = `${ASSET_BASE}/audio/jingle-bells.mp3`;
-      audioEl.addEventListener('pause', () => { musicPlaying = false; syncMusicButton(); });
-      audioEl.addEventListener('play', () => { musicPlaying = true; syncMusicButton(); });
+    const ctrl = (typeof window !== 'undefined') ? window.NoelAudioController : null;
+    if (ctrl && typeof ctrl.toggle === 'function') {
+      ctrl.toggle();
     }
-    if (musicPlaying) {
-      audioEl.pause();
-    } else {
-      audioEl.play().catch(() => {
-        musicPlaying = false;
-        syncMusicButton();
-      });
-    }
-  }
-
-  function releaseAudio() {
-    if (!audioEl) return;
-    try {
-      audioEl.pause();
-      audioEl.removeAttribute('src');
-      audioEl.load();
-    } catch (e) { }
-    audioEl = null;
-    musicPlaying = false;
-    syncMusicButton();
   }
 
   // ---------------- DOM CONSTRUCTION ----------------
@@ -1563,7 +1551,6 @@
     resizeVisitors();
     resizeKitten();
     if (!compact) initCourtyardSprites();
-    lastLightsGeomKey = '';
     syncFrameLights();
 
     const now = performance.now();
@@ -1574,7 +1561,11 @@
 
   // ---------------- PUBLIC LIFECYCLE API ----------------
   function mount() {
+    const curLs = document.getElementById('loginScreen');
     if (mounted) {
+      if (exitingLocked || (curLs && curLs.classList.contains('uv-exiting'))) {
+        return true;
+      }
       paused = false;
       if (!revealInFlight) {
         syncLayout();
@@ -1582,21 +1573,24 @@
       }
       return true;
     }
-    loginScreenEl = document.getElementById('loginScreen');
+    loginScreenEl = curLs;
     canvasShellEl = document.getElementById('loginScreenCanvas');
     rootEl = document.getElementById('noelWindowRoot');
     const rightCol = document.getElementById('loginRightCol');
     if (!loginScreenEl || !canvasShellEl || !rootEl || !rightCol) return false;
     if (loginScreenEl.getAttribute('data-login-theme') !== 'noel-advent') return false;
-    if (loginScreenEl.classList.contains('hidden') || document.documentElement.classList.contains('app-auto-login-pending')) {
+    if (loginScreenEl.classList.contains('hidden') || loginScreenEl.classList.contains('uv-exiting') || document.documentElement.classList.contains('app-auto-login-pending')) {
       return false;
     }
 
     const myGen = ++mountGeneration;
     mounted = true;
     paused = false;
+    exitingLocked = false;
     revealInFlight = true;
     cleanups = [];
+    lastGardenSig.day = '';
+    lastGardenSig.night = '';
     lastLightsGeomKey = '';
     lastVisitorSig = '';
     lastKittenKey = '';
@@ -1652,6 +1646,11 @@
     addListener(btnDayEl, 'click', () => applySceneMode('day', { persist: true, animateSunset: true }));
     addListener(btnNightEl, 'click', () => applySceneMode('night', { persist: true, animateSunset: true }));
     addListener(btnMusicEl, 'click', toggleMusic);
+    if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.subscribe === 'function') {
+      cleanups.push(window.NoelAudioController.subscribe(syncMusicButton));
+    } else {
+      syncMusicButton();
+    }
 
     addListener(windowStageEl, 'pointerenter', () => {
       if (!isReducedMotion() && kitten.state === 'sleeping') {
@@ -1760,10 +1759,10 @@
   function pause() {
     if (!mounted) return;
     paused = true;
-    stopRaf();
-    if (audioEl && !audioEl.paused) {
-      try { audioEl.pause(); } catch (e) { }
+    if (loginScreenEl && loginScreenEl.classList.contains('uv-exiting')) {
+      exitingLocked = true;
     }
+    stopRaf();
   }
 
   function resume() {
@@ -1772,6 +1771,7 @@
       unmount();
       return;
     }
+    if (exitingLocked || loginScreenEl.classList.contains('uv-exiting')) return;
     paused = false;
     updateClockAndMetadata(new Date());
     lastLightsFrame = -1;
@@ -1782,6 +1782,7 @@
     if (!mounted) return;
     mountGeneration++;
     revealInFlight = false;
+    exitingLocked = false;
     paused = true;
     mounted = false;
     stopRaf();
@@ -1795,7 +1796,6 @@
       try { fn(); } catch (e) { }
     }
     cleanups = [];
-    releaseAudio();
 
     if (leftCardEl && leftCardEl.parentNode) leftCardEl.parentNode.removeChild(leftCardEl);
     if (lightsSvgEl && lightsSvgEl.parentNode) lightsSvgEl.parentNode.removeChild(lightsSvgEl);
@@ -1818,6 +1818,8 @@
     gardenDayCanvas = gardenNightCanvas = sunsetWashEl = fxCanvas = fxCtx = null;
     visitorsCanvas = visitorsCtx = kittenCanvas = kittenCtx = null;
     clockNode = dateNode = periodNode = countdownNode = sceneLabelNode = btnDayEl = btnNightEl = btnMusicEl = null;
+    lastGardenSig.day = '';
+    lastGardenSig.night = '';
     lastLightsGeomKey = '';
     lastLightsFrame = -1;
     lastVisitorSig = '';
@@ -1851,17 +1853,21 @@
     getSceneMode: () => activeScene,
     isMounted: () => mounted,
     isPaused: () => paused,
-    getDebugStats: () => ({
-      mounted,
-      paused,
-      revealInFlight,
-      activeScene,
-      scenePref,
-      hasRaf: rafHandle !== 0,
-      hasClockTimer: clockTimer !== null,
-      hasAudio: audioEl !== null,
-      musicPlaying
-    }),
+    getDebugStats: () => {
+      const audio = getAudioState();
+      return {
+        mounted,
+        paused,
+        revealInFlight,
+        activeScene,
+        scenePref,
+        hasRaf: rafHandle !== 0,
+        hasClockTimer: clockTimer !== null,
+        hasAudio: Boolean(audio.hasAudio),
+        musicPlaying: Boolean(audio.wanted),
+        audioStatus: audio.status
+      };
+    },
     _utils: Object.freeze({
       getVietnamParts,
       resolveAutoSceneMode,
