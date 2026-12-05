@@ -67,13 +67,13 @@
               var tiCss = document.createElement('link');
               tiCss.id = 'tetInteriorCss';
               tiCss.rel = 'stylesheet';
-              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=340';
+              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=341';
               headEl.appendChild(tiCss);
             }
             if (!document.getElementById('tetInteriorJs')) {
               var tiJs = document.createElement('script');
               tiJs.id = 'tetInteriorJs';
-              tiJs.src = 'assets/tet-interior/v1/tet-interior.js?r=340';
+              tiJs.src = 'assets/tet-interior/v1/tet-interior.js?r=341';
               tiJs.defer = true;
               headEl.appendChild(tiJs);
             }
@@ -88,13 +88,13 @@
             var niCss = document.createElement('link');
             niCss.id = 'noelInteriorCss';
             niCss.rel = 'stylesheet';
-            niCss.href = 'assets/noel-window/v284/noel-interior.css?r=340';
+            niCss.href = 'assets/noel-window/v284/noel-interior.css?r=341';
             headEl.appendChild(niCss);
           }
           if (!document.getElementById('noelInteriorJs')) {
             var niJs = document.createElement('script');
             niJs.id = 'noelInteriorJs';
-            niJs.src = 'assets/noel-window/v284/noel-interior.js?r=340';
+            niJs.src = 'assets/noel-window/v284/noel-interior.js?r=341';
             niJs.defer = true;
             niJs.onerror = function () { niJs.dataset.niError = '1'; };
             headEl.appendChild(niJs);
@@ -13707,12 +13707,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const NOEL_WINDOW_VERSION = 'v284';
     const NOEL_WINDOW_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.css?r=295';
     const NOEL_WINDOW_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.js?r=340';
-    const NOEL_INTERIOR_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.css?r=340';
-    const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=340';
+    const NOEL_INTERIOR_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.css?r=341';
+    const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=341';
     const NOEL_AUDIO_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/audio/jingle-bells.mp3?r=338';
     const TET_INTERIOR_VERSION = 'v1';
-    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=340';
-    const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=340';
+    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=341';
+    const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=341';
 
     (function installNoelAudioController(win, doc) {
       if (!win || !doc || win.NoelAudioController) return;
@@ -13737,7 +13737,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       let volumeRaf = 0;
       let fadeFallbackTimer = 0;
 
+      function isMobileOrTabletStaticClient() {
+        try {
+          if (typeof isMobileOrTabletClient === 'function') return Boolean(isMobileOrTabletClient());
+          if (win && typeof win.isMobileOrTabletClient === 'function') return Boolean(win.isMobileOrTabletClient());
+          if (doc && doc.documentElement && doc.documentElement.getAttribute('data-device-motion') === 'static') return true;
+        } catch (e) { }
+        return false;
+      }
+
       function readMusicPref() {
+        if (isMobileOrTabletStaticClient()) return false;
         try {
           return win.localStorage.getItem(MUSIC_STORAGE_KEY) !== 'false';
         } catch (e) {
@@ -13746,6 +13756,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       function writeMusicPref(enabled) {
+        if (isMobileOrTabletStaticClient()) return;
         try {
           win.localStorage.setItem(MUSIC_STORAGE_KEY, String(Boolean(enabled)));
         } catch (e) { }
@@ -13952,6 +13963,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       function primeOnUserGesture(token = 1) {
+        if (isMobileOrTabletStaticClient()) {
+          return { ok: false, skipped: true, reason: 'mobile-static' };
+        }
         if (wanted || !readMusicPref() || !isNoelThemeStillActive()) {
           return { ok: false, skipped: true };
         }
@@ -14151,6 +14165,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       function autoPlayOnProgramEntry() {
+        if (isMobileOrTabletStaticClient()) {
+          pendingEntryAutoPlay = false;
+          if (wanted || audioEl || autoUnlockPending) {
+            stopAndRelease({ immediate: true });
+          }
+          return Promise.resolve({ ok: false, skipped: true, reason: 'mobile-static' });
+        }
         if (!readMusicPref() || wanted || !isNoelThemeStillActive()) {
           return Promise.resolve({ ok: false, skipped: true });
         }
@@ -14175,7 +14196,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
         } else if (wanted && isNoelThemeStillActive()) {
           play({ isAutoPlay: false, userInitiated: false });
-        } else if ((pendingEntryAutoPlay || (!wanted && !autoUnlockPending)) && readMusicPref() && isDashboardReadyNoel()) {
+        } else if (!isMobileOrTabletStaticClient() && (pendingEntryAutoPlay || (!wanted && !autoUnlockPending)) && readMusicPref() && isDashboardReadyNoel()) {
           autoPlayOnProgramEntry();
         }
       });
@@ -14204,6 +14225,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         getState,
         isWanted: () => wanted,
         isPlaying: () => status === 'playing',
+        isStaticMobileMode: isMobileOrTabletStaticClient,
         isAutoPlayEnabled: readMusicPref,
         isAutoUnlockPending: () => autoUnlockPending,
         getAudioElement: () => audioEl
@@ -15368,6 +15390,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const isMobileScreen = (window.innerWidth <= 850 && window.innerHeight <= 1024) || (window.screen && window.screen.width <= 850);
       return isTouch && isMobileScreen;
     }
+    if (typeof window !== 'undefined') window.isMobileOrTabletClient = isMobileOrTabletClient;
 
     /**
      * CHUẨN HÓA & DỌN SẠCH DỮ LIỆU MẬT KHẨU CŨ TRONG BỘ NHỚ TRÌNH DUYỆT (MỨC 1 v316)
@@ -16007,8 +16030,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     // ================= XỬ LÝ MENU CHỨC NĂNG THẢ XUỐNG GỌN GÀNG =================
     function syncPcClientClass() {
       try {
-        const isPC = typeof isMobileOrTabletClient === 'function' ? !isMobileOrTabletClient() : true;
-        document.documentElement.classList.toggle('pc-client', isPC);
+        const isMobileTablet = typeof isMobileOrTabletClient === 'function' ? Boolean(isMobileOrTabletClient()) : false;
+        document.documentElement.classList.toggle('pc-client', !isMobileTablet);
+        document.documentElement.classList.toggle('mobile-tablet-client', isMobileTablet);
+        if (isMobileTablet) {
+          document.documentElement.setAttribute('data-device-motion', 'static');
+        } else {
+          document.documentElement.removeAttribute('data-device-motion');
+        }
       } catch (e) { }
     }
 
@@ -21498,10 +21527,19 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         _pwReminderAutoShownInSession = false;
       }
 
+      if (typeof syncPcClientClass === 'function') syncPcClientClass();
+      const isMobileTablet = typeof isMobileOrTabletClient === 'function' ? Boolean(isMobileOrTabletClient()) : false;
+      if (isMobileTablet) {
+        if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.stopAndRelease === 'function') {
+          window.NoelAudioController.stopAndRelease({ immediate: true });
+        }
+        if (typeof window !== 'undefined' && window.NoelInteriorTheme && typeof window.NoelInteriorTheme.applyMobileEntryStaticMode === 'function') {
+          window.NoelInteriorTheme.applyMobileEntryStaticMode();
+        }
+      }
       if (typeof syncNoelInteriorThemeLifecycle === 'function' && typeof _confirmedLoginThemeState !== 'undefined') {
         syncNoelInteriorThemeLifecycle(_confirmedLoginThemeState.themeId);
       }
-      if (typeof syncPcClientClass === 'function') syncPcClientClass();
       const btnDayEntry = document.getElementById('btnOpenDayEntry');
       if (btnDayEntry) {
         if (isDir) {
@@ -26430,6 +26468,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       // 2. Dọn sạch toàn bộ polling, nhạc Noel & Realtime channels khi rời Dashboard
       if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.stopAndRelease === 'function') {
         window.NoelAudioController.stopAndRelease();
+      }
+      if (typeof window !== 'undefined' && window.NoelInteriorTheme && typeof window.NoelInteriorTheme.resetMobileEntryStaticState === 'function') {
+        window.NoelInteriorTheme.resetMobileEntryStaticState();
       }
       stopDashboardBackgroundSync();
       if (typeof resetPersonalWorkspaceLoginReminderState === 'function') {
@@ -55047,6 +55088,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
       if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.stopAndRelease === 'function') {
         window.NoelAudioController.stopAndRelease();
+      }
+      if (typeof window !== 'undefined' && window.NoelInteriorTheme && typeof window.NoelInteriorTheme.resetMobileEntryStaticState === 'function') {
+        window.NoelInteriorTheme.resetMobileEntryStaticState();
       }
       if (typeof stopDashboardBackgroundSync === 'function') {
         stopDashboardBackgroundSync();
