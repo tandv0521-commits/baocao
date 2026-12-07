@@ -1830,19 +1830,20 @@
       const backdrop = createLayer('ti-petals-backdrop');
       backdrop.appendChild(createSymbolSvg('ti-petal-field', 'ti-petal-field', 1344, 600, 'none'));
       for (const [symbol, x, y, size, opacity, duration, delay, dx, dy, angle, spin] of petalPositions) {
-        const petal = createSymbolSvg('ti-petal', symbol, 18, 18);
+        const petal = createLayer('ti-petal');
         petal.style.setProperty('--ti-petal-x', x + '%');
         petal.style.setProperty('--ti-petal-y', y + '%');
         petal.style.setProperty('--ti-petal-size', size + 'px');
         petal.style.setProperty('--ti-petal-opacity', String(opacity));
         petal.style.setProperty('--ti-petal-angle', angle + 'deg');
+        petal.appendChild(createSymbolSvg('ti-petal-svg', symbol, 18, 18));
         backdrop.appendChild(petal);
         if (typeof petal.animate === 'function') {
           const animation = petal.animate([
-            { transform: 'translate(0, 0) rotate(' + angle + 'deg)', opacity: 0 },
+            { transform: 'translate3d(0, 0, 0) rotate(' + angle + 'deg)', opacity: 0 },
             { opacity, offset: 0.28 },
             { opacity, offset: 0.73 },
-            { transform: 'translate(' + dx + 'px, ' + dy + 'px) rotate(' + (angle + spin) + 'deg)', opacity: 0 },
+            { transform: 'translate3d(' + dx + 'px, ' + dy + 'px, 0) rotate(' + (angle + spin) + 'deg)', opacity: 0 },
           ], { duration: duration * 1000, delay: delay * 1000, iterations: Infinity, easing: 'ease-in-out' });
           petalAnimations.push(animation);
         }
