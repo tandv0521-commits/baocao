@@ -61,6 +61,7 @@ const ASSETS_ALLOWLIST = [
   'assets/noel-window/v284/noel-window.js',
 
   // Tet 2027 interior dynamic theme (v1)
+  'assets/tet-interior/v1/audio/nhactet.mp3',
   'assets/tet-interior/v1/tet-interior.css',
   'assets/tet-interior/v1/tet-interior.js',
   'assets/tet-interior/v1/tet-wish-card-pa3c.webp',
@@ -97,6 +98,7 @@ const NOEL_REQUIRED_DYNAMIC_ASSETS = [
 ];
 
 const TET_REQUIRED_DYNAMIC_ASSETS = [
+  'assets/tet-interior/v1/audio/nhactet.mp3',
   'assets/tet-interior/v1/tet-interior.css',
   'assets/tet-interior/v1/tet-interior.js',
   'assets/tet-interior/v1/tet-wish-card-pa3c.webp',
