@@ -1,10 +1,10 @@
 // Service Worker for Báo Cáo Ban DVKH - Nhựa Tiền Phong PWA
-const CACHE_NAME = 'baocao-dvkh-pwa-v355';
-const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v354';
+const CACHE_NAME = 'baocao-dvkh-pwa-v357';
+const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v356';
 const NOEL_AUDIO_CACHE = 'baocao-dvkh-noel-audio-v1';
 const NOEL_ASSET_PREFIX = '/assets/noel-window/v284/';
 const NOEL_AUDIO_PREFIX = '/assets/noel-window/v284/audio/';
-const TET_RUNTIME_CACHE = 'baocao-dvkh-tet-v352';
+const TET_RUNTIME_CACHE = 'baocao-dvkh-tet-v356';
 const TET_AUDIO_CACHE = 'baocao-dvkh-tet-audio-v1';
 const TET_ASSET_PREFIX = '/assets/tet-interior/v1/';
 const TET_AUDIO_PREFIX = '/assets/tet-interior/v1/audio/';

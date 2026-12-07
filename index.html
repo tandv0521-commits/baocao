@@ -67,7 +67,7 @@
               var tiCss = document.createElement('link');
               tiCss.id = 'tetInteriorCss';
               tiCss.rel = 'stylesheet';
-              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=352';
+              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=356';
               headEl.appendChild(tiCss);
             }
             if (!document.getElementById('tetInteriorJs')) {
@@ -88,7 +88,7 @@
             var niCss = document.createElement('link');
             niCss.id = 'noelInteriorCss';
             niCss.rel = 'stylesheet';
-            niCss.href = 'assets/noel-window/v284/noel-interior.css?r=354';
+            niCss.href = 'assets/noel-window/v284/noel-interior.css?r=356';
             headEl.appendChild(niCss);
           }
           if (!document.getElementById('noelInteriorJs')) {
@@ -287,6 +287,38 @@
     @media (max-width: 639px) {
       #btnOpenPersonalWorkspace {
         display: none !important;
+      }
+
+      #btnExportExcel {
+        display: none !important;
+      }
+
+      html:not(.pc-client) #headerActionsMenu #btnMenuExportExcel {
+        display: flex !important;
+      }
+
+      #mainAppHeader > div:has(> #headerActionsDropdownWrapper) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        margin-inline-start: 0;
+      }
+
+      #mainAppHeader #headerActionsDropdownWrapper {
+        min-width: 0;
+        width: 100%;
+      }
+
+      #mainAppHeader #headerActionsMenuBtn {
+        width: 100%;
+        min-height: 40px;
+        justify-content: center;
+      }
+
+      #mainAppHeader #headerActionsMenuBtn > span {
+        display: inline !important;
       }
 
       #matrixSymbolLegendBar {
@@ -14084,14 +14116,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const NOEL_WINDOW_VERSION = 'v284';
     const NOEL_WINDOW_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.css?r=295';
     const NOEL_WINDOW_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.js?r=347';
-    const NOEL_INTERIOR_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.css?r=354';
+    const NOEL_INTERIOR_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.css?r=356';
     const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=350';
     const NOEL_AUDIO_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/audio/jingle-bells.mp3?r=338';
     const TET_INTERIOR_VERSION = 'v1';
-    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=352';
+    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=356';
     const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=352';
-    // Đặt file MP3 Tết vào assets/tet-interior/v1/audio/ rồi điền đường dẫn vào TET_AUDIO_SRC (ví dụ: 'assets/tet-interior/v1/audio/nhac-tet.mp3?r=1')
-    const TET_AUDIO_SRC = '';
+    const TET_AUDIO_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/audio/nhactet.mp3?r=357';
 
     (function installNoelAudioController(win, doc) {
       if (!win || !doc || win.NoelAudioController) return;
@@ -14934,9 +14965,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const el = ensureAudioElement(false);
         el.loop = true;
         el.muted = false;
-        if (el.getAttribute('data-tet-track') !== srcUrl) {
+        const needsReload = el.getAttribute('data-tet-track') !== srcUrl || Boolean(el.error) || status === 'error';
+        if (needsReload) {
           el.src = srcUrl;
           el.setAttribute('data-tet-track', srcUrl);
+          if (el.error || status === 'error') {
+            try { el.load(); } catch (e) { }
+          }
           try { el.currentTime = 0; } catch (e) { }
         }
         if (el.paused) applyGainImmediate(0);
