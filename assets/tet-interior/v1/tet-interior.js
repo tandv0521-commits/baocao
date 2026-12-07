@@ -397,9 +397,9 @@
   const DECORATION = '[data-ti-el="1"]';
   const BLOSSOM_HOST = 'data-ti-blossom-host';
   const HEADER_SELECTOR = '#mainAppHeader, #personalWorkspacePageView [data-pw-part="header"]';
-  const ART_PROPERTIES = ['--ti-art-left', '--ti-art-width', '--ti-art-height', '--ti-art-scale', '--ti-glow-x'];
-  const HEADER_ART_WIDTH = 436;
-  const HEADER_ART_HEIGHT = 76;
+  const ART_PROPERTIES = ['--ti-art-left', '--ti-art-width', '--ti-art-height', '--ti-art-scale', '--ti-scene-left', '--ti-strip-scale', '--ti-glow-x'];
+  const HEADER_FULL_WIDTH = 462;
+  const HEADER_SCENE_WIDTH = 140;
   const PA3C_ART_URL = (() => {
     try {
       const base = doc?.currentScript?.src;
@@ -735,13 +735,30 @@
     ART_PROPERTIES.forEach(property => header.style.removeProperty(property));
   }
 
+  function fitHeaderStrip(minX, maxX, centerX, nativeWidth, minScale) {
+    const slotWidth = maxX - minX;
+    const minWidth = nativeWidth * minScale;
+    if (!nativeWidth || slotWidth < minWidth) return null;
+
+    const symmetricWidth = 2 * Math.min(centerX - minX, maxX - centerX);
+    const bias = Math.min(1, Math.max(0, (minWidth - symmetricWidth) / 48));
+    const centeredWidth = Math.min(nativeWidth, Math.max(minWidth, symmetricWidth));
+    const slotFitWidth = Math.min(nativeWidth, slotWidth);
+    const width = centeredWidth + (slotFitWidth - centeredWidth) * bias;
+    const nearestLeft = Math.min(maxX - width, Math.max(minX, centerX - width / 2));
+    const slotLeft = (minX + maxX - width) / 2;
+
+    return {
+      left: nearestLeft + (slotLeft - nearestLeft) * bias,
+      width,
+      scale: width / nativeWidth
+    };
+  }
+
   function measureHeaderArt(header, { leftBlock, rightBlock }) {
-    const headerRect = header.getBoundingClientRect();
+    const bounds = header.getBoundingClientRect();
     const leftRect = leftBlock.getBoundingClientRect();
     const rightRect = rightBlock.getBoundingClientRect();
-    const leftEnd = leftRect.right - headerRect.left;
-    const rightStart = rightRect.left - headerRect.left;
-    const freeWidth = rightStart - leftEnd;
 
     let rowTop = Math.max(leftRect.top, rightRect.top);
     let rowBottom = Math.min(leftRect.bottom, rightRect.bottom);
@@ -752,58 +769,95 @@
       rowBottom = Math.min(rowBottom, rect.bottom);
     }
 
-    if (headerRect.width < 960 || freeWidth < 310 || !leftRect.width || !rightRect.width || rowTop >= rowBottom) {
-      return { hidden: true };
+    if (bounds.width < 640 || bounds.height < 62 || !leftRect.width || !rightRect.width || rowTop >= rowBottom) {
+      return { mode: 'hidden' };
     }
 
-    const targetW = Math.min(HEADER_ART_WIDTH, Math.floor(freeWidth - 44));
-    const maxLeft = Math.floor(rightStart - 24 - targetW);
-    const minLeft = Math.ceil(leftEnd + 24);
-    const preferred = Math.round(leftEnd + (freeWidth - targetW) * 0.58);
-    const artLeft = Math.max(minLeft, Math.min(preferred, maxLeft));
+    const css = win.getComputedStyle(header);
+    const borderLeft = parseFloat(css.borderLeftWidth) || 0;
+    const borderRight = parseFloat(css.borderRightWidth) || 0;
+    const origin = bounds.left + borderLeft;
+    const innerWidth = bounds.width - borderLeft - borderRight;
+    const centerX = bounds.left + bounds.width / 2 - origin;
+    const minX = Math.max(0, leftRect.right - origin) + 16;
+    const maxX = Math.min(innerWidth, rightRect.left - origin) - 16;
+    const fullWidth = parseFloat(css.getPropertyValue('--ti-h-full')) || HEADER_FULL_WIDTH;
+    const sceneWidth = parseFloat(css.getPropertyValue('--ti-h-scene')) || HEADER_SCENE_WIDTH;
+
+    let mode = 'full';
+    let fit = fitHeaderStrip(minX, maxX, centerX, fullWidth, 0.80);
+    if (!fit) {
+      mode = 'scene-only';
+      fit = fitHeaderStrip(minX, maxX, centerX, sceneWidth, 0.85);
+    }
+    if (!fit) return { mode: 'hidden' };
+
     return {
-      hidden: false,
-      artLeft,
-      targetW,
-      targetH: Math.round(targetW * HEADER_ART_HEIGHT / HEADER_ART_WIDTH),
-      scale: targetW / HEADER_ART_WIDTH,
-      glowX: artLeft + targetW * 0.52,
+      mode,
+      left: fit.left,
+      scale: fit.scale,
+      glowX: fit.left + fit.width / 2
     };
   }
 
   function applyHeaderArtMeasure(header, parts, m) {
-    if (m.hidden) {
-      if (!parts.lastHidden) {
-        parts.art.setAttribute('data-ti-art-hidden', '1');
-        clearArtProperties(header);
-        parts.lastHidden = true;
-        parts.lastKey = '';
-      }
+    const key = m.mode === 'hidden' ? 'hidden' : `${m.mode}|${m.left}|${m.scale}`;
+    if (parts.lastKey === key) return;
+    parts.lastKey = key;
+
+    if (m.mode === 'hidden') {
+      parts.art.dataset.tiFit = 'hidden';
+      parts.lastHidden = true;
+      clearArtProperties(header);
       return;
     }
-    const key = `${m.artLeft}|${m.targetW}|${m.targetH}`;
-    if (parts.lastHidden !== false || parts.lastKey !== key) {
-      header.style.setProperty('--ti-art-left', m.artLeft + 'px');
-      header.style.setProperty('--ti-art-width', m.targetW + 'px');
-      header.style.setProperty('--ti-art-height', m.targetH + 'px');
-      header.style.setProperty('--ti-art-scale', String(m.scale));
-      header.style.setProperty('--ti-glow-x', m.glowX + 'px');
-      parts.art.removeAttribute('data-ti-art-hidden');
-      parts.lastHidden = false;
-      parts.lastKey = key;
-    }
+
+    header.style.setProperty('--ti-scene-left', m.left + 'px');
+    header.style.setProperty('--ti-strip-scale', String(m.scale));
+    header.style.setProperty('--ti-glow-x', m.glowX + 'px');
+    parts.art.dataset.tiFit = m.mode;
+    parts.lastHidden = false;
+  }
+
+  function createHeaderSvg(className, symbol, viewBox, aspectRatio) {
+    const svg = markDecoration(doc.createElementNS(SVG_NS, 'svg'));
+    svg.setAttribute('class', className);
+    svg.setAttribute('viewBox', viewBox);
+    if (aspectRatio) svg.setAttribute('preserveAspectRatio', aspectRatio);
+    const use = markDecoration(doc.createElementNS(SVG_NS, 'use'));
+    use.setAttribute('href', '#' + symbol);
+    svg.appendChild(use);
+    return svg;
   }
 
   function mountHeader(header, leftBlock, rightBlock, logo, hostType) {
     if (!header) return;
-    const art = addDecoration(header, 'ti-header-art', () => {
-      const svg = createSymbolSvg('ti-header-art', 'ti-header-full', HEADER_ART_WIDTH, HEADER_ART_HEIGHT, 'xMidYMax meet');
-      svg.setAttribute('data-ti-art-hidden', '1');
-      return svg;
+    const art = addDecoration(header, 'ti-header-strip', () => {
+      const strip = createLayer('ti-header-strip');
+      strip.dataset.tiFit = 'hidden';
+
+      const lockup = createLayer('ti-tet-header-lockup');
+      const title = createLayer('ti-tet-header-title');
+      title.append(
+        createHeaderSvg('ti-tet-header-calligraphy', 'ti-calligraphy', '0 0 646 75'),
+        createHeaderSvg('ti-tet-header-seal', 'ti-seal', '0 0 32 32')
+      );
+
+      const subline = createLayer('ti-tet-header-subline');
+      const slogan = markDecoration(doc.createElement('span'));
+      slogan.textContent = 'MỞ LỐI TIÊN PHONG - KHƠI MẠCH SINH TÀI';
+      const year = markDecoration(doc.createElement('time'));
+      year.dateTime = '2027';
+      year.textContent = '2027';
+      subline.append(slogan, year);
+
+      lockup.append(title, subline);
+      strip.append(lockup, createHeaderSvg('ti-tet-header-scene', 'ti-header-vignette', '0 0 153 60', 'xMidYMid meet'));
+      return strip;
     });
     if (leftBlock && rightBlock) {
       headers.set(header, { art, leftBlock, rightBlock, lastHidden: true, lastKey: '' });
-      [header, leftBlock, rightBlock, ...rightBlock.children].forEach(element => geometryObserver?.observe(element));
+      [header, leftBlock, rightBlock, ...rightBlock.children].forEach(element => geometryObserver?.observe(element, { box: 'border-box' }));
     }
     if (!logo) return;
     blossomHosts.add(logo);
@@ -1024,7 +1078,8 @@
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'Hiệu ứng Tết');
     group.append(createLixiToggleButton(), createMusicToggleButton());
-    host.insertBefore(group, before);
+    const isHeaderActions = host.parentElement?.matches(HEADER_SELECTOR);
+    host.insertBefore(group, isHeaderActions ? null : before);
   }
 
   function clearBoundaryTimer() {
