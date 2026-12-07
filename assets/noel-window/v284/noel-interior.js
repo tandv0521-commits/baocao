@@ -372,6 +372,24 @@
   let lastSnowSurface = '';
   let cachedDocScrollX = 0;
   let cachedDocScrollY = 0;
+  let cachedSnowVw = 1280;
+  let cachedSnowVh = 720;
+  let cachedNotebookPage = null;
+  let cachedOnNotebook = false;
+  let cachedSvgDefs = null;
+
+  function refreshSnowViewportCache() {
+    cachedSnowVw = win.innerWidth || doc.documentElement.clientWidth || cachedSnowVw || 1280;
+    cachedSnowVh = win.innerHeight || doc.documentElement.clientHeight || cachedSnowVh || 720;
+    activeSnowDpr = Math.min(win.devicePixelRatio || 1, SNOW_CANVAS_MAX_DPR);
+  }
+
+  function refreshNotebookActiveCache() {
+    if (!cachedNotebookPage || !cachedNotebookPage.isConnected) {
+      cachedNotebookPage = notebookSnow?.page || doc.getElementById('personalWorkspacePageView') || null;
+    }
+    cachedOnNotebook = Boolean(cachedNotebookPage && !cachedNotebookPage.classList.contains('hidden') && !cachedNotebookPage.hasAttribute('hidden'));
+  }
   const surfaceParticleCache = new Map();
   const hatHosts = new Map();
   const headerSceneObservers = new Map();
@@ -412,7 +430,11 @@
   }
 
   function buildSharedDefs() {
-    if (doc.getElementById('niSvgDefs')) return;
+    const existing = doc.getElementById('niSvgDefs');
+    if (existing) {
+      cachedSvgDefs = existing;
+      return;
+    }
     const svg = createSvg('', '', sharedArtwork);
     svg.id = 'niSvgDefs';
     svg.style.position = 'absolute';
@@ -420,6 +442,7 @@
     svg.style.height = '0';
     svg.style.overflow = 'hidden';
     doc.body.prepend(svg);
+    cachedSvgDefs = svg;
   }
 
   function fitHeaderStrip(minX, maxX, centerX, nativeWidth, minScale) {
@@ -1285,8 +1308,10 @@
   }
 
   function isNotebookCurrentlyActive() {
-    const page = notebookSnow?.page || doc.getElementById('personalWorkspacePageView');
-    return Boolean(page && !page.matches('.hidden, [hidden]'));
+    if (!cachedNotebookPage || !cachedNotebookPage.isConnected) {
+      refreshNotebookActiveCache();
+    }
+    return cachedOnNotebook;
   }
 
   function isReducedMotionActive() {
@@ -1295,12 +1320,11 @@
 
   function paintSnowFrame(dt = 0) {
     if (!isMounted() || snowCtxFailed) return;
-    const vw = win.innerWidth || doc.documentElement.clientWidth || 1280;
-    const vh = win.innerHeight || doc.documentElement.clientHeight || 720;
-    activeSnowDpr = Math.min(win.devicePixelRatio || 1, SNOW_CANVAS_MAX_DPR);
-    const sprites = buildSnowSpriteCache();
+    const vw = cachedSnowVw;
+    const vh = cachedSnowVh;
+    const sprites = snowSpriteCache || buildSnowSpriteCache();
 
-    const onNotebook = isNotebookCurrentlyActive();
+    const onNotebook = cachedOnNotebook;
     const surface = onNotebook ? 'notebook' : 'dashboard';
     const canvas = onNotebook ? notebookSnow?.canvas : dashboardSnowCanvas;
     if (!canvas) return;
@@ -1356,6 +1380,9 @@
       return;
     }
     if (snowRaf) return;
+    refreshSnowViewportCache();
+    refreshNotebookActiveCache();
+    buildSnowSpriteCache();
     paintSnowFrame(0);
     snowLastTickMs = 0;
     snowSmoothDt = 0;
@@ -1370,6 +1397,8 @@
   function onViewportResize() {
     cachedDocScrollX = win.scrollX || 0;
     cachedDocScrollY = win.scrollY || 0;
+    refreshSnowViewportCache();
+    refreshNotebookActiveCache();
     scheduleNotebookClipMeasure();
     if (!snowRaf && snowEnabled && !isReducedMotionActive() && isMounted() && !doc.hidden) {
       paintSnowFrame(0);
@@ -1382,6 +1411,8 @@
     } else {
       cachedDocScrollX = win.scrollX || 0;
       cachedDocScrollY = win.scrollY || 0;
+      refreshSnowViewportCache();
+      refreshNotebookActiveCache();
       scheduleNotebookClipMeasure();
       syncSnowLoop();
     }
@@ -1608,6 +1639,8 @@
     addDecoration(workspace, 'ni-horizon', () => createHorizon('ni-horizon--dashboard'));
     mountNotebookHorizon(notebook);
     mountNotebookSnow(notebook);
+    refreshSnowViewportCache();
+    refreshNotebookActiveCache();
     syncSnowLoop();
 
     refreshEmptyState();
@@ -1621,6 +1654,7 @@
         contentMutationRaf = win.requestAnimationFrame(() => {
           contentMutationRaf = 0;
           if (!isMounted()) return;
+          refreshNotebookActiveCache();
           mountNotebookSnowRidges();
           scheduleNotebookClipMeasure();
           refreshTitleMarks();
@@ -1669,6 +1703,9 @@
     clearSurfaceCanvas(notebookSnow?.canvas, 'notebook');
     dashboardSnowCanvas = null;
     lastSnowSurface = '';
+    cachedNotebookPage = null;
+    cachedOnNotebook = false;
+    cachedSvgDefs = null;
     releaseNotebookSnow();
     footerObserver?.disconnect();
     footerObserver = null;
@@ -1700,7 +1737,10 @@
   }
 
   function isMounted() {
-    return isThemeActive() && Boolean(doc.getElementById('niSvgDefs'));
+    if (!isThemeActive()) return false;
+    if (cachedSvgDefs && cachedSvgDefs.isConnected) return true;
+    cachedSvgDefs = doc.getElementById('niSvgDefs');
+    return Boolean(cachedSvgDefs);
   }
 
   win.NoelInteriorTheme = {
