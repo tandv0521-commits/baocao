@@ -1629,12 +1629,72 @@
     return doc.body?.dataset.interiorTheme === 'noel-advent';
   }
 
+  function mountThematicModal() {
+    const modal = doc.getElementById('novemberThematicModal');
+    const defs = cachedSvgDefs || doc.getElementById('niSvgDefs');
+    if (!isThemeActive() || !modal || !defs) return;
+
+    const panel = modal.querySelector('.tet-modal-panel');
+    if (!panel) return;
+
+    function mountArt(host, className, viewBox, parts) {
+      if (!host || host.querySelector(':scope > svg.' + className + DECORATION)) return;
+      if (!parts.every(({ id }) => defs.querySelector('#' + id))) return;
+
+      const svg = doc.createElementNS(SVG_NS, 'svg');
+      svg.classList.add(className);
+      svg.setAttribute('viewBox', viewBox);
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('focusable', 'false');
+      svg.style.display = 'var(--ni-modal-decoration-display, none)';
+      svg.style.pointerEvents = 'none';
+
+      for (const { id, x, y, width, height } of parts) {
+        const use = doc.createElementNS(SVG_NS, 'use');
+        use.setAttribute('href', '#' + id);
+        use.setAttribute('x', String(x));
+        use.setAttribute('y', String(y));
+        use.setAttribute('width', String(width));
+        use.setAttribute('height', String(height));
+        svg.append(use);
+      }
+
+      markDecoration(svg);
+      svg.querySelectorAll('*').forEach(markDecoration);
+      host.append(svg);
+    }
+
+    const logoFrame = panel.querySelector('.tet-modal-header > :first-child > :first-child');
+    const hero = panel.querySelector('.tet-modal-hero');
+    const countdown = panel.querySelector('[data-tet-title]');
+    const teamTitle = panel.querySelector('[data-tet-slot="modal-c2-title"]');
+
+    mountArt(logoFrame, 'ni-modal-hat', '0 0 48 32', [
+      { id: 'ni-santa-hat', x: 0, y: 0, width: 48, height: 32 }
+    ]);
+
+    mountArt(hero?.parentElement, 'ni-modal-holly', '0 0 34 22', [
+      { id: 'ni-holly', x: 0, y: 0, width: 34, height: 22 }
+    ]);
+
+    const crystal = { id: 'ni-crystal', x: 0, y: 0, width: 24, height: 24 };
+    mountArt(countdown?.closest('.tet-modal-card'), 'ni-modal-card-art', '0 0 24 24', [crystal]);
+    mountArt(teamTitle?.closest('.tet-modal-card'), 'ni-modal-card-art', '0 0 24 24', [crystal]);
+
+    mountArt(panel, 'ni-modal-pines', '0 0 132 48', [
+      { id: 'ni-fir-far', x: 2, y: 13, width: 42, height: 35 },
+      { id: 'ni-fir-near', x: 37, y: 2, width: 52, height: 46 },
+      { id: 'ni-fir-far', x: 83, y: 17, width: 40, height: 31 }
+    ]);
+  }
+
   function mount() {
     if (!isThemeActive()) return;
     if (isMobileOrTabletDevice() && !mobileSnowManuallyToggled) {
       snowEnabled = false;
     }
     buildSharedDefs();
+    mountThematicModal();
     syncSnowState();
     snowCtxFailed = false;
     bindSnowLifecycle();
@@ -1786,6 +1846,7 @@
     mount,
     unmount,
     isMounted,
+    mountThematicModal,
     refreshEmptyState,
     setSnowEnabled,
     isSnowEnabled,
