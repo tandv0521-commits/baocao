@@ -2040,6 +2040,96 @@
     scheduleBatchSync({ geometry: true });
   }
 
+  function mountThematicModal() {
+    const modal = doc.getElementById('novemberThematicModal');
+    const defs = doc.getElementById('tiSvgDefs');
+
+    if (!isThemeActive() || !modal || !defs) return;
+
+    const panel = modal.querySelector(':scope > .tet-modal-panel');
+    if (!panel) return;
+
+    const header = panel.querySelector(':scope > .tet-modal-header');
+    const logoFrame = header?.querySelector(':scope > div > div:first-child');
+    const body = panel.querySelector(':scope > .custom-scroll');
+    const hero = body?.querySelector(':scope > .text-center');
+    const cards = body?.querySelectorAll(':scope > .grid > .tet-modal-card');
+
+    function mountModalArt(
+      parent,
+      className,
+      symbolId,
+      viewBox,
+      { x = 0, y = 0, width, height, transform, preserveAspectRatio } = {}
+    ) {
+      if (!parent || parent.querySelector(`:scope > svg.${className}${DECORATION}`)) {
+        return;
+      }
+      if (!defs.querySelector('#' + symbolId)) {
+        return;
+      }
+
+      const svg = doc.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('class', className);
+      svg.setAttribute('viewBox', viewBox);
+      svg.style.display = 'var(--ti-modal-decoration-display, none)';
+
+      if (preserveAspectRatio) {
+        svg.setAttribute('preserveAspectRatio', preserveAspectRatio);
+      }
+
+      const use = doc.createElementNS(SVG_NS, 'use');
+      use.setAttribute('href', `#${symbolId}`);
+
+      if (width !== undefined) {
+        use.setAttribute('x', String(x));
+        use.setAttribute('y', String(y));
+        use.setAttribute('width', String(width));
+        use.setAttribute('height', String(height));
+      }
+
+      if (transform) {
+        use.setAttribute('transform', transform);
+      }
+
+      markDecoration(svg);
+      markDecoration(use);
+      svg.appendChild(use);
+      parent.appendChild(svg);
+    }
+
+    mountModalArt(logoFrame, 'ti-modal-logo-blossom', 'ti-blossom', '0 0 23 23', {
+      width: 23,
+      height: 23
+    });
+
+    mountModalArt(hero, 'ti-modal-hero-seal', 'ti-seal', '0 0 32 32', {
+      width: 32,
+      height: 32
+    });
+
+    mountModalArt(panel, 'ti-modal-horizon', 'ti-horizon-ribbon', '0 0 1344 130', {
+      width: 1344,
+      height: 130,
+      preserveAspectRatio: 'none'
+    });
+
+    // These symbols draw around the origin and use the outer SVG's viewBox.
+    mountModalArt(cards?.[0], 'ti-modal-card-watermark', 'ti-mai', '-26 -26 52 52');
+    mountModalArt(cards?.[1], 'ti-modal-card-watermark', 'ti-dao', '-26 -26 52 52');
+
+    const close = header?.querySelector('.tet-modal-close');
+    if (
+      close &&
+      !close.getAttribute('aria-label')?.trim() &&
+      !close.getAttribute('aria-labelledby')?.trim() &&
+      !close.getAttribute('title')?.trim() &&
+      !close.textContent.trim()
+    ) {
+      close.setAttribute('aria-label', 'Đóng');
+    }
+  }
+
   function mount() {
     if (!isThemeActive()) return;
     if (isMobileOrTabletDevice() && !mobileLixiManuallyToggled) {
@@ -2048,6 +2138,7 @@
       lixiEnabled = readLixiEnabled();
     }
     buildSvgDefs();
+    mountThematicModal();
     if (!geometryObserver && typeof win.ResizeObserver === 'function') {
       geometryObserver = new win.ResizeObserver((entries) => {
         let sawOther = false;
@@ -2195,6 +2286,7 @@
     mount,
     unmount,
     isMounted,
+    mountThematicModal,
     refreshEmptyState,
     isLixiEnabled,
     setLixiEnabled,
