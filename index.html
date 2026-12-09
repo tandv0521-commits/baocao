@@ -14698,8 +14698,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       // 1b. XÁC MINH TOKEN PHIÊN V2 VỚI MÁY CHỦ SUPABASE TRƯỚC KHI MỞ DASHBOARD
       bootstrapVerifyPortalSessionOnBoot();
 
-      // 2. NẠP DỮ LIỆU TỪ BỘ NHỚ ĐỆM CỤC BỘ (FAST-PATH ZERO-LATENCY 0ms)
-      loadCachedInitData();
+      // 2. NẠP DỮ LIỆU TỪ BỘ NHỚ ĐỆM CỤC BỘ CHỈ KHI CÓ PHIÊN ĐÃ ĐĂNG NHẬP (TƯƠNG THÍCH PHA 2B RLS)
+      const _hasBootToken = Boolean(getPortalSessionToken());
+      const _isBootLoggedOut = localStorage.getItem('ops_portal_is_logged_out') === 'true' || sessionStorage.getItem('ops_portal_manual_logout') === 'true';
+      if (_hasBootToken && !_isBootLoggedOut) {
+        loadCachedInitData();
+      }
 
       // Tự động thanh lọc các bản snapshot/active cache cũ (trước schema v313) hoặc bị phân rã "Chung bộ phận"
       try {
@@ -14730,10 +14734,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       initGlobalLightTooltipSystem();
       updateInstallButtonState();
 
-      // 3. ĐỒNG BỘ NGẦM SONG SONG DỮ LIỆU MỚI NHẤT TỪ MÁY CHỦ SUPABASE (PROMISE.ALL SIÊU TỐC)
-      loadInitialData(() => {
-        checkAndFillRememberedPassword();
-      });
     }
 
     /**
@@ -17379,6 +17379,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function handleRpcAuthFailureIfAny(rpcData) {
       if (!rpcData || rpcData.ok !== false) return false;
+      if (rpcData.code === 'MAINTENANCE') {
+        forceSecurityLogout('MAINTENANCE', rpcData.message || 'Hệ thống đang bảo trì nâng cấp bảo mật. Vui lòng quay lại sau ít phút!');
+        return true;
+      }
       if (rpcData.code === 'ACCOUNT_LOCKED') {
         forceSecurityLogout('LOCKED', rpcData.message || 'Tài khoản của bạn đã bị Quản trị viên vô hiệu hóa hoặc tạm khóa!');
         return true;
@@ -17464,6 +17468,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         document.documentElement.classList.remove('app-auto-login-pending');
         const loginScr = document.getElementById('loginScreen');
         if (loginScr) loginScr.classList.remove('hidden');
+        if (typeof maybeShowDailyLoginGreeting === 'function') maybeShowDailyLoginGreeting();
         return false;
       }
 
@@ -17547,6 +17552,21 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
           initMainDashboard();
           return true;
+        }
+
+        if (data && data.code === 'MAINTENANCE') {
+          document.documentElement.classList.remove('app-auto-login-pending');
+          const loginScr = document.getElementById('loginScreen');
+          if (loginScr) loginScr.classList.remove('hidden');
+          window._suppressDailyGreetingForSecurityNotice = true;
+          if (typeof showLoginErrorGeneral === 'function') {
+            showLoginErrorGeneral(
+              "Hệ thống đang bảo trì",
+              data.message || "Hệ thống đang bảo trì nâng cấp bảo mật. Vui lòng quay lại sau ít phút!",
+              true
+            );
+          }
+          return false;
         }
 
         // Token không còn hiệu lực trên server -> xóa token & hiện đúng lý do
@@ -20516,6 +20536,25 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return false;
     }
 
+    function maybeShowDailyLoginGreeting() {
+      const todayKey = getSystemDateKey();
+      if (!currentUser && !_bootSessionVerifyInFlight && !window._suppressDailyGreetingForSecurityNotice) {
+        const lastGreetingDate = localStorage.getItem('ops_portal_daily_greeting_date');
+        if (lastGreetingDate !== todayKey) {
+          localStorage.setItem('ops_portal_daily_greeting_date', todayKey);
+          const daysOfWeek = ['Chủ Nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+          const vnGreet = getVietnamDateParts();
+          const dow = new Date(Date.UTC(vnGreet.year, vnGreet.month - 1, vnGreet.day)).getUTCDay();
+          const dayStr = daysOfWeek[dow];
+          const dateStr = `${String(vnGreet.day).padStart(2, '0')}/${String(vnGreet.month).padStart(2, '0')}`;
+          const _lsGreet = document.getElementById('loginScreen');
+          if (!_lsGreet || _lsGreet.getAttribute('data-login-theme') !== 'sac-nuoc-ban-mai') {
+            showLoginErrorGeneral(`Xin chào ngày mới ${dayStr} - ${dateStr}`, "Vui lòng đăng nhập để tiếp tục.", true);
+          }
+        }
+      }
+    }
+
     function processInitialDataset(depts, users, isFromCache = false, existingMonths = []) {
       if (!depts || !users) return;
 
@@ -20609,7 +20648,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       populateDepartmentSelect();
       populatePeriodDropdown(availablePeriods);
 
-      const todayKey = getSystemDateKey();
       if (currentUser) {
         if (typeof setupRoleControls === 'function') setupRoleControls();
       } else if (!_bootSessionVerifyInFlight) {
@@ -20619,21 +20657,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       // THÔNG BÁO XIN CHÀO NGÀY MỚI (CHỈ HIỂN THỊ 1 LẦN DUY NHẤT, KHÔNG GHI ĐÈ THÔNG BÁO BẢO MẬT / NÂNG CẤP)
-      if (!currentUser && !_bootSessionVerifyInFlight && !window._suppressDailyGreetingForSecurityNotice) {
-        const lastGreetingDate = localStorage.getItem('ops_portal_daily_greeting_date');
-        if (lastGreetingDate !== todayKey) {
-          localStorage.setItem('ops_portal_daily_greeting_date', todayKey);
-          const daysOfWeek = ['Chủ Nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
-          const vnGreet = getVietnamDateParts();
-          const dow = new Date(Date.UTC(vnGreet.year, vnGreet.month - 1, vnGreet.day)).getUTCDay();
-          const dayStr = daysOfWeek[dow];
-          const dateStr = `${String(vnGreet.day).padStart(2, '0')}/${String(vnGreet.month).padStart(2, '0')}`;
-          const _lsGreet = document.getElementById('loginScreen');
-          if (!_lsGreet || _lsGreet.getAttribute('data-login-theme') !== 'sac-nuoc-ban-mai') {
-            showLoginErrorGeneral(`Xin chào ngày mới ${dayStr} - ${dateStr}`, "Vui lòng đăng nhập để tiếp tục.", true);
-          }
-        }
-      }
+      maybeShowDailyLoginGreeting();
     }
 
     // ================= TIẾN TRÌNH NẠP DỮ LIỆU BAN ĐẦU & TẠO KỲ BÁO CÁO CHUẨN =================
@@ -20641,7 +20665,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     // QUÉT NHANH TỐI ĐA 12 THÁNG GẦN NHẤT BẰNG SKIP-SCAN 1 BẢN GHI / MỖI KỲ (THAY VÌ TẢI TỚI 30.000 DÒNG)
     async function fetchAllReportMonthsDistinct() {
-      if (typeof supabase === 'undefined' || !supabase) return [];
+      if (typeof supabase === 'undefined' || !supabase || !getPortalSessionToken() || !currentUser) return [];
       const months = [];
       const seen = new Set();
       let cursorDate = null;
@@ -20700,6 +20724,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     // ĐIỀU CHỈNH: TẢI SONG SONG QUA PROMISE.ALL VÀ LƯU BỘ NHỚ ĐỆM TỨC THÌ (KHÔNG CHẶN BOOT BỞI QUÉT THÁNG)
     async function loadInitialData(callback) {
+      if (!getPortalSessionToken() || !currentUser) {
+        if (typeof callback === 'function') callback();
+        return;
+      }
       try {
         const [deptRes, userRes] = await Promise.all([
           supabase
@@ -20741,6 +20769,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         refreshReportMonthsInBackground(depts, users);
       } catch (err) {
         console.error("Lỗi nạp dữ liệu ban đầu:", err);
+        if (currentUser && err && (err.code === '42501' || err.status === 401 || err.status === 403) && typeof checkSecuritySessionValid === 'function') {
+          Promise.resolve(checkSecuritySessionValid()).catch(() => { });
+        }
         if (!currentUser) {
           document.documentElement.classList.remove('app-auto-login-pending');
           const loginScreen = document.getElementById('loginScreen');
@@ -20764,6 +20795,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     async function preloadMatrixDataInBackground() {
+      if (!getPortalSessionToken() || !currentUser) return;
       const now = new Date();
       const m = currentSelectedMonth || (now.getMonth() + 1);
       const y = currentSelectedYear || now.getFullYear();
@@ -23411,6 +23443,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             }
           } catch (e) { }
           const code = authRes && authRes.code ? authRes.code : 'UNKNOWN';
+          if (code === 'MAINTENANCE') {
+            resetLoginButton();
+            showLoginErrorGeneral("Hệ thống đang bảo trì", escapeHtml((authRes && authRes.message) || "Hệ thống đang bảo trì nâng cấp bảo mật. Vui lòng quay lại sau ít phút!"), true);
+            return;
+          }
           if (code === 'LOCKED_TEMPORARY') {
             resetLoginButton();
             const retrySecs = Math.max(1, Number(authRes.retry_after_seconds) || 60);
@@ -23642,8 +23679,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       }
 
+      if (!globalInitData) {
+        loadCachedInitData();
+      }
       ensurePeriodDropdownPopulated();
       setupRoleControls();
+      if (firstDashboardEntry || !globalInitData || !globalInitData.allUsers || globalInitData.allUsers.length === 0) {
+        loadInitialData();
+      }
       if (typeof refreshPeriodClosingNotice === 'function') {
         refreshPeriodClosingNotice({ bindLifecycle: false });
       }
@@ -28997,6 +29040,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       // 1. Dọn dẹp phiên lưu cục bộ & input nhạy cảm
       localStorage.removeItem('ops_portal_session_final_v48');
+      localStorage.removeItem('ops_portal_init_cache_v7');
+      globalInitData = null;
       window._earlySavedUser = null;
       clearSensitivePersonnelModalInputs();
       currentUser = null;
@@ -29065,7 +29110,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       // 6. Hiển thị thông báo bảo mật rõ ràng trên form đăng nhập & Toast
       let title = "Bảo mật hệ thống";
       let isWarning = true;
-      if (reason === 'EXPIRED_MIDNIGHT') {
+      if (reason === 'MAINTENANCE') {
+        title = "Hệ thống đang bảo trì";
+      } else if (reason === 'EXPIRED_MIDNIGHT') {
         title = "Hết hạn phiên làm việc (Ngày mới)";
       } else if (reason === 'PASSWORD_CHANGED') {
         title = "Mật khẩu đã thay đổi";
@@ -29252,6 +29299,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
 
           if (data.valid !== true) {
+            if (data.code === 'MAINTENANCE') {
+              forceSecurityLogout("MAINTENANCE", data.message || "Hệ thống đang bảo trì nâng cấp bảo mật. Vui lòng quay lại sau ít phút!");
+              return false;
+            }
             if (data.code === 'ACCOUNT_LOCKED') {
               forceSecurityLogout("LOCKED", "Tài khoản của bạn đã bị Quản trị viên vô hiệu hóa hoặc tạm khóa!");
               return false;
@@ -57725,6 +57776,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       localStorage.setItem('ops_portal_is_logged_out', 'true');
       sessionStorage.setItem('ops_portal_manual_logout', 'true');
       localStorage.removeItem('ops_portal_session_final_v48');
+      localStorage.removeItem('ops_portal_init_cache_v7');
+      globalInitData = null;
       sessionStorage.removeItem('ops_session_device_logged');
 
       _authSessionEpoch += 1;
