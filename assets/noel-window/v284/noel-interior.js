@@ -417,6 +417,11 @@
   let reducedMotionMql = null;
   let reducedMotionListener = null;
   let snowLifecycleBound = false;
+  let snowScrollPaused = false;
+  let snowScrollResumeTimer = 0;
+  let lastSnowScrollAt = 0;
+  let snowSurfaceObserver = null;
+  let cachedLoginScreen = null;
   let dashboardSnowCanvas = null;
   let lastSnowSurface = '';
   let cachedDocScrollX = 0;
@@ -1236,13 +1241,19 @@
     canvas._niNeedFullClear = false;
     canvas._niLastClipSig = clipSig;
 
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
     if (vw <= 0 || vh <= 0 || (clipRect && clipRect.empty)) {
+      if (!canvas._niClearedEmpty) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        canvas._niClearedEmpty = true;
+      }
       for (let i = 0; i < particles.length; i++) particles[i].drawn = false;
       return;
     }
+
+    canvas._niClearedEmpty = false;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     const inverseHeight = 1 / vh;
     const topBound = clipRect ? clipRect.top : 0;
@@ -1390,9 +1401,52 @@
     snowPreviousFrameMs = -1;
   }
 
+  function isActiveSnowSurfaceVisible() {
+    if (!isMounted() || doc.hidden) return false;
+    if (doc.body && doc.body.classList.contains('modal-open')) return false;
+    if (!cachedLoginScreen || !cachedLoginScreen.isConnected) {
+      cachedLoginScreen = doc.getElementById('loginScreen');
+    }
+    if (cachedLoginScreen && !cachedLoginScreen.classList.contains('hidden')) return false;
+    return true;
+  }
+
+  function clearSnowScrollResumeTimer() {
+    if (snowScrollResumeTimer) {
+      win.clearTimeout(snowScrollResumeTimer);
+      snowScrollResumeTimer = 0;
+    }
+  }
+
+  function scheduleSnowScrollResume() {
+    clearSnowScrollResumeTimer();
+    snowScrollResumeTimer = win.setTimeout(() => {
+      snowScrollResumeTimer = 0;
+      const now = win.performance && typeof win.performance.now === 'function' ? win.performance.now() : Date.now();
+      if (now - lastSnowScrollAt < 125) {
+        scheduleSnowScrollResume();
+        return;
+      }
+      snowScrollPaused = false;
+      syncSnowLoop();
+    }, 140);
+  }
+
+  function handleSnowScrollPause() {
+    cachedDocScrollX = win.scrollX || 0;
+    cachedDocScrollY = win.scrollY || 0;
+    if (!snowEnabled || doc.hidden) return;
+    lastSnowScrollAt = win.performance && typeof win.performance.now === 'function' ? win.performance.now() : Date.now();
+    if (!snowScrollPaused) {
+      snowScrollPaused = true;
+      stopSnowLoop();
+    }
+    scheduleSnowScrollResume();
+  }
+
   function tickSnow(nowMs) {
     snowRaf = 0;
-    if (!snowEnabled || doc.hidden || isReducedMotionActive() || !isMounted() || snowCtxFailed) {
+    if (!snowEnabled || snowScrollPaused || isReducedMotionActive() || !isActiveSnowSurfaceVisible() || snowCtxFailed) {
       snowPreviousFrameMs = -1;
       return;
     }
@@ -1403,13 +1457,13 @@
     snowSimulationSec += dt;
     snowClockSec = snowSimulationSec;
     paintSnowFrame(dt);
-    if (snowEnabled && !doc.hidden && !isReducedMotionActive() && isMounted() && !snowCtxFailed) {
+    if (snowEnabled && !snowScrollPaused && !isReducedMotionActive() && isActiveSnowSurfaceVisible() && !snowCtxFailed) {
       snowRaf = win.requestAnimationFrame(tickSnow);
     }
   }
 
   function syncSnowLoop() {
-    if (!isMounted() || !snowEnabled || doc.hidden || isReducedMotionActive() || snowCtxFailed) {
+    if (!snowEnabled || snowScrollPaused || isReducedMotionActive() || !isActiveSnowSurfaceVisible() || snowCtxFailed) {
       stopSnowLoop();
       if (!snowEnabled) {
         clearSurfaceCanvas(dashboardSnowCanvas, 'dashboard');
@@ -1427,8 +1481,7 @@
   }
 
   function onDocumentScroll() {
-    cachedDocScrollX = win.scrollX || 0;
-    cachedDocScrollY = win.scrollY || 0;
+    handleSnowScrollPause();
   }
 
   function onViewportResize() {
@@ -1465,21 +1518,38 @@
       reducedMotionListener = () => syncSnowLoop();
       reducedMotionMql.addEventListener?.('change', reducedMotionListener);
     }
-    win.addEventListener('scroll', onDocumentScroll, { passive: true });
+    win.addEventListener('scroll', onDocumentScroll, { capture: true, passive: true });
+    win.addEventListener('wheel', handleSnowScrollPause, { capture: true, passive: true });
     win.addEventListener('resize', onViewportResize, { passive: true });
     doc.addEventListener('visibilitychange', onVisibilityChange);
+    if (!snowSurfaceObserver && typeof win.MutationObserver === 'function') {
+      snowSurfaceObserver = new win.MutationObserver(() => syncSnowLoop());
+      if (doc.body) snowSurfaceObserver.observe(doc.body, { attributes: true, attributeFilter: ['class'] });
+      const loginEl = doc.getElementById('loginScreen');
+      if (loginEl) {
+        cachedLoginScreen = loginEl;
+        snowSurfaceObserver.observe(loginEl, { attributes: true, attributeFilter: ['class'] });
+      }
+    }
   }
 
   function unbindSnowLifecycle() {
+    clearSnowScrollResumeTimer();
+    snowScrollPaused = false;
+    snowSurfaceObserver?.disconnect();
+    snowSurfaceObserver = null;
+    cachedLoginScreen = null;
     if (!snowLifecycleBound) return;
     snowLifecycleBound = false;
-    win.removeEventListener('scroll', onDocumentScroll);
+    win.removeEventListener('scroll', onDocumentScroll, { capture: true });
+    win.removeEventListener('wheel', handleSnowScrollPause, { capture: true });
     win.removeEventListener('resize', onViewportResize);
     doc.removeEventListener('visibilitychange', onVisibilityChange);
     if (reducedMotionMql && reducedMotionListener) {
       reducedMotionMql.removeEventListener?.('change', reducedMotionListener);
     }
     reducedMotionListener = null;
+    reducedMotionMql = null;
   }
 
   function releaseNotebookSnow() {
