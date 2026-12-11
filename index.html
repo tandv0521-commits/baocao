@@ -94,7 +94,7 @@
           if (!document.getElementById('noelInteriorJs')) {
             var niJs = document.createElement('script');
             niJs.id = 'noelInteriorJs';
-            niJs.src = 'assets/noel-window/v284/noel-interior.js?r=360';
+            niJs.src = 'assets/noel-window/v284/noel-interior.js?r=363';
             niJs.defer = true;
             niJs.onerror = function () { niJs.dataset.niError = '1'; };
             headEl.appendChild(niJs);
@@ -1885,7 +1885,7 @@
     button[onclick*="close"]:has(i.fa-xmark),
     button[onclick*="close"]:has(i.fa-times),
     .modal-close-x-btn {
-      transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1) !important;
+      transition: background-color 0.22s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.22s cubic-bezier(0.4, 0, 0.2, 1), color 0.22s cubic-bezier(0.4, 0, 0.2, 1), transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.22s cubic-bezier(0.4, 0, 0.2, 1) !important;
     }
 
     button[onclick*="close"]:has(i.fa-xmark):hover,
@@ -7730,8 +7730,8 @@
 
       <!-- ================= GIAO DIỆN MẶC ĐỊNH 365 NGÀY: SẮC NƯỚC BAN MAI ================= -->
       <div id="snbmStage" aria-hidden="true">
-        <img id="snbmPlateLeft" src="assets/plates/water-ribbon-left.png" fetchpriority="high" decoding="sync" alt="" />
-        <img id="snbmPlateRight" src="assets/plates/water-caustic-right.png" fetchpriority="high" decoding="sync"
+        <img id="snbmPlateLeft" src="assets/plates/water-ribbon-left.png" fetchpriority="high" decoding="async" alt="" />
+        <img id="snbmPlateRight" src="assets/plates/water-caustic-right.png" fetchpriority="high" decoding="async"
           alt="" />
       </div>
 
@@ -14526,12 +14526,20 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     // ================= TỰ ĐỘNG ĐẨY Ô CUỘN RA NGOÀI VÙNG CHE KHUẤT CỦA CỘT CỐ ĐỊNH =================
+    let _lastScrollIntoViewCell = null;
+    let _lastScrollIntoViewAt = 0;
     function scrollMatrixCellIntoView(inputElem) {
       if (!inputElem) return;
       const container = document.getElementById('tableScrollContainer');
       if (!container) return;
 
       const cell = inputElem.closest('td') || inputElem;
+      const nowScrollAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      if (_lastScrollIntoViewCell === cell && (nowScrollAt - _lastScrollIntoViewAt) < 60) {
+        return;
+      }
+      _lastScrollIntoViewCell = cell;
+      _lastScrollIntoViewAt = nowScrollAt;
       const stickyTaskHeader = document.querySelector('thead .col-fixed-task');
       const stickyTotalHeader = document.querySelector('thead .col-fixed-total');
 
@@ -14605,6 +14613,23 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
      */
     let _modalScrollLockSavedY = 0;
     let _isModalScrollLocked = false;
+    let _modalTouchMoveBound = false;
+    let _modalBodyPinnedFixed = false;
+    let _modalScrollbarPadCompensated = false;
+
+    function modalBackdropTouchMoveHandler(e) {
+      if (!_isModalScrollLocked) return;
+      const scrollable = e.target.closest('.overflow-y-auto, .overflow-x-auto, [class*="overflow-y-auto"]');
+      if (scrollable) return;
+
+      // Nếu chạm vào vùng nội dung hoặc thẻ của modal, cho phép cử chỉ vuốt tự nhiên hoạt động
+      if (e.target.closest('.max-w-2xl, .max-w-xl, .max-w-lg, .max-w-md, .max-w-4xl, [class*="rounded-3xl"]')) {
+        return;
+      }
+
+      // Chặn cuộn màn hình nền khi vuốt trên backdrop bên ngoài
+      e.preventDefault();
+    }
 
     function syncBodyScrollLock() {
       // Tìm các modal overlay đang mở (không có class hidden, loại trừ màn hình đăng nhập và splash)
@@ -14612,32 +14637,58 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       let hasOpenModal = false;
       for (let i = 0; i < openModals.length; i++) {
         const el = openModals[i];
-        if (!el.classList.contains('hidden') && el.offsetParent !== null) {
-          hasOpenModal = true;
-          break;
+        if (!el.classList.contains('hidden') && el.style.display !== 'none') {
+          const cs = window.getComputedStyle(el);
+          if (cs.display !== 'none' && cs.visibility !== 'hidden') {
+            hasOpenModal = true;
+            break;
+          }
         }
       }
 
       if (hasOpenModal && !_isModalScrollLocked) {
         _isModalScrollLocked = true;
         _modalScrollLockSavedY = window.scrollY || window.pageYOffset || 0;
+        const shouldPinFixed = window.innerWidth < 768;
+        const desktopSbWidth = !shouldPinFixed ? Math.max(0, window.innerWidth - document.documentElement.clientWidth) : 0;
         document.body.classList.add('modal-open');
         document.documentElement.classList.add('modal-open');
-        document.body.style.position = 'fixed';
-        document.body.style.top = `-${_modalScrollLockSavedY}px`;
-        document.body.style.left = '0';
-        document.body.style.right = '0';
-        document.body.style.width = '100%';
+        _modalBodyPinnedFixed = shouldPinFixed;
+        _modalScrollbarPadCompensated = desktopSbWidth > 0;
+        if (shouldPinFixed) {
+          document.body.style.position = 'fixed';
+          document.body.style.top = `-${_modalScrollLockSavedY}px`;
+          document.body.style.left = '0';
+          document.body.style.right = '0';
+          document.body.style.width = '100%';
+        } else if (desktopSbWidth > 0) {
+          document.body.style.paddingRight = `${desktopSbWidth}px`;
+        }
+        if (!_modalTouchMoveBound) {
+          document.addEventListener('touchmove', modalBackdropTouchMoveHandler, { passive: false });
+          _modalTouchMoveBound = true;
+        }
       } else if (!hasOpenModal && _isModalScrollLocked) {
         _isModalScrollLocked = false;
+        if (_modalTouchMoveBound) {
+          document.removeEventListener('touchmove', modalBackdropTouchMoveHandler, { passive: false });
+          _modalTouchMoveBound = false;
+        }
         document.body.classList.remove('modal-open');
         document.documentElement.classList.remove('modal-open');
-        document.body.style.position = '';
-        document.body.style.top = '';
-        document.body.style.left = '';
-        document.body.style.right = '';
-        document.body.style.width = '';
-        window.scrollTo(0, _modalScrollLockSavedY);
+        if (_modalScrollbarPadCompensated) {
+          _modalScrollbarPadCompensated = false;
+          document.body.style.paddingRight = '';
+        }
+        if (_modalBodyPinnedFixed) {
+          _modalBodyPinnedFixed = false;
+          document.body.style.position = '';
+          document.body.style.top = '';
+          document.body.style.left = '';
+          document.body.style.right = '';
+          document.body.style.width = '';
+          window.scrollTo(0, _modalScrollLockSavedY);
+        }
       }
     }
 
@@ -14666,21 +14717,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       });
       bodyChildObserver.observe(document.body, { childList: true });
-
-      // 2. Chặn cử chỉ touchmove trên backdrop tối bên ngoài modal để chống trôi nền, đồng thời đảm bảo vuốt chạm trong modal siêu mượt
-      document.addEventListener('touchmove', function (e) {
-        if (!_isModalScrollLocked) return;
-        const scrollable = e.target.closest('.overflow-y-auto, .overflow-x-auto, [class*="overflow-y-auto"]');
-        if (scrollable) return;
-
-        // Nếu chạm vào vùng nội dung hoặc thẻ của modal, cho phép cử chỉ vuốt tự nhiên hoạt động
-        if (e.target.closest('.max-w-2xl, .max-w-xl, .max-w-lg, .max-w-md, .max-w-4xl, [class*="rounded-3xl"]')) {
-          return;
-        }
-
-        // Chặn cuộn màn hình nền khi vuốt trên backdrop bên ngoài
-        e.preventDefault();
-      }, { passive: false });
     }
 
     let hasInitializedApp = false;
@@ -15100,7 +15136,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const NOEL_WINDOW_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.css?r=295';
     const NOEL_WINDOW_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-window.js?r=347';
     const NOEL_INTERIOR_CSS_HREF = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.css?r=360';
-    const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=360';
+    const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=363';
     const NOEL_AUDIO_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/audio/jingle-bells.mp3?r=338';
     const TET_INTERIOR_VERSION = 'v1';
     const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=361';
@@ -24694,7 +24730,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!_analyticsMatrixFocus) {
         currentRhythmSelectedTaskKey = 'ALL';
       }
-      renderAnalyticsSection(filteredViewData);
+      const nextAnalyticsSig = `${analyticsScopeKey()}|${_matrixDataRevision}|${typeof currentAnalyticsTab !== 'undefined' ? currentAnalyticsTab : ''}|${typeof currentRhythmSelectedTaskKey !== 'undefined' ? currentRhythmSelectedTaskKey : ''}|${filteredViewData && filteredViewData.staffGroups ? filteredViewData.staffGroups.length : 0}`;
+      if (!patchedInPlace || _lastAnalyticsRenderSig !== nextAnalyticsSig || _lastMatrixPatchMutationCount > 0) {
+        _lastAnalyticsRenderSig = nextAnalyticsSig;
+        renderAnalyticsSection(filteredViewData);
+      }
       updateDirectorOverviewButtonUI();
       checkAndNotifyUnassignedStaff(fullPeriodMatrixCache);
     }
@@ -25406,6 +25446,24 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       window._localMatrixWritesStorageSyncBound = true;
       window.addEventListener('storage', (e) => {
         if (e && typeof e.key === 'string' && e.key.startsWith('ops_matrix_local_writes_')) {
+          if (typeof _pendingLocalWriteStorageKeys !== 'undefined' && _pendingLocalWriteStorageKeys.has(e.key)) {
+            const curMem = _localMatrixWritesMemCache.get(e.key);
+            if (curMem && e.newValue) {
+              try {
+                const extObj = JSON.parse(e.newValue);
+                if (extObj && typeof extObj === 'object') {
+                  Object.keys(extObj).forEach(k => {
+                    const extItem = extObj[k];
+                    const curItem = curMem[k];
+                    if (extItem && !extItem.synced && (!curItem || (extItem.updatedAtMs || 0) > (curItem.updatedAtMs || 0))) {
+                      curMem[k] = extItem;
+                    }
+                  });
+                }
+              } catch (err) { }
+            }
+            return;
+          }
           _localMatrixWritesMemCache.delete(e.key);
         }
       });
@@ -25454,7 +25512,62 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
     }
 
-    function recordLocalMatrixWrite(year, month, entries) {
+    let _matrixDataRevision = 0;
+    let _lastAnalyticsRenderSig = '';
+    let _lastMatrixPatchMutationCount = 0;
+    let _localMatrixWritesVersion = 0;
+    const _pendingLocalWriteStorageKeys = new Set();
+    let _localWriteStorageTimer = null;
+    const _matrixTaskIndexWeakCache = new WeakMap();
+
+    function getMatrixTaskLookupIndex(matrixObj) {
+      if (!matrixObj || !Array.isArray(matrixObj.staffGroups)) return null;
+      const cached = _matrixTaskIndexWeakCache.get(matrixObj);
+      if (cached && cached.groupsLen === matrixObj.staffGroups.length) {
+        return cached.map;
+      }
+      const map = new Map();
+      for (let gi = 0; gi < matrixObj.staffGroups.length; gi++) {
+        const grp = matrixObj.staffGroups[gi];
+        const tasks = grp && grp.tasks;
+        if (!Array.isArray(tasks)) continue;
+        for (let ti = 0; ti < tasks.length; ti++) {
+          const t = tasks[ti];
+          if (t && t.taskId != null) {
+            map.set(Number(t.taskId), {
+              grp: grp,
+              task: t,
+              taskCtx: buildMatrixTaskContext(grp, t)
+            });
+          }
+        }
+      }
+      _matrixTaskIndexWeakCache.set(matrixObj, { groupsLen: matrixObj.staffGroups.length, map: map });
+      return map;
+    }
+
+    function flushPendingLocalMatrixWritesStorage() {
+      if (_localWriteStorageTimer) {
+        clearTimeout(_localWriteStorageTimer);
+        _localWriteStorageTimer = null;
+      }
+      if (_pendingLocalWriteStorageKeys.size === 0 || typeof localStorage === 'undefined') return;
+      const keys = Array.from(_pendingLocalWriteStorageKeys);
+      _pendingLocalWriteStorageKeys.clear();
+      for (let i = 0; i < keys.length; i++) {
+        const storageKey = keys[i];
+        const map = _localMatrixWritesMemCache.get(storageKey);
+        if (!map) continue;
+        try {
+          if (Object.keys(map).length === 0) localStorage.removeItem(storageKey);
+          else localStorage.setItem(storageKey, JSON.stringify(map));
+        } catch (e) {
+          console.warn('[MatrixWriteLedger] Không thể ghi local write ledger:', e);
+        }
+      }
+    }
+
+    function recordLocalMatrixWrite(year, month, entries, options = null) {
       if (!year || !month || !Array.isArray(entries) || entries.length === 0) return;
       try {
         const map = getLocalMatrixWritesMap(year, month);
@@ -25463,6 +25576,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (!ent || !ent.taskId || !ent.dayNum) return;
           const key = `${ent.taskId}_${ent.dayNum}`;
           if (ent.synced) {
+            const existingEnt = map[key];
+            if (existingEnt && !existingEnt.synced && ent.updatedAtMs && existingEnt.updatedAtMs && Number(existingEnt.updatedAtMs) > Number(ent.updatedAtMs)) {
+              return;
+            }
             delete map[key];
             return;
           }
@@ -25482,6 +25599,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         });
         const storageKey = getLocalMatrixWritesStorageKey(year, month);
         _localMatrixWritesMemCache.set(storageKey, map);
+        _localMatrixWritesVersion++;
+        if (options && options.deferStorage === true) {
+          _pendingLocalWriteStorageKeys.add(storageKey);
+          if (_localWriteStorageTimer) clearTimeout(_localWriteStorageTimer);
+          _localWriteStorageTimer = setTimeout(() => {
+            _localWriteStorageTimer = null;
+            flushPendingLocalMatrixWritesStorage();
+          }, 180);
+          return;
+        }
+        _pendingLocalWriteStorageKeys.delete(storageKey);
         localStorage.setItem(storageKey, JSON.stringify(map));
       } catch (e) {
         console.warn('[MatrixWriteLedger] Không thể ghi local write ledger:', e);
@@ -25621,6 +25749,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         });
         if (changed) {
           _localMatrixWritesMemCache.set(storageKey, cur);
+          _pendingLocalWriteStorageKeys.delete(storageKey);
+          _localMatrixWritesVersion++;
           if (Object.keys(cur).length === 0) localStorage.removeItem(storageKey);
           else localStorage.setItem(storageKey, JSON.stringify(cur));
         }
@@ -25791,17 +25921,18 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const y = Number(year || currentSelectedYear);
       const m = Number(month || currentSelectedMonth);
       applyLocalMatrixWritesToMatrixObj(fresh, y, m);
-      persistActiveMatrixCaches(y, m, fresh);
+      persistActiveMatrixCaches(y, m, fresh, { deferStorage: true });
 
       if (y !== Number(currentSelectedYear) || m !== Number(currentSelectedMonth)) return;
 
       // Nếu người dùng đang lưu 1 ô trong ma trận, chỉ làm mới phần phân tích nhẹ và giữ nguyên input đang thao tác
       if (_activeMatrixCellSaveCount > 0) {
+        _matrixDataRevision++;
         refreshReportingProgressRealtime();
         return;
       }
 
-      // Nhanh mượt (V314): Nếu cấu trúc dòng/nhóm/ô gộp không đổi, vá trực tiếp các ô & tổng bị thay đổi (0 lần dựng lại bảng)
+      // Nhanh mượt (V314+V363): Nếu cấu trúc dòng/nhóm/ô gộp không đổi, vá trực tiếp các ô & tổng bị thay đổi
       const canTryInPlace = (
         !(typeof isBoardOfDirectors === 'function' && isBoardOfDirectors(currentUser) && isDirectorDashboardInitial) &&
         typeof tryPatchRenderedMatrixTableInPlace === 'function'
@@ -25815,11 +25946,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           const matrixViewData = getAnalyticsMatrixView(filteredViewData);
           if (tryPatchRenderedMatrixTableInPlace(matrixViewData, y, m)) {
             currentMatrixData = matrixViewData;
-            refreshReportingProgressRealtime();
+            const hasActiveMatrixFilter = (typeof currentSelectedDept !== 'undefined' && currentSelectedDept !== 'TẤT CẢ') || (typeof currentSelectedStaff !== 'undefined' && currentSelectedStaff !== 'TẤT CẢ');
+            if (_lastMatrixPatchMutationCount > 0 || !_lastAnalyticsRenderSig || hasActiveMatrixFilter) {
+              _matrixDataRevision++;
+              _lastAnalyticsRenderSig = `${analyticsScopeKey()}|${_matrixDataRevision}|${typeof currentAnalyticsTab !== 'undefined' ? currentAnalyticsTab : ''}|${typeof currentRhythmSelectedTaskKey !== 'undefined' ? currentRhythmSelectedTaskKey : ''}|${filteredViewData && filteredViewData.staffGroups ? filteredViewData.staffGroups.length : 0}`;
+              refreshReportingProgressRealtime();
+            }
             return;
           }
         }
       }
+      _matrixDataRevision++;
 
       const activeEl = document.activeElement;
       let activeInputMeta = null;
@@ -27299,6 +27436,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       const unsyncedLocal = getLocalMatrixWritesMap(year, month);
       const activeEl = document.activeElement;
+      let _patchedMutations = 0;
 
       for (let gi = 0; gi < model.groupModels.length; gi++) {
         const gm = model.groupModels[gi];
@@ -27331,6 +27469,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               cellRec.input.value = resolvedCell.display || '';
               applyMatrixCellInputVisual(cellRec.input, resolvedCell.symInfo);
               cellRec.valSig = nextValSig;
+              _patchedMutations++;
             } else {
               const symInfo = resolvedCell.symInfo;
               const isLeaveDay = !!(symInfo && symInfo.isLeave);
@@ -27345,6 +27484,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               }
               cellRec.td.innerHTML = buildReadOnlyMatrixCellHtml(resolvedCell, dm.isFuture);
               cellRec.valSig = nextValSig;
+              _patchedMutations++;
             }
           }
 
@@ -27352,6 +27492,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             const totalMeta = computeMatrixRowTotalMeta(tm.t.monthTotal);
             if (rowEntry.totalSig !== totalMeta.sig) {
               rowEntry.totalSig = totalMeta.sig;
+              _patchedMutations++;
               rowEntry.totalTd.className = `col-fixed-total py-3 px-1.5 sm:px-2 text-center font-num font-bold ${totalMeta.totalDisplay === '-' ? 'text-slate-400' : 'text-emerald-700'} border-l border-b border-slate-200`;
               if (totalMeta.isSmartBadge) {
                 rowEntry.totalTd.innerHTML = `<span class="inline-block px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-black tracking-tight shadow-2xs">${escapeHtml(totalMeta.totalDisplay)}</span>`;
@@ -27362,10 +27503,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
         }
       }
+      _lastMatrixPatchMutationCount = _patchedMutations;
       return true;
     }
 
     function renderMatrixTable(data) {
+      _matrixDataRevision++;
       const tableContainer = document.getElementById('tableScrollContainer');
       const prevScrollLeft = tableContainer ? tableContainer.scrollLeft : 0;
       const prevScrollTop = tableContainer ? tableContainer.scrollTop : 0;
@@ -28316,21 +28459,56 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const resolved = resolveReportingCell(rawText, taskCtx);
       const valToCache = resolved.value;
       const oldResolved = resolveReportingCell(inputElem.dataset.oldValue || '', taskCtx);
-      if (String(oldResolved.value) === String(valToCache)) return;
+      if (String(oldResolved.value) === String(valToCache)) {
+        if (inputElem.dataset.stagedLocalDraft === '1') {
+          const revertMs = Number(inputElem.dataset.stagedDraftUpdatedMs) || Date.now();
+          const hadPrior = (inputElem.dataset.stagedHadPriorUnsynced === '1');
+          delete inputElem.dataset.stagedLocalDraft;
+          delete inputElem.dataset.stagedDraftUpdatedMs;
+          delete inputElem.dataset.stagedHadPriorUnsynced;
+          if (hadPrior) {
+            const mFmt = (currentSelectedMonth < 10 ? '0' : '') + currentSelectedMonth;
+            const dFmt = (dayNum < 10 ? '0' : '') + dayNum;
+            const rDate = `${currentSelectedYear}-${mFmt}-${dFmt}`;
+            recordLocalMatrixWrite(currentSelectedYear, currentSelectedMonth, [{
+              taskId: taskId,
+              userId: Number(userId) || (currentUser ? Number(currentUser.id) : null),
+              dayNum: dayNum,
+              reportDate: rDate,
+              valToCache: oldResolved.value,
+              numV: oldResolved.numV,
+              symV: oldResolved.symV,
+              textV: oldResolved.textV,
+              updatedAtMs: Date.now(),
+              synced: false
+            }], { deferStorage: true });
+          } else {
+            recordLocalMatrixWrite(currentSelectedYear, currentSelectedMonth, [{ taskId, dayNum, updatedAtMs: revertMs, synced: true }], { deferStorage: true });
+          }
+          const cList = (currentMatrixData && currentMatrixData !== fullPeriodMatrixCache) ? [fullPeriodMatrixCache, currentMatrixData] : [fullPeriodMatrixCache];
+          cList.forEach(tc => {
+            const tIdx = getMatrixTaskLookupIndex(tc);
+            const tHit = tIdx ? tIdx.get(taskId) : null;
+            if (tHit && tHit.task) {
+              tHit.task.dailyValues[dayNum] = oldResolved.value;
+              tHit.task.monthTotal = calculateSmartRowTotalClient(tHit.task.dailyValues, tc.dayCols, tHit.taskCtx);
+            }
+          });
+          persistActiveMatrixCaches(currentSelectedYear, currentSelectedMonth, null, { deferStorage: true });
+          _matrixDataRevision++;
+        }
+        return;
+      }
 
       const numV = resolved.numV;
       const symV = resolved.symV;
       const textV = resolved.textV;
 
       const activeData = fullPeriodMatrixCache || currentMatrixData;
-      let staffGrp = null;
-      let matchedTaskObj = null;
-      if (activeData && activeData.staffGroups) {
-        staffGrp = activeData.staffGroups.find(g => (g.tasks || []).some(t => t.taskId === taskId));
-        if (staffGrp) {
-          matchedTaskObj = (staffGrp.tasks || []).find(t => t.taskId === taskId) || null;
-        }
-      }
+      const activeIdx = getMatrixTaskLookupIndex(activeData);
+      const activeHit = activeIdx ? activeIdx.get(taskId) : null;
+      const staffGrp = activeHit ? activeHit.grp : null;
+      const matchedTaskObj = activeHit ? activeHit.task : null;
       if (staffGrp) {
         if (!canCurrentUserEditMatrixRow(staffGrp, matchedTaskObj, currentUser)) return;
       } else {
@@ -28351,6 +28529,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const reportDate = `${currentSelectedYear}-${mFormatted}-${dFormatted}`;
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
+      if (inputElem.dataset.stagedLocalDraft !== '1') {
+        const preMap = getLocalMatrixWritesMap(currentSelectedYear, currentSelectedMonth);
+        const preEnt = preMap[`${taskId}_${dayNum}`];
+        if (preEnt && !preEnt.synced) inputElem.dataset.stagedHadPriorUnsynced = '1';
+        else delete inputElem.dataset.stagedHadPriorUnsynced;
+      }
+      inputElem.dataset.stagedLocalDraft = '1';
+      inputElem.dataset.stagedDraftUpdatedMs = String(nowMs);
 
       recordLocalMatrixWrite(currentSelectedYear, currentSelectedMonth, [{
         taskId: taskId,
@@ -28364,21 +28550,19 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         updatedAtIso: nowIso,
         updatedAtMs: nowMs,
         synced: false
-      }]);
+      }], { deferStorage: true });
+      _matrixDataRevision++;
 
       if (typeof bumpMatrixCellSaveSeq === 'function') {
         bumpMatrixCellSaveSeq(currentSelectedYear, currentSelectedMonth, taskId, dayNum);
       }
       const cachesToUpdate = (currentMatrixData && currentMatrixData !== fullPeriodMatrixCache) ? [fullPeriodMatrixCache, currentMatrixData] : [fullPeriodMatrixCache];
       cachesToUpdate.forEach(targetCache => {
-        if (targetCache && targetCache.staffGroups) {
-          targetCache.staffGroups.forEach(grp => {
-            const matchedTask = grp.tasks.find(t => t.taskId === taskId);
-            if (matchedTask) {
-              matchedTask.dailyValues[dayNum] = valToCache;
-              matchedTask.monthTotal = calculateSmartRowTotalClient(matchedTask.dailyValues, targetCache.dayCols, buildMatrixTaskContext(grp, matchedTask));
-            }
-          });
+        const tIdx = getMatrixTaskLookupIndex(targetCache);
+        const tHit = tIdx ? tIdx.get(taskId) : null;
+        if (tHit && tHit.task) {
+          tHit.task.dailyValues[dayNum] = valToCache;
+          tHit.task.monthTotal = calculateSmartRowTotalClient(tHit.task.dailyValues, targetCache.dayCols, tHit.taskCtx);
         }
       });
       persistActiveMatrixCaches(currentSelectedYear, currentSelectedMonth, null, { deferStorage: true });
@@ -28423,6 +28607,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           stageMatrixCellImmediateLocalDraft(activeEl);
           handleMatrixCellBlur(activeEl);
         }
+        if (typeof flushPendingLocalMatrixWritesStorage === 'function') {
+          flushPendingLocalMatrixWritesStorage();
+        }
         if (typeof flushPendingMatrixCacheStorage === 'function') {
           flushPendingMatrixCacheStorage();
         }
@@ -28455,7 +28642,34 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       inputElem.value = resolved.display;
       applyMatrixCellInputVisual(inputElem, resolved.symInfo);
 
-      if (String(oldResolved.value) === String(resolved.value)) return;
+      if (String(oldResolved.value) === String(resolved.value)) {
+        const taskIdBlur = parseInt(inputElem.dataset.taskId, 10);
+        const dayBlur = parseInt(inputElem.dataset.day, 10);
+        if (inputElem.dataset.stagedLocalDraft === '1') {
+          const revertMs = Number(inputElem.dataset.stagedDraftUpdatedMs) || Date.now();
+          const hadPrior = (inputElem.dataset.stagedHadPriorUnsynced === '1');
+          delete inputElem.dataset.stagedLocalDraft;
+          delete inputElem.dataset.stagedDraftUpdatedMs;
+          delete inputElem.dataset.stagedHadPriorUnsynced;
+          if (!hadPrior && taskIdBlur && dayBlur) {
+            recordLocalMatrixWrite(currentSelectedYear, currentSelectedMonth, [{ taskId: taskIdBlur, dayNum: dayBlur, updatedAtMs: revertMs, synced: true }], { deferStorage: true });
+          }
+        }
+        if (inputElem.dataset.serverLatestValue !== undefined) {
+          const srvVal = inputElem.dataset.serverLatestValue;
+          delete inputElem.dataset.serverLatestValue;
+          const srvResolved = resolveReportingCell(srvVal, taskCtx);
+          inputElem.dataset.oldValue = srvResolved.display || '';
+          inputElem.value = srvResolved.display || '';
+          applyMatrixCellInputVisual(inputElem, srvResolved.symInfo);
+        }
+        if (typeof flushPendingLocalMatrixWritesStorage === 'function') flushPendingLocalMatrixWritesStorage();
+        return;
+      }
+      delete inputElem.dataset.stagedLocalDraft;
+      delete inputElem.dataset.stagedDraftUpdatedMs;
+      delete inputElem.dataset.stagedHadPriorUnsynced;
+      delete inputElem.dataset.serverLatestValue;
 
       const taskId = parseInt(inputElem.dataset.taskId, 10);
       const userId = parseInt(inputElem.dataset.userId, 10);
@@ -29975,35 +30189,58 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         ? `${activeEl.dataset.taskId}_${activeEl.dataset.day}`
         : null;
 
-      const taskMap = new Map();
-      activeMatrix.staffGroups.forEach(grp => {
-        (grp.tasks || []).forEach(t => {
-          taskMap.set(Number(t.taskId), { task: t, taskCtx: buildMatrixTaskContext(grp, t) });
-        });
-      });
+      const taskMap = getMatrixTaskLookupIndex(activeMatrix);
+      if (!taskMap) return false;
 
-      const seenTaskDay = new Set();
-      for (const r of recentRows) {
+      // Sắp xếp tăng dần theo (updated_at, id) để giống hệt fetchMatrixSnapshot dù polling trả về thứ tự giảm dần
+      const orderedRows = recentRows.length > 1
+        ? recentRows.slice().sort((a, b) => {
+            const ta = a && a.updated_at ? (new Date(a.updated_at).getTime() || 0) : 0;
+            const tb = b && b.updated_at ? (new Date(b.updated_at).getTime() || 0) : 0;
+            if (ta !== tb) return ta - tb;
+            return (Number(a && a.id) || 0) - (Number(b && b.id) || 0);
+          })
+        : recentRows;
+      // Dùng ĐÚNG quy tắc gộp như fetchMatrixSnapshot để không bao giờ gây reload giả khi cùng ô có cả bản ghi số liệu và bản ghi rỗng
+      const mergedCellMap = new Map();
+      for (let i = 0; i < orderedRows.length; i++) {
+        const r = orderedRows[i];
         if (!r || !r.task_id || !r.report_date) continue;
         const parts = String(r.report_date).split('-');
         const rY = parseInt(parts[0], 10);
         const rM = parseInt(parts[1], 10);
         const dayNum = parseInt(parts[2], 10);
         if (rY !== Number(year) || rM !== Number(month) || isNaN(dayNum)) continue;
-        const cellKey = `${r.task_id}_${dayNum}`;
-        if (seenTaskDay.has(cellKey)) continue;
-        seenTaskDay.add(cellKey);
 
+        const cellKey = `${r.task_id}_${dayNum}`;
         if (unsyncedLocal[cellKey] || activeEditingKey === cellKey) continue;
         const entry = taskMap.get(Number(r.task_id));
         if (!entry || !entry.task) continue;
 
         const dbResolved = resolveReportingRecord(r, entry.taskCtx);
-        const curRaw = (entry.task.dailyValues && entry.task.dailyValues[dayNum] !== undefined && entry.task.dailyValues[dayNum] !== null)
-          ? entry.task.dailyValues[dayNum]
+        const hasValue = (dbResolved.value !== '' && dbResolved.value !== null && dbResolved.value !== undefined);
+        const rowUpdatedMs = r.updated_at ? (new Date(r.updated_at).getTime() || 0) : 0;
+        const prevMeta = mergedCellMap.get(cellKey);
+
+        if (!prevMeta) {
+          mergedCellMap.set(cellKey, { entry, dayNum, value: dbResolved.value, hasValue, updatedAtMs: rowUpdatedMs, userId: r.user_id });
+        } else if (hasValue) {
+          if (!prevMeta.hasValue || rowUpdatedMs >= prevMeta.updatedAtMs) {
+            mergedCellMap.set(cellKey, { entry, dayNum, value: dbResolved.value, hasValue: true, updatedAtMs: rowUpdatedMs, userId: r.user_id });
+          }
+        } else {
+          if (prevMeta.hasValue && (String(prevMeta.userId) === String(r.user_id) || rowUpdatedMs > prevMeta.updatedAtMs + 1000) && rowUpdatedMs >= prevMeta.updatedAtMs) {
+            mergedCellMap.set(cellKey, { entry, dayNum, value: '', hasValue: false, updatedAtMs: rowUpdatedMs, userId: r.user_id });
+          }
+        }
+      }
+
+      for (const meta of mergedCellMap.values()) {
+        const curRaw = (meta.entry.task.dailyValues && meta.entry.task.dailyValues[meta.dayNum] !== undefined && meta.entry.task.dailyValues[meta.dayNum] !== null)
+          ? meta.entry.task.dailyValues[meta.dayNum]
           : '';
-        const curResolved = resolveReportingCell(curRaw, entry.taskCtx);
-        if (String(curResolved.value) !== String(dbResolved.value)) {
+        const curResolved = resolveReportingCell(curRaw, meta.entry.taskCtx);
+        if (String(curResolved.value) !== String(meta.value)) {
           return true;
         }
       }
@@ -30035,7 +30272,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       });
     }
 
-    // TẦNG 3: SMART BACKGROUND POLLING HEARTBEAT (4 GIÂY) ĐỒNG BỘ MỌI KỲ ĐANG MỞ & FALLBACK THÔNG BÁO KHI RỚT WEBSOCKET
+    // TẦNG 3: SMART BACKGROUND POLLING HEARTBEAT (THÍCH ỨNG REALTIME / FALLBACK) ĐỒNG BỘ MỌI KỲ ĐANG MỞ
+    let _lastMatrixPollExecMs = 0;
+    const _periodPollCheckedSigMap = {};
     function startMatrixAutoSyncPolling() {
       if (_autoSyncPollingInterval) clearInterval(_autoSyncPollingInterval);
       if (!currentUser) return;
@@ -30044,13 +30283,24 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (!currentUser || document.hidden) return; // Không truy vấn khi chưa đăng nhập hoặc tab đang ẩn
         if (_matrixPollInFlight || _isSilentRefreshing || _activeMatrixCellSaveCount > 0) return;
 
+        // Khi Realtime WebSocket đang hoạt động ổn định, giãn nhịp kiểm tra dự phòng lên 15s (rớt mạng vẫn giữ 4s)
+        const nowPollMs = Date.now();
+        const isRealtimeJoined = Boolean(_matrixRealtimeChannel && _matrixRealtimeChannel.state === 'joined');
+        if (isRealtimeJoined && (nowPollMs - _lastMatrixPollExecMs) < 14500) return;
+
+        // Nếu đang mở Sổ tay riêng và không có quyền nhận thông báo đồng bộ chéo thì tạm bỏ qua poll ma trận
+        const pwPageView = document.getElementById('personalWorkspacePageView');
+        const isInPersonalView = Boolean(pwPageView && !pwPageView.classList.contains('hidden'));
+        if (isInPersonalView && !canUserSeeLiveSyncNotification(currentUser)) return;
+
         const openPeriods = getActiveOpenPeriodsForPolling();
         if (openPeriods.length === 0) return;
 
         const pollMonth = Number(currentSelectedMonth);
         const pollYear = Number(currentSelectedYear);
-        const isViewingOpenPeriod = openPeriods.some(p => p.year === pollYear && p.month === pollMonth);
+        const isViewingOpenPeriod = !isInPersonalView && openPeriods.some(p => p.year === pollYear && p.month === pollMonth);
         if (!isViewingOpenPeriod && !canUserSeeLiveSyncNotification(currentUser)) return;
+        _lastMatrixPollExecMs = nowPollMs;
 
         const pollGen = _matrixSyncGeneration;
         const periodKey = `${pollYear}_${pollMonth}`;
@@ -30118,23 +30368,29 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               if (periodRows.length > 0) {
                 const periodLatestMs = new Date(periodRows[0].updated_at).getTime() || 0;
                 const digest = periodRows.map(r => `${r.id}:${r.updated_at}:${r.num_val ?? ''}:${r.sym_val ?? ''}:${r.text_val ?? ''}`).join('|');
-                const hasValueMismatch = detectMatrixMismatchWithRecentDbRows(periodRows, pollYear, pollMonth);
-
                 const prevState = _periodPollStateMap[periodKey];
-                _periodPollStateMap[periodKey] = {
-                  updatedAt: periodLatestMs,
-                  digest: digest
-                };
-                _lastKnownReportUpdatedAt = periodLatestMs;
-                _lastPolledReportsDigest = digest;
+                const checkedSig = `${digest}|${_matrixDataRevision}|${_localMatrixWritesVersion}|${_matrixRenderedStructureSig || ''}`;
+                if (prevState && _periodPollCheckedSigMap[periodKey] === checkedSig && prevState.digest === digest) {
+                  _lastKnownReportUpdatedAt = periodLatestMs;
+                  _lastPolledReportsDigest = digest;
+                } else {
+                  const hasValueMismatch = detectMatrixMismatchWithRecentDbRows(periodRows, pollYear, pollMonth);
+                  _periodPollCheckedSigMap[periodKey] = checkedSig;
+                  _periodPollStateMap[periodKey] = {
+                    updatedAt: periodLatestMs,
+                    digest: digest
+                  };
+                  _lastKnownReportUpdatedAt = periodLatestMs;
+                  _lastPolledReportsDigest = digest;
 
-                if (!prevState) {
-                  if (hasValueMismatch) {
+                  if (!prevState) {
+                    if (hasValueMismatch) {
+                      scheduleSilentMatrixRefresh(80, '');
+                    }
+                  } else if (hasValueMismatch || (digest !== prevState.digest && periodLatestMs !== prevState.updatedAt)) {
+                    console.log("[Heartbeat] Đồng bộ ngầm dữ liệu ma trận kỳ hiện tại...");
                     scheduleSilentMatrixRefresh(80, '');
                   }
-                } else if (hasValueMismatch || (digest !== prevState.digest && periodLatestMs !== prevState.updatedAt)) {
-                  console.log("[Heartbeat] Đồng bộ ngầm dữ liệu ma trận kỳ hiện tại...");
-                  scheduleSilentMatrixRefresh(80, '');
                 }
               }
             }
@@ -42863,7 +43119,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             syncPersonalTasksIntoSharedReports(true);
           }
 
-          renderPersonalWorkspaceUI();
+          const _pwPageElForRender = document.getElementById('personalWorkspacePageView');
+          if (_pwPageElForRender && !_pwPageElForRender.classList.contains('hidden')) {
+            renderPersonalWorkspaceUI();
+          }
           updatePersonalWorkspaceEntryCardStats();
           updatePersonalWorkspaceReminders(localData);
 
@@ -43831,10 +44090,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         return [];
       }
       const records = (typeof getRpBoxSenderRecords === 'function') ? getRpBoxSenderRecords(true, true, user) : [];
+      const _badgeUserKey = user.id || user.username || 'default';
+      const _badgeReadSet = (typeof _getInboxReadReportIdsCached === 'function') ? _getInboxReadReportIdsCached(_badgeUserKey) : getInboxReadReportIds(_badgeUserKey);
       const unread = records.filter(rec => {
         if (!rec || !rec.report || rec.report.id == null) return false;
         if (typeof isSenderOfReport === 'function' && isSenderOfReport(user, rec.report)) return false;
-        return !(typeof isRpBoxReportRead === 'function' && isRpBoxReportRead(rec.report.id, user));
+        return !(typeof isRpBoxReportRead === 'function' && isRpBoxReportRead(rec.report.id, user, rec.report, _badgeReadSet));
       });
       unread.sort((a, b) => {
         const diff = (b.time || 0) - (a.time || 0);
@@ -43999,8 +44260,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             if (typeof renderPersonalWorkspaceUI === 'function') renderPersonalWorkspaceUI();
           }
         }
-        populateRpBoxDeptFilter();
-        renderLeadershipReportsBoxUI();
+        const _inboxModalForRender = document.getElementById('leadershipReportsBoxModal');
+        if (_inboxModalForRender && !_inboxModalForRender.classList.contains('hidden')) {
+          populateRpBoxDeptFilter();
+          renderLeadershipReportsBoxUI();
+        }
         updateInboxUnreadBadgeCount(mergedList);
         if (typeof showPersonalTaskReminderOnLogin === 'function') {
           const loginScrEl = document.getElementById('loginScreen');
@@ -44053,27 +44317,34 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     // ================= TỰ ĐỘNG LÀM MỚI VÀ ĐỒNG BỘ DỮ LIỆU KHI MỞ LẠI THẺ TRÌNH DUYỆT (TAB RESUME / VISIBILITY AUTO-SYNC) =================
     let _lastTabResumeSyncTime = 0;
+    let _tabResumeSyncTimer = null;
     function handleTabResumeAutoSync() {
       const now = Date.now();
       // Giới hạn tần suất: Chỉ tự động sync ngầm nếu lần sync gần nhất đã qua ít nhất 15 giây (tránh spam request khi chuyển tab liên tục)
       if (now - _lastTabResumeSyncTime < 15000) return;
-      _lastTabResumeSyncTime = now;
 
-      if (!currentUser) return;
+      if (!currentUser || document.hidden) return;
+      if (_tabResumeSyncTimer) clearTimeout(_tabResumeSyncTimer);
 
-      // 1. Tự động đồng bộ ngầm Sổ tay công việc từ Supabase Cloud (chế độ im lặng, không bật popup)
-      try {
-        if (typeof fetchPersonalTasksFromSupabase === 'function') {
-          fetchPersonalTasksFromSupabase(true);
-        }
-      } catch (e) { }
+      // Trễ 350ms để tách khỏi nhịp đồng bộ ma trận khi người dùng vừa quay lại tab trình duyệt
+      _tabResumeSyncTimer = setTimeout(() => {
+        _tabResumeSyncTimer = null;
+        if (!currentUser || document.hidden) return;
+        _lastTabResumeSyncTime = Date.now();
+        // 1. Tự động đồng bộ ngầm Sổ tay công việc từ Supabase Cloud (chế độ im lặng, không bật popup)
+        try {
+          if (typeof fetchPersonalTasksFromSupabase === 'function') {
+            fetchPersonalTasksFromSupabase(true);
+          }
+        } catch (e) { }
 
-      // 2. Tự động đồng bộ ngầm Hộp thư báo cáo bộ phận từ Supabase Cloud (không hiện toast)
-      try {
-        if (typeof fetchLeadershipReportsFromSupabase === 'function') {
-          fetchLeadershipReportsFromSupabase(false);
-        }
-      } catch (e) { }
+        // 2. Tự động đồng bộ ngầm Hộp thư báo cáo bộ phận từ Supabase Cloud (không hiện toast)
+        try {
+          if (typeof fetchLeadershipReportsFromSupabase === 'function') {
+            fetchLeadershipReportsFromSupabase(false);
+          }
+        } catch (e) { }
+      }, 350);
     }
 
     document.addEventListener('visibilitychange', () => {
@@ -46622,32 +46893,49 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const INBOX_LAST_VIEWED_TIME_PREFIX = 'ops_inbox_last_viewed_time_v2_';
     const INBOX_READ_REPORTS_KEY_PREFIX = 'ops_inbox_read_report_ids_v3_';
 
-    function getInboxReadReportIds(userKey) {
+    const _inboxReadIdsMemCache = new Map();
+    function _getInboxReadReportIdsCached(userKey) {
       if (!userKey) {
         userKey = (currentUser && (currentUser.id || currentUser.username)) || 'default';
       }
+      const keyStr = String(userKey);
       try {
-        const raw = localStorage.getItem(INBOX_READ_REPORTS_KEY_PREFIX + userKey);
-        if (raw) return new Set(JSON.parse(raw));
+        const raw = localStorage.getItem(INBOX_READ_REPORTS_KEY_PREFIX + keyStr) || '';
+        const prev = _inboxReadIdsMemCache.get(keyStr);
+        if (prev && prev.raw === raw) {
+          return prev.set;
+        }
+        const parsedSet = raw ? new Set(JSON.parse(raw)) : new Set();
+        _inboxReadIdsMemCache.set(keyStr, { raw: raw, set: parsedSet });
+        return parsedSet;
       } catch (e) { }
       return new Set();
+    }
+
+    function getInboxReadReportIds(userKey) {
+      return new Set(_getInboxReadReportIdsCached(userKey));
     }
 
     function saveInboxReadReportIds(idsSet, userKey) {
       if (!userKey) {
         userKey = (currentUser && (currentUser.id || currentUser.username)) || 'default';
       }
+      const keyStr = String(userKey);
       try {
-        localStorage.setItem(INBOX_READ_REPORTS_KEY_PREFIX + userKey, JSON.stringify(Array.from(idsSet)));
+        const serialized = JSON.stringify(Array.from(idsSet));
+        localStorage.setItem(INBOX_READ_REPORTS_KEY_PREFIX + keyStr, serialized);
+        _inboxReadIdsMemCache.set(keyStr, { raw: serialized, set: new Set(idsSet) });
       } catch (e) { }
     }
 
-    function isRpBoxReportRead(reportId, user = currentUser) {
+    function isRpBoxReportRead(reportId, user = currentUser, optionalReport = null, optionalReadSet = null) {
       if (!reportId || !user) return true;
-      const rep = getLeadershipReportsShared().find(r => r && String(r.id) === String(reportId));
+      const rep = optionalReport || ((typeof _findLeadershipReportSharedById === 'function')
+        ? _findLeadershipReportSharedById(reportId)
+        : getLeadershipReportsShared().find(r => r && String(r.id) === String(reportId)));
       if (rep && isSenderOfReport(user, rep)) return true;
       const userKey = user.id || user.username || 'default';
-      const readSet = getInboxReadReportIds(userKey);
+      const readSet = optionalReadSet || _getInboxReadReportIdsCached(userKey);
       return readSet.has(String(reportId));
     }
 
@@ -46804,22 +47092,45 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       });
     }
 
-    function getLeadershipReportsShared() {
+    let _leadershipReportsSharedCache = null;
+    function _getLeadershipReportsSharedSnapshot() {
       try {
-        const raw = localStorage.getItem(LEADERSHIP_REPORTS_SHARED_KEY);
+        const raw = localStorage.getItem(LEADERSHIP_REPORTS_SHARED_KEY) || '';
+        const delRaw = localStorage.getItem(DELETED_LEADERSHIP_REPORTS_KEY) || '';
+        if (_leadershipReportsSharedCache && _leadershipReportsSharedCache.raw === raw && _leadershipReportsSharedCache.delRaw === delRaw) {
+          return _leadershipReportsSharedCache;
+        }
+        const byId = new Map();
+        let filtered = [];
         if (raw) {
           const list = JSON.parse(raw);
           if (Array.isArray(list)) {
             const deletedIds = getDeletedLeadershipReportIds();
-            return list.filter(r => r && !deletedIds.has(String(r.id)));
+            filtered = list.filter(r => r && !deletedIds.has(String(r.id)));
+            for (let i = 0; i < filtered.length; i++) {
+              const r = filtered[i];
+              if (r && r.id != null) byId.set(String(r.id), r);
+            }
           }
         }
+        _leadershipReportsSharedCache = { raw: raw, delRaw: delRaw, list: filtered, byId: byId };
+        return _leadershipReportsSharedCache;
       } catch (e) { }
-      return [];
+      return { raw: '', delRaw: '', list: [], byId: new Map() };
+    }
+
+    function _findLeadershipReportSharedById(reportId) {
+      if (reportId == null) return null;
+      return _getLeadershipReportsSharedSnapshot().byId.get(String(reportId)) || null;
+    }
+
+    function getLeadershipReportsShared() {
+      return _getLeadershipReportsSharedSnapshot().list.slice();
     }
 
     function saveLeadershipReportsShared(list) {
       try {
+        _leadershipReportsSharedCache = null;
         localStorage.setItem(LEADERSHIP_REPORTS_SHARED_KEY, JSON.stringify(list));
       } catch (e) { }
     }
@@ -54305,17 +54616,24 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         });
       }
 
-      // Đếm số lượng theo trạng thái đã đọc / chưa đọc
+      // Đếm số lượng theo trạng thái đã đọc / chưa đọc (tái sử dụng 1 Set duy nhất mỗi lần render)
+      const _senderUserKey = (currentUser && (currentUser.id || currentUser.username)) || 'default';
+      const _senderReadSet = (typeof _getInboxReadReportIdsCached === 'function') ? _getInboxReadReportIdsCached(_senderUserKey) : getInboxReadReportIds(_senderUserKey);
       const totalSenderCount = records.length;
-      const unreadSenderCount = records.filter(rec => !isSenderOfReport(currentUser, rec.report) && !(typeof isRpBoxReportRead === 'function' && isRpBoxReportRead(rec.report.id, currentUser))).length;
-      const readSenderCount = records.filter(rec => isSenderOfReport(currentUser, rec.report) || (typeof isRpBoxReportRead === 'function' && isRpBoxReportRead(rec.report.id, currentUser))).length;
+      let unreadSenderCount = 0;
+      for (let i = 0; i < records.length; i++) {
+        const rec = records[i];
+        const isReadItem = isSenderOfReport(currentUser, rec.report) || (typeof isRpBoxReportRead === 'function' && isRpBoxReportRead(rec.report.id, currentUser, rec.report, _senderReadSet));
+        if (!isReadItem) unreadSenderCount++;
+      }
+      const readSenderCount = totalSenderCount - unreadSenderCount;
 
       // Áp dụng bộ lọc Đã đọc / Chưa đọc cho Quản lý
       if (isManagerOrAbove && typeof rpBoxReadFilter !== 'undefined') {
         if (rpBoxReadFilter === 'unread') {
-          filtered = filtered.filter(rec => !isSenderOfReport(currentUser, rec.report) && !(typeof isRpBoxReportRead === 'function' && isRpBoxReportRead(rec.report.id, currentUser)));
+          filtered = filtered.filter(rec => !isSenderOfReport(currentUser, rec.report) && !(typeof isRpBoxReportRead === 'function' && isRpBoxReportRead(rec.report.id, currentUser, rec.report, _senderReadSet)));
         } else if (rpBoxReadFilter === 'read') {
-          filtered = filtered.filter(rec => isSenderOfReport(currentUser, rec.report) || (typeof isRpBoxReportRead === 'function' && isRpBoxReportRead(rec.report.id, currentUser)));
+          filtered = filtered.filter(rec => isSenderOfReport(currentUser, rec.report) || (typeof isRpBoxReportRead === 'function' && isRpBoxReportRead(rec.report.id, currentUser, rec.report, _senderReadSet)));
         }
       }
 
@@ -54451,7 +54769,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           ? '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] leading-4 font-semibold bg-slate-100/90 text-slate-700 border border-slate-200/80 shrink-0 font-num tabular-nums whitespace-nowrap">Kỳ T' + r.periodMonth + '/' + r.periodYear + '</span>'
           : '';
         const canToggleRead = isManagerOrAbove && !isOwn;
-        const isRead = isOwn || (typeof isRpBoxReportRead === 'function' ? isRpBoxReportRead(r.id, currentUser) : true);
+        const isRead = isOwn || (typeof isRpBoxReportRead === 'function' ? isRpBoxReportRead(r.id, currentUser, r, _senderReadSet) : true);
         const isUnread = canToggleRead && !isRead;
         const safeRowRepId = escapeHtml(String(r.id));
         const readStateAttr = isUnread ? 'unread' : (isOwn ? 'own' : 'read');
