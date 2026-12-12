@@ -1,5 +1,5 @@
 // Service Worker for Báo Cáo Ban DVKH - Nhựa Tiền Phong PWA
-const CACHE_NAME = 'baocao-dvkh-pwa-v364';
+const CACHE_NAME = 'baocao-dvkh-pwa-v365';
 const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v363';
 const NOEL_AUDIO_CACHE = 'baocao-dvkh-noel-audio-v1';
 const NOEL_ASSET_PREFIX = '/assets/noel-window/v284/';
@@ -41,17 +41,23 @@ const STATIC_ASSETS = [
   './assets/fonts/be-vietnam-pro-latin-800.woff2'
 ];
 
+const CRITICAL_SHELL_ASSETS = ['./', './index.html', './manifest.json', './assets/tailwind.generated.css?v=314'];
+
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return Promise.allSettled(
-        STATIC_ASSETS.map((url) =>
-          cache.add(new Request(url, { cache: 'reload' })).catch((err) => console.warn('PWA Cache item skip:', url, err))
-        )
-      );
-    })
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    // Core HTML shell MUST precache cleanly; if it fails, abort install instead of replacing an older working cache.
+    await Promise.all(
+      CRITICAL_SHELL_ASSETS.map((url) => cache.add(new Request(url, { cache: 'reload' })))
+    );
+    const nonCritical = STATIC_ASSETS.filter((url) => !CRITICAL_SHELL_ASSETS.includes(url));
+    await Promise.allSettled(
+      nonCritical.map((url) =>
+        cache.add(new Request(url, { cache: 'reload' })).catch((err) => console.warn('PWA Cache item skip:', url, err))
+      )
+    );
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {

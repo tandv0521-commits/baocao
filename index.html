@@ -12753,6 +12753,15 @@
           <p class="text-xs text-slate-400">Đang đồng bộ nhật ký đăng nhập...</p>
         </div>
 
+        <!-- Nút tải thêm phân trang lịch sử cũ hơn -->
+        <div id="loginHistoryLoadMoreWrap" class="hidden py-3 px-4 text-center border-t border-slate-100 bg-slate-50/70">
+          <button type="button" id="btnLoadMoreLoginHistory" onclick="loadMoreLoginHistoryRows()"
+            class="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-200 text-xs font-bold text-slate-700 hover:text-sky-700 shadow-2xs transition cursor-pointer">
+            <i class="fa-solid fa-clock-rotate-left"></i>
+            <span>Tải thêm 500 bản ghi cũ hơn</span>
+          </button>
+        </div>
+
         <!-- Trạng thái trống -->
         <div id="emptyLoginHistoryBox" class="hidden py-16 text-center">
           <div
@@ -16724,7 +16733,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     let _confirmedLoginThemeState = { themeId: DEFAULT_LOGIN_THEME_ID, revision: 0, updatedBy: '', updatedAt: '', verifiedFromCloud: false };
-    let _systemSettingsTableStatus = 'unknown'; // 'unknown' | 'available' | 'missing'
+    let _systemSettingsTableStatus = 'missing'; // v365: use personal_tasks sentinel directly (zero 404 probes)
     let _loginThemeSavePending = false;
     let _loginThemePreviewState = { active: false, themeId: null, triggerEl: null, savedUserVal: '', savedPassVal: '' };
     let _loginThemeRealtimeChannel = null;
@@ -17379,6 +17388,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
      */
     const USER_PUBLIC_COLUMNS = 'id, username, full_name, role, status, department_id';
     const USER_PUBLIC_WITH_DEPT_COLUMNS = 'id, username, full_name, role, status, department_id, departments(id, name)';
+    const MATRIX_TASKS_COLUMNS = 'id, department_id, assigned_user_id, task_name, guide, mode, created_at';
+    const PERSONAL_TASKS_COLUMNS = 'id, user_id, username, user_fullname, department, type, title, content, date, due_date, is_important, status, is_completed, feedback_response, selected_for_report, created_at, updated_at';
+    const LEADERSHIP_REPORTS_COLUMNS = 'id, sender_id, sender_username, sender_fullname, sender_department, sender_role, period_month, period_year, submission_date, display_date, notes, items, status, leader_feedback, created_at, updated_at';
+    const LOGIN_HISTORY_VIEW_COLUMNS = 'id, logged_at, username, full_name, department, role, device_id, device_type, browser, os, ip_address, ip_location, status';
     const ENTERPRISE_HASH_RE = /^sha256\$[0-9a-f]{64}$/i;
     const RAW_SHA256_TAG_RE = /^rawsha256\$[0-9a-f]{64}$/i;
     const RAW_HEX64_RE = /^[0-9a-f]{64}$/i;
@@ -18735,8 +18748,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     async function loadUserStatusHistoryFromCloud(forceRefresh = false, opts = null) {
       const curEpoch = (typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0;
+      const effectiveStatusTtlMs = (typeof isUnifiedSyncPulseActive === 'function' && isUnifiedSyncPulseActive()) ? 300000 : 30000;
       const ttlFresh = !forceRefresh && _userStatusHistoryCache && _userStatusHistoryCache.users &&
-        _userStatusHistoryEpoch === curEpoch && (Date.now() - _userStatusHistoryFetchedAt) < 30000;
+        _userStatusHistoryEpoch === curEpoch && (Date.now() - _userStatusHistoryFetchedAt) < effectiveStatusTtlMs;
       if (ttlFresh) {
         return _userStatusHistoryCache.users;
       }
@@ -20783,23 +20797,54 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return _reportMonthsFetchInFlight;
     }
 
-    // ĐIỀU CHỈNH: TẢI SONG SONG QUA PROMISE.ALL VÀ LƯU BỘ NHỚ ĐỆM TỨC THÌ (KHÔNG CHẶN BOOT BỞI QUÉT THÁNG)
-    async function loadInitialData(callback) {
+    let _matrixCatalogCache = null; // { depts, users, tasks, fetchedAt, tasksFetchedAt, epoch }
+    let _matrixCatalogInvalidationGen = 0;
+    let _fallbackMonthsScanTimer = null;
+
+    function invalidateMatrixCatalogCache(includeTasks = true) {
+      _matrixCatalogInvalidationGen++;
+      if (!_matrixCatalogCache) return;
+      _matrixCatalogCache.fetchedAt = 0;
+      if (includeTasks) {
+        _matrixCatalogCache.tasks = null;
+        _matrixCatalogCache.tasksFetchedAt = 0;
+      }
+    }
+
+    function scheduleFallbackReportMonthsScan(deptsSnapshot, usersSnapshot) {
+      if (_fallbackMonthsScanTimer) {
+        clearTimeout(_fallbackMonthsScanTimer);
+        _fallbackMonthsScanTimer = null;
+      }
+      if (typeof _syncPulseState !== 'undefined' && _syncPulseState && _syncPulseState.monthsLoaded) return;
+      const epochAtSchedule = (typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0;
+      _fallbackMonthsScanTimer = setTimeout(() => {
+        _fallbackMonthsScanTimer = null;
+        if (!currentUser || !getPortalSessionToken()) return;
+        if (((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0) !== epochAtSchedule) return;
+        if (typeof _syncPulseState !== 'undefined' && _syncPulseState && _syncPulseState.monthsLoaded) return;
+        refreshReportMonthsInBackground(deptsSnapshot, usersSnapshot);
+      }, 1500);
+    }
+
+    // ĐIỀU CHỈNH: TẢI SONG SONG QUA PROMISE.ALL VÀ LƯU BỘ NHỚ ĐỆM TỨC THÌ (DÙNG CHUNG CATALOG VỚI MA TRẬN)
+    async function loadInitialData(callback, _retryAttempt = 0) {
       if (!getPortalSessionToken() || !currentUser) {
         if (typeof callback === 'function') callback();
         return;
       }
+      const reqEpoch = (typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0;
+      const reqCatalogGen = _matrixCatalogInvalidationGen;
       try {
         const [deptRes, userRes] = await Promise.all([
           supabase
             .from('departments')
-            .select('*')
+            .select('id, name, is_shared_group, created_at')
             .order('name')
             .limit(1000),
           supabase
             .from('users')
             .select(USER_PUBLIC_COLUMNS)
-            .eq('status', 'Hoạt động')
             .order('full_name')
             .limit(10000)
         ]);
@@ -20807,11 +20852,40 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (deptRes.error) throw deptRes.error;
         if (userRes.error) throw userRes.error;
 
+        if (reqEpoch !== ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0)) {
+          return;
+        }
+        if (reqCatalogGen !== _matrixCatalogInvalidationGen) {
+          if (_retryAttempt < 2) {
+            return loadInitialData(callback, _retryAttempt + 1);
+          }
+          if (typeof callback === 'function') callback();
+          return;
+        }
         const depts = deptRes.data || [];
-        const users = userRes.data || [];
-        const existingMonths = (globalInitData && Array.isArray(globalInitData.existingMonths))
-          ? [...globalInitData.existingMonths]
+        const allFetchedUsers = userRes.data || [];
+        const users = allFetchedUsers.filter(u => !u || !u.status || String(u.status).trim() === 'Hoạt động');
+        if (reqCatalogGen === _matrixCatalogInvalidationGen && reqEpoch === ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0)) {
+          const prevTasks = (_matrixCatalogCache && _matrixCatalogCache.epoch === reqEpoch && Array.isArray(_matrixCatalogCache.tasks))
+            ? _matrixCatalogCache.tasks
+            : null;
+          const prevTasksAt = prevTasks && _matrixCatalogCache ? (_matrixCatalogCache.tasksFetchedAt || 0) : 0;
+          _matrixCatalogCache = {
+            depts: depts,
+            users: allFetchedUsers,
+            tasks: prevTasks,
+            fetchedAt: Date.now(),
+            tasksFetchedAt: prevTasksAt,
+            epoch: reqEpoch
+          };
+        }
+        const prevMonths = (globalInitData && Array.isArray(globalInitData.existingMonths))
+          ? globalInitData.existingMonths
           : [];
+        const pulseMonths = (typeof _syncPulseState !== 'undefined' && _syncPulseState && Array.isArray(_syncPulseState.cachedExistingMonths))
+          ? _syncPulseState.cachedExistingMonths
+          : [];
+        const existingMonths = Array.from(new Set([...pulseMonths, ...prevMonths])).filter(Boolean).sort().reverse();
 
         // Lưu danh bạ công khai (không gồm password_hash) vào bộ nhớ đệm để mở trang 0ms
         try {
@@ -20826,8 +20900,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         processInitialDataset(depts, users, false, existingMonths);
         if (typeof callback === 'function') callback();
 
-        // Nạp danh sách các kỳ có số liệu trong nền để không làm chậm khởi động
-        refreshReportMonthsInBackground(depts, users);
+        // Ưu tiên nhận existing_months từ Unified Sync Pulse; chỉ skip-scan 12 GET nếu Pulse chưa trả về
+        scheduleFallbackReportMonthsScan(depts, users);
       } catch (err) {
         console.error("Lỗi nạp dữ liệu ban đầu:", err);
         if (currentUser && err && (err.code === '42501' || err.status === 401 || err.status === 403) && typeof checkSecuritySessionValid === 'function') {
@@ -20908,8 +20982,23 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       try {
         if (!adminManageUsersCache) {
-          const { data: users, error: uErr } = await supabase.from('users').select(USER_PUBLIC_WITH_DEPT_COLUMNS).limit(10000);
-          const { data: depts, error: dErr } = await supabase.from('departments').select('name').limit(1000);
+          let users = null, depts = null, uErr = null, dErr = null;
+          const curEpoch = (typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0;
+          if (_matrixCatalogCache && _matrixCatalogCache.epoch === curEpoch && _matrixCatalogCache.fetchedAt > 0 &&
+              (Date.now() - _matrixCatalogCache.fetchedAt) < 600000 && Array.isArray(_matrixCatalogCache.users) && Array.isArray(_matrixCatalogCache.depts)) {
+            const dById = new Map(_matrixCatalogCache.depts.map(d => [d.id, d]));
+            depts = _matrixCatalogCache.depts;
+            users = _matrixCatalogCache.users.map(u => Object.assign({}, u, {
+              departments: u && u.department_id && dById.has(u.department_id) ? { id: u.department_id, name: dById.get(u.department_id).name } : null
+            }));
+          } else {
+            const [uRes, dRes] = await Promise.all([
+              supabase.from('users').select(USER_PUBLIC_WITH_DEPT_COLUMNS).limit(10000),
+              supabase.from('departments').select('id, name').limit(1000)
+            ]);
+            users = uRes.data; uErr = uRes.error;
+            depts = dRes.data; dErr = dRes.error;
+          }
           if (!uErr && !dErr) {
             const validUsers = (users || []).filter(u => {
               const uName = (u.username || '').toLowerCase();
@@ -23833,6 +23922,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         setTimeout(() => {
           if (!currentUser || postEpoch !== ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0)) return;
           try {
+            if (typeof runUnifiedSyncPulse === 'function') {
+              Promise.resolve(runUnifiedSyncPulse('boot', { includeMonths: true })).catch(() => { });
+            }
+          } catch (e) { }
+          try {
             if (typeof fetchPersonalTasksFromSupabase === 'function') fetchPersonalTasksFromSupabase(false);
           } catch (e) { console.warn("Lỗi fetchPersonalTasksFromSupabase on login:", e); }
           try {
@@ -25926,7 +26020,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
         let q = supabase
           .from('tasks')
-          .select('*, departments(id, name, is_shared_group), users(id, full_name, username, role, department_id, status)')
+          .select(MATRIX_TASKS_COLUMNS)
           .order('id', { ascending: true });
         if (signal && typeof q.abortSignal === 'function') {
           q = q.abortSignal(signal);
@@ -26100,10 +26194,37 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       // Đẩy bản ghi chờ cục bộ trong nền (không chặn luồng tải ma trận vì dữ liệu cục bộ đã được gộp ở bước dựng ma trận)
       Promise.resolve().then(() => flushUnsyncedLocalMatrixWrites(year, month)).catch(() => { });
 
-      let deptsQuery = supabase.from('departments').select('*');
-      if (flightSignal && typeof deptsQuery.abortSignal === 'function') deptsQuery = deptsQuery.abortSignal(flightSignal);
-      let usersQuery = supabase.from('users').select(USER_PUBLIC_COLUMNS).order('full_name');
-      if (flightSignal && typeof usersQuery.abortSignal === 'function') usersQuery = usersQuery.abortSignal(flightSignal);
+      const curEpoch = (typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0;
+      const startCatalogGen = _matrixCatalogInvalidationGen;
+      const pulseActive = (typeof isUnifiedSyncPulseActive === 'function' && isUnifiedSyncPulseActive());
+      const catalogTtlMs = pulseActive ? 900000 : 300000;
+      const canReuseDeptsUsers = Boolean(
+        _matrixCatalogCache && _matrixCatalogCache.epoch === curEpoch && _matrixCatalogCache.fetchedAt > 0 &&
+        (Date.now() - _matrixCatalogCache.fetchedAt) < catalogTtlMs &&
+        Array.isArray(_matrixCatalogCache.depts) && Array.isArray(_matrixCatalogCache.users)
+      );
+      const canReuseTasks = Boolean(
+        canReuseDeptsUsers && _matrixCatalogCache.tasksFetchedAt > 0 &&
+        (Date.now() - _matrixCatalogCache.tasksFetchedAt) < catalogTtlMs &&
+        Array.isArray(_matrixCatalogCache.tasks)
+      );
+
+      let deptsPromise;
+      let usersPromise;
+      if (canReuseDeptsUsers) {
+        deptsPromise = Promise.resolve({ data: _matrixCatalogCache.depts, error: null });
+        usersPromise = Promise.resolve({ data: _matrixCatalogCache.users, error: null });
+      } else {
+        let deptsQuery = supabase.from('departments').select('id, name, is_shared_group, created_at');
+        if (flightSignal && typeof deptsQuery.abortSignal === 'function') deptsQuery = deptsQuery.abortSignal(flightSignal);
+        let usersQuery = supabase.from('users').select(USER_PUBLIC_COLUMNS).order('full_name');
+        if (flightSignal && typeof usersQuery.abortSignal === 'function') usersQuery = usersQuery.abortSignal(flightSignal);
+        deptsPromise = deptsQuery.limit(1000);
+        usersPromise = usersQuery.limit(10000);
+      }
+      const tasksPromise = canReuseTasks
+        ? Promise.resolve(_matrixCatalogCache.tasks.map(t => Object.assign({}, t)))
+        : fetchAllTasksForMatrix(flightSignal);
 
       // TỐI ƯU TỐC ĐỘ TẢI MA TRẬN & PHÂN TRANG VƯỢT GIỚI HẠN 1.000 BẢN GHI CỦA SUPABASE/POSTGREST
       const [
@@ -26113,9 +26234,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         reports,
         userStatusHistoryMap
       ] = await Promise.all([
-        deptsQuery.limit(1000),
-        usersQuery.limit(10000),
-        fetchAllTasksForMatrix(flightSignal),
+        deptsPromise,
+        usersPromise,
+        tasksPromise,
         fetchAllMonthlyDailyReports(startDate, endDate, flightSignal),
         loadUserStatusHistoryFromCloud(false, { signal: flightSignal })
       ]);
@@ -26128,12 +26249,29 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const dbDepts = deptsRes ? deptsRes.data : [];
       const dbUsers = usersRes ? usersRes.data : [];
 
-      // LẬP CHỈ MỤC O(1) CHO USERS, DEPTS VÀ REPORTS ĐỂ LOẠI BỎ HOÀN TOÀN VÒNG LẶP N^2
+      if ((!canReuseDeptsUsers || !canReuseTasks) && startCatalogGen === _matrixCatalogInvalidationGen && curEpoch === ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0)) {
+        _matrixCatalogCache = {
+          depts: dbDepts,
+          users: dbUsers,
+          tasks: Array.isArray(tasks) ? tasks.map(t => ({ id: t.id, department_id: t.department_id, assigned_user_id: t.assigned_user_id, task_name: t.task_name, guide: t.guide, mode: t.mode, created_at: t.created_at })) : [],
+          fetchedAt: Date.now(),
+          tasksFetchedAt: Date.now(),
+          epoch: curEpoch
+        };
+      }
+
+      // LẬP CHỈ MỤC O(1) CHO USERS, DEPTS VÀ GẮN THÔNG TIN TƯƠNG ĐƯƠNG JOIN TRÊN CLIENT
       const userMap = new Map();
       (dbUsers || []).forEach(u => userMap.set(u.id, u));
 
       const deptMap = new Map();
       (dbDepts || []).forEach(d => deptMap.set(d.id, d));
+
+      (tasks || []).forEach(t => {
+        if (!t) return;
+        if (!t.departments && t.department_id != null) t.departments = deptMap.get(t.department_id) || null;
+        if (!t.users && t.assigned_user_id != null) t.users = userMap.get(t.assigned_user_id) || null;
+      });
 
       // TẬP HỢP TẤT CẢ CÁC BỘ PHẬN CÓ NHÂN SỰ LÃNH ĐẠO / QUẢN LÝ / GIÁM ĐỐC
       const managerDeptNamesSet = new Set();
@@ -26638,6 +26776,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     async function loadMatrixData(forceServerFetch = false) {
+      if (forceServerFetch) {
+        if (typeof invalidateMatrixCatalogCache === 'function') invalidateMatrixCatalogCache(true);
+        if (typeof _userStatusHistoryFetchedAt !== 'undefined') _userStatusHistoryFetchedAt = 0;
+      }
       const tbody = document.getElementById('sheetTableBody');
       const loading = document.getElementById('loadingTasksBox');
       const analyticsSection = document.getElementById('analyticsSection');
@@ -29187,6 +29329,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         clearInterval(_securityHeartbeatInterval);
         _securityHeartbeatInterval = null;
       }
+      if (typeof _fallbackMonthsScanTimer !== 'undefined' && _fallbackMonthsScanTimer) {
+        clearTimeout(_fallbackMonthsScanTimer);
+        _fallbackMonthsScanTimer = null;
+      }
+      if (typeof stopUnifiedSyncPulseLoop === 'function') {
+        try { stopUnifiedSyncPulseLoop({ releaseLeader: true, resetState: true }); } catch (e) { }
+      }
       if (typeof _autoSyncPollingInterval !== 'undefined' && _autoSyncPollingInterval) {
         clearInterval(_autoSyncPollingInterval);
         _autoSyncPollingInterval = null;
@@ -29298,6 +29447,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       setCachedPreloadMatrix(null, 0, 0);
       cachedDeptsDetailed = null;
       adminManageUsersCache = null;
+      _matrixCatalogCache = null;
+      if (typeof _loginHistoryHasMore !== 'undefined') _loginHistoryHasMore = false;
+      if (typeof resetUnifiedSyncPulseRevisions === 'function') resetUnifiedSyncPulseRevisions();
 
       // 2. Dọn sạch toàn bộ polling, nhạc Noel & Realtime channels khi rời Dashboard
       if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.stopAndRelease === 'function') {
@@ -29487,17 +29639,596 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
     }
 
+    // ================= HỆ THỐNG ĐỒNG BỘ HỢP NHẤT V365 (UNIFIED SYNC PULSE + LEADER TAB) =================
+    const OPS_SYNC_LEADER_STORAGE_KEY = 'ops_sync_leader_v365';
+    const OPS_SYNC_LEADER_CHANNEL_NAME = 'ops_sync_pulse_channel_v365';
+    const SYNC_PULSE_LEADER_INTERVAL_MS = 18000;
+    const SYNC_PULSE_LEADER_LEASE_MS = 28000;
+    const SYNC_PULSE_FALLBACK_COOLDOWN_MS = 300000;
+    let _syncPulsePersonalFetchInFlight = false;
+    let _syncPulsePersonalPendingRev = null;
+    let _syncPulseInboxFetchInFlight = false;
+    let _syncPulseInboxPendingRev = null;
+    let _pwFullSyncEpoch = -1;
+    let _lrFullSyncEpoch = -1;
+    const _syncPulseState = {
+      rpcUnavailableUntil: 0,
+      initialized: false,
+      catalogRev: null,
+      themeRev: null,
+      periods: {},
+      personalRev: null,
+      inboxRev: null,
+      lastEventId: 0,
+      lastEventMs: 0,
+      monthsLoaded: false,
+      monthsLoadedAt: 0,
+      cachedExistingMonths: [],
+      inFlight: null,
+      pendingRerun: false,
+      timer: null,
+      lastExecAt: 0,
+      lastOwnSessionCheckAt: 0,
+      lastFollowerBeaconAt: 0,
+      lastFollowerPeriods: null,
+      bc: null,
+      storageHooked: false,
+      unloadHooked: false
+    };
+
+    function isUnifiedSyncPulseActive() {
+      return Date.now() >= (_syncPulseState.rpcUnavailableUntil || 0);
+    }
+
+    function resetUnifiedSyncPulseRevisions() {
+      _syncPulseState.initialized = false;
+      _syncPulseState.catalogRev = null;
+      _syncPulseState.themeRev = null;
+      _syncPulseState.periods = {};
+      _syncPulseState.personalRev = null;
+      _syncPulseState.inboxRev = null;
+      _syncPulseState.lastEventId = 0;
+      _syncPulseState.lastEventMs = 0;
+      _syncPulseState.monthsLoaded = false;
+      _syncPulseState.monthsLoadedAt = 0;
+      _syncPulseState.cachedExistingMonths = [];
+      _syncPulseState.pendingRerun = false;
+      _syncPulseState.lastOwnSessionCheckAt = 0;
+      _syncPulseState.lastFollowerBeaconAt = 0;
+      _syncPulseState.lastFollowerPeriods = null;
+      _syncPulsePersonalPendingRev = null;
+      _syncPulseInboxPendingRev = null;
+      _pwFullSyncEpoch = -1;
+      _lrFullSyncEpoch = -1;
+    }
+
+    function _getSyncLeaderId() {
+      return (typeof MATRIX_CLIENT_INSTANCE_ID !== 'undefined' && MATRIX_CLIENT_INSTANCE_ID) ? String(MATRIX_CLIENT_INSTANCE_ID) : 'tab_default';
+    }
+
+    function _readSyncLeaderLease() {
+      try {
+        const raw = localStorage.getItem(OPS_SYNC_LEADER_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return (parsed && typeof parsed === 'object') ? parsed : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function _tryAcquireOrRenewSyncLeader() {
+      if (!currentUser || document.hidden) return false;
+      const myTabId = _getSyncLeaderId();
+      const myUid = String(currentUser.id ?? '');
+      const now = Date.now();
+      const cur = _readSyncLeaderLease();
+      const curValid = Boolean(cur && cur.tabId && cur.expiresAt && Number(cur.expiresAt) > now && String(cur.userId || '') === myUid);
+      if (curValid && cur.tabId !== myTabId) {
+        return false;
+      }
+      try {
+        localStorage.setItem(OPS_SYNC_LEADER_STORAGE_KEY, JSON.stringify({
+          tabId: myTabId,
+          userId: myUid,
+          expiresAt: now + SYNC_PULSE_LEADER_LEASE_MS,
+          updatedAt: now
+        }));
+        return true;
+      } catch (e) {
+        return true;
+      }
+    }
+
+    function _releaseSyncLeaderIfOwned() {
+      const myTabId = _getSyncLeaderId();
+      const cur = _readSyncLeaderLease();
+      if (cur && cur.tabId === myTabId) {
+        try { localStorage.removeItem(OPS_SYNC_LEADER_STORAGE_KEY); } catch (e) { }
+        if (_syncPulseState.bc) {
+          try { _syncPulseState.bc.postMessage({ type: 'leader_yield', tabId: myTabId, ts: Date.now() }); } catch (e) { }
+        }
+      }
+    }
+
+    function _collectSyncPulsePeriods() {
+      const out = [];
+      const addYm = (y, m) => {
+        const yi = Number(y), mi = Number(m);
+        if (!yi || !mi || mi < 1 || mi > 12) return;
+        const ym = `${yi}-${String(mi).padStart(2, '0')}`;
+        if (!out.includes(ym) && out.length < 3) out.push(ym);
+      };
+      if (typeof currentSelectedYear !== 'undefined' && typeof currentSelectedMonth !== 'undefined') {
+        addYm(currentSelectedYear, currentSelectedMonth);
+      }
+      if (typeof getActiveOpenPeriodsForPolling === 'function') {
+        const openList = getActiveOpenPeriodsForPolling() || [];
+        openList.forEach(p => { if (p) addYm(p.year, p.month); });
+      }
+      return out;
+    }
+
+    function _ensureSyncPulseChannel() {
+      if (!_syncPulseState.bc && typeof BroadcastChannel === 'function') {
+        try {
+          const bc = new BroadcastChannel(OPS_SYNC_LEADER_CHANNEL_NAME);
+          bc.onmessage = (ev) => {
+            const msg = ev && ev.data;
+            if (!msg || !currentUser) return;
+            if (msg.tabId && msg.tabId === _getSyncLeaderId()) return;
+            if (msg.type === 'pulse_result' && msg.data && String(msg.userId || '') === String(currentUser.id ?? '')) {
+              const curYm = `${Number(currentSelectedYear)}-${String(Number(currentSelectedMonth)).padStart(2, '0')}`;
+              const bcPeriods = (msg.data.periods && typeof msg.data.periods === 'object') ? msg.data.periods : null;
+              _syncPulseState.lastFollowerPeriods = bcPeriods;
+              if (bcPeriods && Object.prototype.hasOwnProperty.call(bcPeriods, curYm)) {
+                _syncPulseState.lastFollowerBeaconAt = Date.now();
+              }
+              handleSyncPulsePayload(msg.data, 'follower_bc');
+            } else if (msg.type === 'leader_yield' && !document.hidden) {
+              if (_tryAcquireOrRenewSyncLeader()) {
+                runUnifiedSyncPulse('leader_takeover');
+              }
+            }
+          };
+          _syncPulseState.bc = bc;
+        } catch (e) { }
+      }
+      if (!_syncPulseState.unloadHooked && typeof window !== 'undefined') {
+        _syncPulseState.unloadHooked = true;
+        window.addEventListener('pagehide', _releaseSyncLeaderIfOwned);
+        window.addEventListener('beforeunload', _releaseSyncLeaderIfOwned);
+        if (typeof document !== 'undefined') {
+          document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+              _releaseSyncLeaderIfOwned();
+            }
+          });
+        }
+      }
+    }
+
+    function _triggerPersonalSyncFromPulse(targetRev) {
+      if (typeof fetchPersonalTasksFromSupabase !== 'function') return;
+      if (_syncPulsePersonalFetchInFlight) {
+        _syncPulsePersonalPendingRev = targetRev;
+        return;
+      }
+      _syncPulsePersonalFetchInFlight = true;
+      Promise.resolve(fetchPersonalTasksFromSupabase(true))
+        .then((ok) => {
+          if (ok === true) {
+            _syncPulseState.personalRev = targetRev;
+          }
+        })
+        .catch(() => { })
+        .finally(() => {
+          _syncPulsePersonalFetchInFlight = false;
+          const pendingRev = _syncPulsePersonalPendingRev;
+          _syncPulsePersonalPendingRev = null;
+          if (pendingRev !== null && pendingRev !== _syncPulseState.personalRev && currentUser) {
+            _triggerPersonalSyncFromPulse(pendingRev);
+          }
+        });
+    }
+
+    function _triggerInboxSyncFromPulse(targetRev) {
+      if (typeof isUserReportManagerOrLeadership !== 'function' || !isUserReportManagerOrLeadership(currentUser) || typeof fetchLeadershipReportsFromSupabase !== 'function') {
+        _syncPulseState.inboxRev = targetRev;
+        return;
+      }
+      if (_syncPulseInboxFetchInFlight) {
+        _syncPulseInboxPendingRev = targetRev;
+        return;
+      }
+      _syncPulseInboxFetchInFlight = true;
+      Promise.resolve(fetchLeadershipReportsFromSupabase(false))
+        .then((ok) => {
+          if (ok === true) {
+            _syncPulseState.inboxRev = targetRev;
+          }
+        })
+        .catch(() => { })
+        .finally(() => {
+          _syncPulseInboxFetchInFlight = false;
+          const pendingRev = _syncPulseInboxPendingRev;
+          _syncPulseInboxPendingRev = null;
+          if (pendingRev !== null && pendingRev !== _syncPulseState.inboxRev && currentUser) {
+            _triggerInboxSyncFromPulse(pendingRev);
+          }
+        });
+    }
+
+    function handleSyncPulsePayload(data, source = 'leader') {
+      if (!currentUser || !data || typeof data.valid !== 'boolean') return true;
+      if (source !== 'follower_bc') {
+        _syncPulseState.lastOwnSessionCheckAt = Date.now();
+      }
+      if (data.valid !== true) {
+        if (data.code === 'MAINTENANCE') {
+          forceSecurityLogout("MAINTENANCE", data.message || "Hệ thống đang bảo trì nâng cấp bảo mật. Vui lòng quay lại sau ít phút!");
+          return false;
+        }
+        if (data.code === 'ACCOUNT_LOCKED') {
+          forceSecurityLogout("LOCKED", "Tài khoản của bạn đã bị Quản trị viên vô hiệu hóa hoặc tạm khóa!");
+          return false;
+        }
+        if (data.revoked_reason === 'PASSWORD_CHANGED') {
+          forceSecurityLogout("PASSWORD_CHANGED", "Mật khẩu tài khoản đã được thay đổi từ một thiết bị khác. Vui lòng đăng nhập lại bằng mật khẩu mới!");
+          return false;
+        }
+        if (source === 'follower_bc') {
+          Promise.resolve(runUnifiedSyncPulse('follower_verify')).catch(() => { });
+          return true;
+        }
+        forceSecurityLogout("SESSION_EXPIRED", "Phiên làm việc đã hết hạn hoặc đã đăng xuất. Vui lòng đăng nhập lại!");
+        return false;
+      }
+
+      if (data.user) {
+        const srvUser = data.user;
+        if (source !== 'follower_bc' && data.expires_at && data.expires_at !== currentUser.sessionExpiresAt) {
+          currentUser = Object.freeze({
+            ...currentUser,
+            sessionExpiresAt: data.expires_at
+          });
+          try { localStorage.setItem('ops_portal_session_final_v48', JSON.stringify(currentUser)); } catch (e) { }
+        }
+        const hbRoleChanged = Boolean(srvUser.role && String(srvUser.role).trim() !== String(currentUser.role || '').trim());
+        const hbStatusChanged = Boolean(srvUser.status && String(srvUser.status).trim() !== String(currentUser.status || '').trim());
+        if (hbRoleChanged || hbStatusChanged) {
+          syncCurrentUserRoleChange(srvUser.role || currentUser.role, srvUser.status || currentUser.status);
+        }
+      }
+
+      // 1. Seed & làm mới authoritative existing_months từ RPC skip-scan
+      if (Array.isArray(data.existing_months)) {
+        const authoritativeMonths = Array.from(new Set(data.existing_months)).filter(Boolean).sort().reverse();
+        _syncPulseState.monthsLoaded = true;
+        _syncPulseState.monthsLoadedAt = Date.now();
+        _syncPulseState.cachedExistingMonths = authoritativeMonths;
+        if (globalInitData) {
+          globalInitData.existingMonths = authoritativeMonths;
+          globalInitData.availablePeriods = buildAvailablePeriods(authoritativeMonths);
+          populatePeriodDropdown(globalInitData.availablePeriods);
+          try {
+            let prevInitCache = null;
+            try { prevInitCache = JSON.parse(localStorage.getItem('ops_portal_init_cache_v7') || 'null'); } catch (e) { }
+            const rawDepts = (prevInitCache && Array.isArray(prevInitCache.depts)) ? prevInitCache.depts :
+              ((_matrixCatalogCache && Array.isArray(_matrixCatalogCache.depts)) ? _matrixCatalogCache.depts : (globalInitData.allDeptsDetailed || []));
+            const rawUsers = (prevInitCache && Array.isArray(prevInitCache.users)) ? prevInitCache.users :
+              ((_matrixCatalogCache && Array.isArray(_matrixCatalogCache.users)) ? _matrixCatalogCache.users.filter(u => !u || !u.status || String(u.status).trim() === 'Hoạt động') : []);
+            if (rawDepts.length > 0 && rawUsers.length > 0) {
+              localStorage.setItem('ops_portal_init_cache_v7', JSON.stringify({
+                depts: rawDepts,
+                users: rawUsers,
+                existingMonths: authoritativeMonths,
+                cachedAt: Date.now()
+              }));
+            }
+          } catch (e) { }
+        }
+      }
+
+      const wasInitialized = _syncPulseState.initialized;
+      let catalogChanged = false;
+
+      // 2. Catalog revision (departments / users / tasks / user_status_history)
+      if (data.catalog_rev != null) {
+        const nextCatalogRev = Number(data.catalog_rev);
+        if (wasInitialized && _syncPulseState.catalogRev !== null && nextCatalogRev !== _syncPulseState.catalogRev) {
+          catalogChanged = true;
+          _syncPulseState.monthsLoadedAt = 0;
+          if (typeof invalidateMatrixCatalogCache === 'function') invalidateMatrixCatalogCache(true);
+          if (typeof _userStatusHistoryFetchedAt !== 'undefined') _userStatusHistoryFetchedAt = 0;
+          adminManageUsersCache = null;
+          cachedDeptsDetailed = null;
+          if (typeof scheduleSilentMatrixRefresh === 'function' && !currentPeriodLocked) {
+            scheduleSilentMatrixRefresh(120, '');
+          }
+        }
+        _syncPulseState.catalogRev = nextCatalogRev;
+      }
+
+      // 3. Login theme revision
+      if (data.theme_rev != null) {
+        const nextThemeRev = Number(data.theme_rev);
+        if (wasInitialized && _syncPulseState.themeRev !== null && nextThemeRev !== _syncPulseState.themeRev) {
+          if (typeof fetchSystemLoginThemeFromCloud === 'function') {
+            Promise.resolve(fetchSystemLoginThemeFromCloud()).catch(() => { });
+          }
+        }
+        _syncPulseState.themeRev = nextThemeRev;
+      }
+
+      // 4. Period revisions (daily_reports theo tháng YYYY-MM)
+      if (data.periods && typeof data.periods === 'object') {
+        const curYm = `${Number(currentSelectedYear)}-${String(Number(currentSelectedMonth)).padStart(2, '0')}`;
+        const pwPageView = document.getElementById('personalWorkspacePageView');
+        const isInPersonalView = Boolean(pwPageView && !pwPageView.classList.contains('hidden'));
+        Object.keys(data.periods).forEach(ym => {
+          const nextRev = Number(data.periods[ym]);
+          const prevRev = _syncPulseState.periods[ym];
+          if (prevRev !== undefined && nextRev !== Number(prevRev)) {
+            _syncPulseState.monthsLoadedAt = 0;
+            const parts = ym.split('-');
+            const py = parseInt(parts[0], 10);
+            const pm = parseInt(parts[1], 10);
+            if (py && pm && typeof invalidateMatrixCachesForPeriods === 'function') {
+              invalidateMatrixCachesForPeriods([{ year: py, month: pm }]);
+            }
+            if (ym === curYm && !currentPeriodLocked && !catalogChanged && !isInPersonalView && typeof scheduleSilentMatrixRefresh === 'function') {
+              scheduleSilentMatrixRefresh(120, '');
+            }
+          }
+          _syncPulseState.periods[ym] = nextRev;
+        });
+      }
+
+      // 5. Personal workspace revision (fail-closed nghiêm ngặt: chỉ coi là đã xác minh khi cả own + outgoing đều thành công)
+      if (data.personal_rev != null) {
+        const nextPersonalRev = String(data.personal_rev);
+        const personalVerified = (_pwFullSyncEpoch === _authSessionEpoch);
+        if (_syncPulseState.personalRev === null) {
+          if (personalVerified) {
+            _syncPulseState.personalRev = nextPersonalRev;
+          } else if (wasInitialized) {
+            _triggerPersonalSyncFromPulse(nextPersonalRev);
+          }
+        } else if (nextPersonalRev !== _syncPulseState.personalRev) {
+          _triggerPersonalSyncFromPulse(nextPersonalRev);
+        }
+      }
+
+      // 6. Leadership inbox revision (fail-closed nghiêm ngặt: chỉ xác minh khi allLookupsSucceeded === true)
+      if (data.inbox_rev != null) {
+        const nextInboxRev = String(data.inbox_rev);
+        const inboxVerified = (_lrFullSyncEpoch === _authSessionEpoch);
+        if (_syncPulseState.inboxRev === null) {
+          if (inboxVerified || !(typeof isUserReportManagerOrLeadership === 'function' && isUserReportManagerOrLeadership(currentUser))) {
+            _syncPulseState.inboxRev = nextInboxRev;
+          } else if (wasInitialized) {
+            _triggerInboxSyncFromPulse(nextInboxRev);
+          }
+        } else if (nextInboxRev !== _syncPulseState.inboxRev) {
+          _triggerInboxSyncFromPulse(nextInboxRev);
+        }
+      }
+
+      // 7. Recent open-period events for manager/director live indicators
+      if (Array.isArray(data.recent_events) && data.recent_events.length > 0) {
+        const prevEventId = _syncPulseState.lastEventId || 0;
+        const prevEventMs = _syncPulseState.lastEventMs || 0;
+        let maxEventId = prevEventId;
+        let maxEventMs = prevEventMs;
+        data.recent_events.forEach(ev => {
+          if (!ev) return;
+          const evId = Number(ev.id) || 0;
+          const evMs = ev.updated_at ? (new Date(ev.updated_at).getTime() || 0) : 0;
+          if (evMs > maxEventMs || (evMs === maxEventMs && evId > maxEventId)) {
+            maxEventMs = evMs;
+            maxEventId = evId;
+          }
+          if (!wasInitialized || prevEventMs === 0) return;
+          const isNewer = (evMs > prevEventMs) || (evId > prevEventId && evMs >= (prevEventMs - 2000));
+          const isFresh = evMs > 0 && (Date.now() - evMs) < 45000;
+          if (!isNewer || !isFresh || ev.user_id == null) return;
+          const isOtherUser = String(ev.user_id) !== String(currentUser.id ?? '');
+          if (!isOtherUser) return;
+          const rParts = ev.report_date ? String(ev.report_date).split('-') : [];
+          const rY = parseInt(rParts[0], 10);
+          const rM = parseInt(rParts[1], 10);
+          if (!rY || !rM || isHistoricalOrLockedPeriod(rY, rM)) return;
+          if (typeof canManagerSeeSenderLiveNotification === 'function' && canManagerSeeSenderLiveNotification(ev.user_id)) {
+            showLiveSyncIndicator(resolveStaffFullName(ev.user_id), rM, rY, {
+              senderKey: String(ev.user_id),
+              eventKey: `pulse_${ev.id}_${ev.updated_at}`
+            });
+          }
+        });
+        _syncPulseState.lastEventId = maxEventId;
+        _syncPulseState.lastEventMs = maxEventMs;
+        if (maxEventMs > (_openPeriodsPollBaselineMs || 0)) _openPeriodsPollBaselineMs = maxEventMs;
+      }
+
+      _syncPulseState.initialized = true;
+      return true;
+    }
+
+    async function _runLegacyPulseFallback(reason = 'fallback') {
+      const validOk = await checkSecuritySessionValid();
+      if (!validOk || !currentUser) return false;
+      if (reason === 'boot' && typeof refreshReportMonthsInBackground === 'function' && globalInitData) {
+        let rawActiveUsers = (_matrixCatalogCache && Array.isArray(_matrixCatalogCache.users))
+          ? _matrixCatalogCache.users.filter(u => !u || !u.status || String(u.status).trim() === 'Hoạt động')
+          : null;
+        if (!rawActiveUsers) {
+          try { const pc = JSON.parse(localStorage.getItem('ops_portal_init_cache_v7') || 'null'); if (pc && Array.isArray(pc.users)) rawActiveUsers = pc.users; } catch (e) { }
+        }
+        if (Array.isArray(rawActiveUsers) && rawActiveUsers.length > 0) {
+          refreshReportMonthsInBackground(globalInitData.allDeptsDetailed || [], rawActiveUsers);
+        }
+      }
+      if (typeof pollOpenPeriodsDailyReportsLegacy === 'function') {
+        await pollOpenPeriodsDailyReportsLegacy();
+      }
+      if (reason === 'resume') {
+        try { if (typeof fetchPersonalTasksFromSupabase === 'function') fetchPersonalTasksFromSupabase(true); } catch (e) { }
+        try { if (typeof fetchLeadershipReportsFromSupabase === 'function') fetchLeadershipReportsFromSupabase(false); } catch (e) { }
+      }
+      return true;
+    }
+
+    async function runUnifiedSyncPulse(reason = 'interval', opts = null) {
+      if (!currentUser) return true;
+      const now = Date.now();
+      if ((reason === 'resume' || reason === 'visibility_session') && (now - (_syncPulseState.lastExecAt || 0)) < 5000) {
+        return true;
+      }
+      if (!isUnifiedSyncPulseActive()) {
+        return _runLegacyPulseFallback(reason);
+      }
+      if (_syncPulseState.inFlight) {
+        if (reason === 'boot' || reason === 'resume') _syncPulseState.pendingRerun = true;
+        return _syncPulseState.inFlight;
+      }
+
+      const execPulse = async () => {
+        if (!currentUser) return true;
+        const todayKey = getSystemDateKey();
+        if (currentUser.sessionDate && currentUser.sessionDate !== todayKey) {
+          currentUser = Object.freeze({ ...currentUser, sessionDate: todayKey });
+          try { localStorage.setItem('ops_portal_session_final_v48', JSON.stringify(currentUser)); } catch (e) { }
+        }
+        const token = getPortalSessionToken();
+        if (!token) {
+          forceSecurityLogout("SESSION_EXPIRED", "Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại!");
+          return false;
+        }
+
+        const checkEpoch = _authSessionEpoch;
+        const checkUserId = String(currentUser.id ?? '');
+        const periods = _collectSyncPulsePeriods();
+        const monthsStale = !_syncPulseState.monthsLoaded || ((Date.now() - (_syncPulseState.monthsLoadedAt || 0)) > 600000);
+        const includeMonths = Boolean(monthsStale || (opts && opts.includeMonths));
+        _syncPulseState.lastExecAt = Date.now();
+
+        try {
+          const { data, error } = await invokeRpcWithTimeout('rpc_sync_pulse', {
+            p_token: token,
+            p_periods: periods,
+            p_include_months: includeMonths,
+            p_events_since_id: _syncPulseState.lastEventId || 0
+          }, 7000);
+
+          if (!currentUser || String(currentUser.id ?? '') !== checkUserId || checkEpoch !== _authSessionEpoch) {
+            return true;
+          }
+          if (error) {
+            const msg = String(error.message || error.details || '');
+            if (error.code === 'PGRST202' || error.code === '42883' || /rpc_sync_pulse/i.test(msg)) {
+              _syncPulseState.rpcUnavailableUntil = Date.now() + SYNC_PULSE_FALLBACK_COOLDOWN_MS;
+              return _runLegacyPulseFallback(reason);
+            }
+            return true;
+          }
+          // Tương thích môi trường mock không mô phỏng đủ rpc_sync_pulse (không trả về boolean valid)
+          if (!data || typeof data.valid !== 'boolean') {
+            _syncPulseState.rpcUnavailableUntil = Date.now() + 60000;
+            return _runLegacyPulseFallback(reason);
+          }
+
+          const handled = handleSyncPulsePayload(data, reason);
+          if (handled && data.valid === true && _syncPulseState.bc) {
+            try {
+              _syncPulseState.bc.postMessage({
+                type: 'pulse_result',
+                tabId: _getSyncLeaderId(),
+                userId: checkUserId,
+                data: data,
+                ts: Date.now()
+              });
+            } catch (e) { }
+          }
+          return handled;
+        } catch (e) {
+          return true;
+        }
+      };
+
+      _syncPulseState.inFlight = (async () => {
+        try {
+          return await execPulse();
+        } finally {
+          _syncPulseState.inFlight = null;
+          if (_syncPulseState.pendingRerun && currentUser && !document.hidden) {
+            _syncPulseState.pendingRerun = false;
+            Promise.resolve().then(() => { if (currentUser && !document.hidden) runUnifiedSyncPulse('rerun'); });
+          } else {
+            _syncPulseState.pendingRerun = false;
+          }
+        }
+      })();
+      return _syncPulseState.inFlight;
+    }
+
+    function startUnifiedSyncPulseLoop() {
+      _ensureSyncPulseChannel();
+      if (_syncPulseState.timer) {
+        clearInterval(_syncPulseState.timer);
+        _syncPulseState.timer = null;
+      }
+      if (_securityHeartbeatInterval) {
+        clearInterval(_securityHeartbeatInterval);
+        _securityHeartbeatInterval = null;
+      }
+      if (!currentUser) return;
+      _tryAcquireOrRenewSyncLeader();
+      const loopTimer = setInterval(async () => {
+        if (!currentUser || document.hidden) return;
+        if (!isUnifiedSyncPulseActive()) {
+          await _runLegacyPulseFallback('interval');
+          return;
+        }
+        const isLeader = _tryAcquireOrRenewSyncLeader();
+        if (isLeader) {
+          await runUnifiedSyncPulse('interval');
+          return;
+        }
+        // Follower tab tự xác thực token định kỳ (>= 54s) và đồng bộ nếu Leader không bao phủ kỳ đang xem hoặc im lặng > 32s
+        const curYm = `${Number(currentSelectedYear)}-${String(Number(currentSelectedMonth)).padStart(2, '0')}`;
+        const missingViewingPeriod = _syncPulseState.initialized && (
+          _syncPulseState.periods[curYm] === undefined ||
+          (_syncPulseState.lastFollowerPeriods && !Object.prototype.hasOwnProperty.call(_syncPulseState.lastFollowerPeriods, curYm))
+        );
+        const leaderSilentTooLong = (Date.now() - (_syncPulseState.lastFollowerBeaconAt || 0)) > 32000;
+        const ownSessionCheckDue = (Date.now() - (_syncPulseState.lastOwnSessionCheckAt || 0)) > 54000;
+        if (missingViewingPeriod || leaderSilentTooLong || ownSessionCheckDue) {
+          await runUnifiedSyncPulse(ownSessionCheckDue ? 'follower_verify' : 'follower_catchup');
+        }
+      }, SYNC_PULSE_LEADER_INTERVAL_MS);
+      _syncPulseState.timer = loopTimer;
+      _securityHeartbeatInterval = loopTimer;
+    }
+
+    function stopUnifiedSyncPulseLoop(opts = null) {
+      if (_syncPulseState.timer) {
+        clearInterval(_syncPulseState.timer);
+        _syncPulseState.timer = null;
+      }
+      if (!opts || opts.releaseLeader !== false) {
+        _releaseSyncLeaderIfOwned();
+      }
+      if (opts && opts.resetState) {
+        resetUnifiedSyncPulseRevisions();
+      }
+    }
+
     /**
-     * HEARTBEAT BẢO MẬT ĐỊNH KỲ (MỖI 20S):
-     * Duy trì phiên cho người dùng đang làm việc; phát hiện đổi mật khẩu từ thiết bị khác
+     * HEARTBEAT BẢO MẬT ĐỊNH KỲ (HỢP NHẤT TRONG UNIFIED SYNC PULSE V365)
      */
     function startSecurityHeartbeat() {
-      if (_securityHeartbeatInterval) clearInterval(_securityHeartbeatInterval);
-      if (!currentUser) return;
-      _securityHeartbeatInterval = setInterval(async () => {
-        if (!currentUser || document.hidden) return;
-        await checkSecuritySessionValid();
-      }, 20000);
+      startUnifiedSyncPulseLoop();
     }
 
     async function checkSecuritySessionValid() {
@@ -29597,8 +30328,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     if (typeof document !== 'undefined' && typeof window !== 'undefined' && !window._ntpSessionVisibilityHooked) {
       window._ntpSessionVisibilityHooked = true;
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && currentUser && typeof checkSecuritySessionValid === 'function') {
-          checkSecuritySessionValid();
+        if (!document.hidden && currentUser) {
+          if (typeof runUnifiedSyncPulse === 'function') {
+            runUnifiedSyncPulse('visibility_session');
+          } else if (typeof checkSecuritySessionValid === 'function') {
+            checkSecuritySessionValid();
+          }
         }
       });
     }
@@ -30029,6 +30764,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       }
 
+      if (p.action === 'tasks_assigned' || p.action === 'task_transferred') {
+        if (typeof invalidateMatrixCatalogCache === 'function') invalidateMatrixCatalogCache(true);
+      }
       if (p.targetYear && p.targetMonth && (p.action === 'tasks_assigned' || p.action === 'task_transferred' || !isMatchingPeriod)) {
         if (typeof invalidateMatrixCachesForPeriods === 'function') {
           invalidateMatrixCachesForPeriods([{ year: eventYear, month: eventMonth }]);
@@ -30040,7 +30778,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       if (isMatchingPeriod && !currentPeriodLocked) {
-        scheduleSilentMatrixRefresh(200, '');
+        scheduleSilentMatrixRefresh(450, '');
       }
     }
 
@@ -30298,134 +31036,127 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       });
     }
 
-    // TẦNG 3: SMART BACKGROUND POLLING HEARTBEAT (THÍCH ỨNG REALTIME / FALLBACK) ĐỒNG BỘ MỌI KỲ ĐANG MỞ
+    // TẦNG 3: POLLING DỰ PHÒNG LEGACY (CHỈ KÍCH HOẠT KHI CHƯA CÓ RPC_SYNC_PULSE) — V365 ĐÃ HỢP NHẤT VÀO UNIFIED SYNC PULSE
     let _lastMatrixPollExecMs = 0;
     const _periodPollCheckedSigMap = {};
-    function startMatrixAutoSyncPolling() {
-      if (_autoSyncPollingInterval) clearInterval(_autoSyncPollingInterval);
-      if (!currentUser) return;
+    async function pollOpenPeriodsDailyReportsLegacy() {
+      if (!currentUser || document.hidden) return;
+      if (_matrixPollInFlight || _isSilentRefreshing || _activeMatrixCellSaveCount > 0) return;
+      const pwPageView = document.getElementById('personalWorkspacePageView');
+      const isInPersonalView = Boolean(pwPageView && !pwPageView.classList.contains('hidden'));
+      if (isInPersonalView && !canUserSeeLiveSyncNotification(currentUser)) return;
 
-      _autoSyncPollingInterval = setInterval(async () => {
-        if (!currentUser || document.hidden) return; // Không truy vấn khi chưa đăng nhập hoặc tab đang ẩn
-        if (_matrixPollInFlight || _isSilentRefreshing || _activeMatrixCellSaveCount > 0) return;
+      const openPeriods = getActiveOpenPeriodsForPolling();
+      if (openPeriods.length === 0) return;
 
-        // Khi Realtime WebSocket đang hoạt động ổn định, giãn nhịp kiểm tra dự phòng lên 15s (rớt mạng vẫn giữ 4s)
-        const nowPollMs = Date.now();
-        const isRealtimeJoined = Boolean(_matrixRealtimeChannel && _matrixRealtimeChannel.state === 'joined');
-        if (isRealtimeJoined && (nowPollMs - _lastMatrixPollExecMs) < 14500) return;
+      const pollMonth = Number(currentSelectedMonth);
+      const pollYear = Number(currentSelectedYear);
+      const isViewingOpenPeriod = !isInPersonalView && openPeriods.some(p => p.year === pollYear && p.month === pollMonth);
+      if (!isViewingOpenPeriod && !canUserSeeLiveSyncNotification(currentUser)) return;
+      _lastMatrixPollExecMs = Date.now();
 
-        // Nếu đang mở Sổ tay riêng và không có quyền nhận thông báo đồng bộ chéo thì tạm bỏ qua poll ma trận
-        const pwPageView = document.getElementById('personalWorkspacePageView');
-        const isInPersonalView = Boolean(pwPageView && !pwPageView.classList.contains('hidden'));
-        if (isInPersonalView && !canUserSeeLiveSyncNotification(currentUser)) return;
+      const pollGen = _matrixSyncGeneration;
+      const periodKey = `${pollYear}_${pollMonth}`;
+      const sorted = openPeriods.slice().sort((a, b) => (a.year - b.year) || (a.month - b.month));
+      const minP = sorted[0];
+      const maxP = sorted[sorted.length - 1];
+      const pad = n => String(n).padStart(2, '0');
+      const daysInMaxMonth = new Date(Date.UTC(maxP.year, maxP.month, 0)).getUTCDate();
+      const startDate = `${minP.year}-${pad(minP.month)}-01`;
+      const endDate = `${maxP.year}-${pad(maxP.month)}-${pad(daysInMaxMonth)}`;
 
-        const openPeriods = getActiveOpenPeriodsForPolling();
-        if (openPeriods.length === 0) return;
+      _matrixPollInFlight = true;
+      try {
+        const { data, error } = await supabase
+          .from('daily_reports')
+          .select('id, task_id, user_id, report_date, num_val, sym_val, text_val, updated_at')
+          .gte('report_date', startDate)
+          .lte('report_date', endDate)
+          .order('updated_at', { ascending: false })
+          .order('id', { ascending: false })
+          .limit(30);
 
-        const pollMonth = Number(currentSelectedMonth);
-        const pollYear = Number(currentSelectedYear);
-        const isViewingOpenPeriod = !isInPersonalView && openPeriods.some(p => p.year === pollYear && p.month === pollMonth);
-        if (!isViewingOpenPeriod && !canUserSeeLiveSyncNotification(currentUser)) return;
-        _lastMatrixPollExecMs = nowPollMs;
+        if (pollGen !== _matrixSyncGeneration || !currentUser) return;
 
-        const pollGen = _matrixSyncGeneration;
-        const periodKey = `${pollYear}_${pollMonth}`;
-
-        const sorted = openPeriods.slice().sort((a, b) => (a.year - b.year) || (a.month - b.month));
-        const minP = sorted[0];
-        const maxP = sorted[sorted.length - 1];
-        const pad = n => String(n).padStart(2, '0');
-        const daysInMaxMonth = new Date(Date.UTC(maxP.year, maxP.month, 0)).getUTCDate();
-        const startDate = `${minP.year}-${pad(minP.month)}-01`;
-        const endDate = `${maxP.year}-${pad(maxP.month)}-${pad(daysInMaxMonth)}`;
-
-        _matrixPollInFlight = true;
-        try {
-          const { data, error } = await supabase
-            .from('daily_reports')
-            .select('id, task_id, user_id, report_date, num_val, sym_val, text_val, updated_at')
-            .gte('report_date', startDate)
-            .lte('report_date', endDate)
-            .order('updated_at', { ascending: false })
-            .order('id', { ascending: false })
-            .limit(30);
-
-          if (pollGen !== _matrixSyncGeneration || !currentUser) return;
-
-          if (!error && Array.isArray(data) && data.length > 0) {
-            const latestDbUpdate = new Date(data[0].updated_at).getTime() || 0;
-
-            if (_openPeriodsPollBaselineMs === 0) {
-              _openPeriodsPollBaselineMs = Math.max(latestDbUpdate, Date.now() - 1000);
-            } else if (latestDbUpdate > _openPeriodsPollBaselineMs) {
-              const prevBase = _openPeriodsPollBaselineMs;
-              _openPeriodsPollBaselineMs = latestDbUpdate;
-              const freshRows = data.filter(r => {
-                const ms = r && r.updated_at ? new Date(r.updated_at).getTime() : 0;
-                return ms > prevBase && (Date.now() - ms) < 25000;
-              });
-              freshRows.forEach(r => {
-                if (!r || r.user_id == null) return;
-                const rParts = r.report_date ? String(r.report_date).split('-') : [];
-                const rY = parseInt(rParts[0], 10);
-                const rM = parseInt(rParts[1], 10);
-                if (!rY || !rM || isHistoricalOrLockedPeriod(rY, rM)) return;
-                if (rY !== pollYear || rM !== pollMonth) {
-                  if (typeof invalidateMatrixCachesForPeriods === 'function') {
-                    invalidateMatrixCachesForPeriods([{ year: rY, month: rM }]);
-                  }
+        if (!error && Array.isArray(data) && data.length > 0) {
+          const latestDbUpdate = new Date(data[0].updated_at).getTime() || 0;
+          if (_openPeriodsPollBaselineMs === 0) {
+            _openPeriodsPollBaselineMs = Math.max(latestDbUpdate, Date.now() - 1000);
+          } else if (latestDbUpdate > _openPeriodsPollBaselineMs) {
+            const prevBase = _openPeriodsPollBaselineMs;
+            _openPeriodsPollBaselineMs = latestDbUpdate;
+            const freshRows = data.filter(r => {
+              const ms = r && r.updated_at ? new Date(r.updated_at).getTime() : 0;
+              return ms > prevBase && (Date.now() - ms) < 25000;
+            });
+            freshRows.forEach(r => {
+              if (!r || r.user_id == null) return;
+              const rParts = r.report_date ? String(r.report_date).split('-') : [];
+              const rY = parseInt(rParts[0], 10);
+              const rM = parseInt(rParts[1], 10);
+              if (!rY || !rM || isHistoricalOrLockedPeriod(rY, rM)) return;
+              if (rY !== pollYear || rM !== pollMonth) {
+                if (typeof invalidateMatrixCachesForPeriods === 'function') {
+                  invalidateMatrixCachesForPeriods([{ year: rY, month: rM }]);
                 }
-                const isOtherUser = String(r.user_id) !== String(currentUser.id ?? '');
-                if (isOtherUser && canManagerSeeSenderLiveNotification(r.user_id)) {
-                  showLiveSyncIndicator(resolveStaffFullName(r.user_id), rM, rY, {
-                    senderKey: String(r.user_id),
-                    eventKey: `poll_${r.id}_${r.updated_at}`
-                  });
-                }
-              });
-            }
+              }
+              const isOtherUser = String(r.user_id) !== String(currentUser.id ?? '');
+              if (isOtherUser && canManagerSeeSenderLiveNotification(r.user_id)) {
+                showLiveSyncIndicator(resolveStaffFullName(r.user_id), rM, rY, {
+                  senderKey: String(r.user_id),
+                  eventKey: `poll_${r.id}_${r.updated_at}`
+                });
+              }
+            });
+          }
 
-            if (isViewingOpenPeriod && pollMonth === Number(currentSelectedMonth) && pollYear === Number(currentSelectedYear)) {
-              const periodRows = data.filter(r => {
-                if (!r || !r.report_date) return false;
-                const pts = String(r.report_date).split('-');
-                return parseInt(pts[0], 10) === pollYear && parseInt(pts[1], 10) === pollMonth;
-              });
-              if (periodRows.length > 0) {
-                const periodLatestMs = new Date(periodRows[0].updated_at).getTime() || 0;
-                const digest = periodRows.map(r => `${r.id}:${r.updated_at}:${r.num_val ?? ''}:${r.sym_val ?? ''}:${r.text_val ?? ''}`).join('|');
-                const prevState = _periodPollStateMap[periodKey];
-                const checkedSig = `${digest}|${_matrixDataRevision}|${_localMatrixWritesVersion}|${_matrixRenderedStructureSig || ''}`;
-                if (prevState && _periodPollCheckedSigMap[periodKey] === checkedSig && prevState.digest === digest) {
-                  _lastKnownReportUpdatedAt = periodLatestMs;
-                  _lastPolledReportsDigest = digest;
-                } else {
-                  const hasValueMismatch = detectMatrixMismatchWithRecentDbRows(periodRows, pollYear, pollMonth);
-                  _periodPollCheckedSigMap[periodKey] = checkedSig;
-                  _periodPollStateMap[periodKey] = {
-                    updatedAt: periodLatestMs,
-                    digest: digest
-                  };
-                  _lastKnownReportUpdatedAt = periodLatestMs;
-                  _lastPolledReportsDigest = digest;
-
-                  if (!prevState) {
-                    if (hasValueMismatch) {
-                      scheduleSilentMatrixRefresh(80, '');
-                    }
-                  } else if (hasValueMismatch || (digest !== prevState.digest && periodLatestMs !== prevState.updatedAt)) {
-                    console.log("[Heartbeat] Đồng bộ ngầm dữ liệu ma trận kỳ hiện tại...");
-                    scheduleSilentMatrixRefresh(80, '');
-                  }
+          if (isViewingOpenPeriod && pollMonth === Number(currentSelectedMonth) && pollYear === Number(currentSelectedYear)) {
+            const periodRows = data.filter(r => {
+              if (!r || !r.report_date) return false;
+              const pts = String(r.report_date).split('-');
+              return parseInt(pts[0], 10) === pollYear && parseInt(pts[1], 10) === pollMonth;
+            });
+            if (periodRows.length > 0) {
+              const periodLatestMs = new Date(periodRows[0].updated_at).getTime() || 0;
+              const digest = periodRows.map(r => `${r.id}:${r.updated_at}:${r.num_val ?? ''}:${r.sym_val ?? ''}:${r.text_val ?? ''}`).join('|');
+              const prevState = _periodPollStateMap[periodKey];
+              const checkedSig = `${digest}|${_matrixDataRevision}|${_localMatrixWritesVersion}|${_matrixRenderedStructureSig || ''}`;
+              if (prevState && _periodPollCheckedSigMap[periodKey] === checkedSig && prevState.digest === digest) {
+                _lastKnownReportUpdatedAt = periodLatestMs;
+                _lastPolledReportsDigest = digest;
+              } else {
+                const hasValueMismatch = detectMatrixMismatchWithRecentDbRows(periodRows, pollYear, pollMonth);
+                _periodPollCheckedSigMap[periodKey] = checkedSig;
+                _periodPollStateMap[periodKey] = {
+                  updatedAt: periodLatestMs,
+                  digest: digest
+                };
+                _lastKnownReportUpdatedAt = periodLatestMs;
+                _lastPolledReportsDigest = digest;
+                if (!prevState) {
+                  if (hasValueMismatch) scheduleSilentMatrixRefresh(80, '');
+                } else if (hasValueMismatch || (digest !== prevState.digest && periodLatestMs !== prevState.updatedAt)) {
+                  scheduleSilentMatrixRefresh(80, '');
                 }
               }
             }
           }
-        } catch (e) {
-        } finally {
-          _matrixPollInFlight = false;
         }
-      }, 4000);
+      } catch (e) {
+      } finally {
+        _matrixPollInFlight = false;
+      }
+    }
+
+    function startMatrixAutoSyncPolling() {
+      if (_autoSyncPollingInterval) {
+        clearInterval(_autoSyncPollingInterval);
+        _autoSyncPollingInterval = null;
+      }
+      if (!currentUser) return;
+      if (typeof startUnifiedSyncPulseLoop === 'function') {
+        startUnifiedSyncPulseLoop();
+      }
     }
 
     function setupTabVisibilitySyncListener() {
@@ -30436,14 +31167,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const handleTabWakeup = () => {
         if (!currentUser || document.hidden) return;
         const now = Date.now();
-        if (now - _lastVisibilitySyncTime < 4000) return; // Debounce 4s
+        if (now - _lastVisibilitySyncTime < 5000) return;
         _lastVisibilitySyncTime = now;
 
-        console.log("[VisibilitySync] Người dùng quay lại thẻ trình duyệt -> Đồng bộ dữ liệu mới nhất...");
         if (!_matrixRealtimeChannel || (_matrixRealtimeChannel.state !== 'joined' && _matrixRealtimeChannel.state !== 'joining')) {
           try { setupDailyReportsRealtimeListener(); } catch (e) { }
         }
-        scheduleSilentMatrixRefresh(150, '');
+        if (typeof runUnifiedSyncPulse === 'function' && isUnifiedSyncPulseActive()) {
+          runUnifiedSyncPulse('resume');
+        } else {
+          scheduleSilentMatrixRefresh(150, '');
+        }
       };
 
       document.addEventListener('visibilitychange', () => {
@@ -42785,7 +43519,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const targetUserStr = uName != null ? String(uName).trim().toLowerCase() : '';
 
       for (let page = 0; page < MAX_PAGES; page++) {
-        let query = supabase.from('personal_tasks').select('*');
+        let query = supabase.from('personal_tasks').select(PERSONAL_TASKS_COLUMNS);
         const _sysCfgId = (typeof LOGIN_THEME_SENTINEL_ID !== 'undefined') ? LOGIN_THEME_SENTINEL_ID : '__sys_config_login_theme__';
         const _sysCfgOwner = (typeof LOGIN_THEME_SENTINEL_OWNER !== 'undefined') ? LOGIN_THEME_SENTINEL_OWNER : '__system_config__';
         const _sysCfgType = (typeof LOGIN_THEME_SENTINEL_TYPE !== 'undefined') ? LOGIN_THEME_SENTINEL_TYPE : 'system_config';
@@ -42857,7 +43591,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       for (let page = 0; page < MAX_PAGES; page++) {
         const { data, error } = await supabase
           .from('personal_tasks')
-          .select('*')
+          .select(PERSONAL_TASKS_COLUMNS)
           .like('id', `${PW_DELEGATION_ID_PREFIX}${hexAssigner}.%`)
           .order('created_at', { ascending: false })
           .order('id', { ascending: false })
@@ -42953,11 +43687,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (!intent || !intent.taskId) continue;
         try {
           if (intent.operation === 'create' && intent.row) {
-            const { data: existing } = await supabase.from('personal_tasks').select('*').eq('id', intent.taskId).limit(1);
+            const { data: existing } = await supabase.from('personal_tasks').select('id').eq('id', intent.taskId).limit(1);
             if (Array.isArray(existing) && existing.length === 1) {
               continue;
             }
-            const { error } = await supabase.from('personal_tasks').insert([intent.row]).select('*');
+            const { error } = await supabase.from('personal_tasks').insert([intent.row]).select(PERSONAL_TASKS_COLUMNS);
             if (error) throw error;
           } else if (intent.domain && intent.fieldDelta) {
             const res = await mutatePersonalAssignmentCAS(intent.taskId, intent.domain, intent.fieldDelta, { skipQueueOnNetworkError: true, silentSuccess: true });
@@ -42975,7 +43709,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     async function fetchPersonalTasksFromSupabase(isSilentSync = false) {
-      if (!supabase || !currentUser) return;
+      if (!supabase || !currentUser) return false;
       const fetchStartedAt = Date.now();
       const reqGen = ++_pwFetchGeneration;
       const reqEpoch = _authSessionEpoch;
@@ -42991,12 +43725,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               const { error } = await supabase.from('personal_tasks').delete().eq('id', delId);
               if (!error) removePersonalTaskPendingDeleteId(delId, { id: reqUserId, username: reqUserName });
             } catch (e) { }
-            if (!isSameSession()) return;
+            if (!isSameSession()) return false;
           }
         }
 
         await replayPendingDelegationIntentsForUser(currentUser);
-        if (!isSameSession()) return;
+        if (!isSameSession()) return false;
 
         let ownResult;
         try {
@@ -43006,9 +43740,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             pwCloudAvailable = false;
             updateCloudSyncBadge(false);
           }
-          return;
+          return false;
         }
-        if (!isSameSession()) return;
+        if (!isSameSession()) return false;
 
         const data = Array.isArray(ownResult) ? ownResult : (ownResult && Array.isArray(ownResult.rows) ? ownResult.rows : []);
         const ownComplete = Array.isArray(ownResult) ? true : Boolean(ownResult && ownResult.complete);
@@ -43020,7 +43754,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           console.warn('Chưa tải được danh sách công việc đã giao:', outErr);
           outgoingResult = { rows: [], complete: false };
         }
-        if (!isSameSession()) return;
+        if (!isSameSession()) return false;
 
         pwCloudAvailable = true;
         updateCloudSyncBadge(true);
@@ -43165,9 +43899,16 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           } else {
             showPersonalTaskReminderOnLogin(true);
           }
+          const fullOk = Boolean(ownComplete && outgoingResult.complete);
+          if (fullOk && typeof _pwFullSyncEpoch !== 'undefined' && isSameSession()) {
+            _pwFullSyncEpoch = reqEpoch;
+          }
+          return fullOk;
         }
+        return false;
       } catch (e) {
         console.warn("Chưa kết nối bảng Supabase personal_tasks:", e);
+        return false;
       }
     }
 
@@ -43580,7 +44321,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       if (supabase && pwCloudAvailable !== false) {
         try {
-          const { data, error } = await supabase.from('personal_tasks').insert([dbRow]).select('*');
+          const { data, error } = await supabase.from('personal_tasks').insert([dbRow]).select(PERSONAL_TASKS_COLUMNS);
           if (error) throw error;
           const committedRow = (Array.isArray(data) && data.length > 0) ? data[0] : dbRow;
           const normalized = fromSupabaseTaskRow(committedRow);
@@ -43690,7 +44431,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           // Zero rows affected -> kiểm tra lại bản ghi mới nhất từ Supabase để rebase an toàn hoặc báo xung đột
           const { data: refetchedRows, error: refetchErr } = await supabase
             .from('personal_tasks')
-            .select('*')
+            .select(PERSONAL_TASKS_COLUMNS)
             .eq('id', baseItem.id)
             .limit(1);
           if (refetchErr) throw refetchErr;
@@ -44219,7 +44960,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (!isCurrent()) return false;
         const fetchStartedAt = Date.now();
         const roleInfo = getPersonalWorkspaceReportingRole(user);
-        let query = supabase.from('leadership_reports').select('*').order('submission_date', { ascending: false });
+        let query = supabase.from('leadership_reports').select(LEADERSHIP_REPORTS_COLUMNS).order('submission_date', { ascending: false });
         query = roleInfo.isStaff ? query.eq('sender_id', String(user.id)).limit(100) : query.limit(500);
         const { data, error } = await query;
         if (!isCurrent()) return false;
@@ -44239,7 +44980,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         let allLookupsSucceeded = true;
         for (let offset = 0; offset < candidates.length; offset += 50) {
           const ids = candidates.slice(offset, offset + 50).map(report => String(report.id));
-          const lookup = await supabase.from('leadership_reports').select('*').in('id', ids).limit(50);
+          const lookup = await supabase.from('leadership_reports').select(LEADERSHIP_REPORTS_COLUMNS).in('id', ids).limit(50);
           if (!isCurrent()) return false;
           if (lookup.error || !Array.isArray(lookup.data)) {
             allLookupsSucceeded = false;
@@ -44303,7 +45044,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           showPersonalTaskReminderOnLogin(!canLateOpen);
         }
         if (showToastAlert) showToast('🔄 Đã cập nhật ' + data.length + ' báo cáo từ Supabase Cloud!');
-        return true;
+        if (allLookupsSucceeded && typeof _lrFullSyncEpoch !== 'undefined' && isCurrent()) {
+          _lrFullSyncEpoch = _authSessionEpoch;
+        }
+        return Boolean(allLookupsSucceeded);
       } catch (error) {
         console.warn('Lỗi đồng bộ báo cáo; dữ liệu trên máy được giữ nguyên:', error);
         return false;
@@ -44346,25 +45090,24 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     let _tabResumeSyncTimer = null;
     function handleTabResumeAutoSync() {
       const now = Date.now();
-      // Giới hạn tần suất: Chỉ tự động sync ngầm nếu lần sync gần nhất đã qua ít nhất 15 giây (tránh spam request khi chuyển tab liên tục)
       if (now - _lastTabResumeSyncTime < 15000) return;
 
       if (!currentUser || document.hidden) return;
       if (_tabResumeSyncTimer) clearTimeout(_tabResumeSyncTimer);
 
-      // Trễ 350ms để tách khỏi nhịp đồng bộ ma trận khi người dùng vừa quay lại tab trình duyệt
       _tabResumeSyncTimer = setTimeout(() => {
         _tabResumeSyncTimer = null;
         if (!currentUser || document.hidden) return;
         _lastTabResumeSyncTime = Date.now();
-        // 1. Tự động đồng bộ ngầm Sổ tay công việc từ Supabase Cloud (chế độ im lặng, không bật popup)
+        if (typeof runUnifiedSyncPulse === 'function' && typeof isUnifiedSyncPulseActive === 'function' && isUnifiedSyncPulseActive()) {
+          runUnifiedSyncPulse('resume');
+          return;
+        }
         try {
           if (typeof fetchPersonalTasksFromSupabase === 'function') {
             fetchPersonalTasksFromSupabase(true);
           }
         } catch (e) { }
-
-        // 2. Tự động đồng bộ ngầm Hộp thư báo cáo bộ phận từ Supabase Cloud (không hiện toast)
         try {
           if (typeof fetchLeadershipReportsFromSupabase === 'function') {
             fetchLeadershipReportsFromSupabase(false);
@@ -58154,6 +58897,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       setCachedPreloadMatrix(null, 0, 0);
       cachedDeptsDetailed = null;
       adminManageUsersCache = null;
+      _matrixCatalogCache = null;
+      if (typeof _loginHistoryHasMore !== 'undefined') _loginHistoryHasMore = false;
+      if (typeof resetUnifiedSyncPulseRevisions === 'function') resetUnifiedSyncPulseRevisions();
       resetLoginButton();
       updateInstallButtonState();
 
@@ -59028,13 +59774,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function startLoginHistoryLivePolling() {
       stopLoginHistoryLivePolling();
       _loginHistoryPollTimer = setInterval(async () => {
+        if (document.hidden) return;
         const modal = document.getElementById('loginHistoryModal');
         if (!modal || modal.classList.contains('hidden')) {
           stopLoginHistoryLivePolling();
           return;
         }
         await pollLatestLoginHistory();
-      }, 2500);
+      }, 8000);
     }
 
     function stopLoginHistoryLivePolling() {
@@ -59045,25 +59792,60 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     async function pollLatestLoginHistory() {
-      if (!supabase || !isSupabaseLoginHistoryAvailable || _loginHistoryPollInFlight) return;
+      if (document.hidden || !supabase || !isSupabaseLoginHistoryAvailable || _loginHistoryPollInFlight) return;
       _loginHistoryPollInFlight = true;
       try {
-        const maxId = allLoginHistoryCache.reduce((max, cur) => {
+        const maxCachedId = allLoginHistoryCache.reduce((mx, cur) => {
           const cid = Number(cur && cur.id) || 0;
-          return cid > max ? cid : max;
+          return cid > mx ? cid : mx;
         }, 0);
-
-        let query = supabase.from('login_history').select('*');
-        if (maxId > 0) {
-          query = query.gt('id', maxId).order('id', { ascending: false }).limit(50);
-        } else {
-          query = query.order('logged_at', { ascending: false }).order('id', { ascending: false }).limit(30);
+        const cols = (typeof LOGIN_HISTORY_VIEW_COLUMNS !== 'undefined' ? LOGIN_HISTORY_VIEW_COLUMNS : 'id, logged_at, username, full_name, department, role, device_id, device_type, browser, os, ip_address, ip_location, status');
+        const collected = [];
+        let cursorBeforeId = null;
+        let caughtUp = true;
+        let overflowNeedFullReload = false;
+        for (let page = 0; page < 10; page++) {
+          let query = supabase
+            .from('login_history')
+            .select(cols)
+            .order('id', { ascending: false })
+            .limit(30);
+          if (cursorBeforeId !== null) {
+            query = query.lt('id', cursorBeforeId);
+          }
+          const { data: batchData, error } = await query;
+          if (error) {
+            if (page > 0) caughtUp = false;
+            break;
+          }
+          if (!Array.isArray(batchData) || batchData.length === 0) break;
+          collected.push(...batchData);
+          let minBatchId = null;
+          batchData.forEach(r => {
+            const nid = Number(r && r.id);
+            if (Number.isFinite(nid) && (minBatchId === null || nid < minBatchId)) minBatchId = nid;
+          });
+          if (maxCachedId <= 0 || batchData.length < 30 || minBatchId === null || minBatchId <= (maxCachedId + 1)) {
+            break;
+          }
+          if (page === 9) {
+            caughtUp = false;
+            overflowNeedFullReload = true;
+            break;
+          }
+          cursorBeforeId = minBatchId;
         }
-
-        const { data, error } = await query;
-        if (!error && Array.isArray(data) && data.length > 0) {
+        if (!caughtUp) {
+          // Nếu trang sau bị lỗi hoặc vượt quá 300 dòng mới, giữ nguyên maxCachedId (hoặc reload toàn bộ nếu overflow) để không bao giờ bỏ sót dòng ở giữa
+          if (overflowNeedFullReload && typeof loadLoginHistoryData === 'function') {
+            _loginHistoryPollInFlight = false;
+            Promise.resolve(loadLoginHistoryData(false)).catch(() => { });
+          }
+          return;
+        }
+        if (collected.length > 0) {
           let changed = false;
-          data.forEach(rawRow => {
+          collected.forEach(rawRow => {
             const row = normalizeLoginHistoryRecord({ ...rawRow });
             const matchIdx = findMatchingLoginHistoryIndex(allLoginHistoryCache, row);
             if (matchIdx !== -1) {
@@ -59147,6 +59929,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       try {
+        if (selectedOption !== 'all' && _loginHistoryHasMore && supabase && isSupabaseLoginHistoryAvailable) {
+          const fullRows = await fetchAllLoginHistory(50, { budgetMs: 30000, pageSize: 1000 });
+          if (!Array.isArray(fullRows) || fullRows.__ntpComplete === false) {
+            _loginHistoryHasMore = true;
+            if (typeof updateLoginHistoryLoadMoreUI === 'function') updateLoginHistoryLoadMoreUI();
+            showToast('Chưa tải hết toàn bộ nhật ký từ máy chủ để dọn dẹp an toàn. Vui lòng thử lại!', true);
+            return;
+          }
+          allLoginHistoryCache = fullRows.map(r => normalizeLoginHistoryRecord({ ...r }));
+          _loginHistoryHasMore = fullRows.__ntpHasMore === true;
+        }
         let deletedCount = 0;
         const now = new Date();
 
@@ -59203,7 +59996,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             if (supabase && isSupabaseLoginHistoryAvailable) {
               for (let i = 0; i < duplicateIdsToDelete.length; i += 40) {
                 const chunk = duplicateIdsToDelete.slice(i, i + 40);
-                await supabase.from('login_history').delete().in('id', chunk);
+                const { error: delErr } = await supabase.from('login_history').delete().in('id', chunk);
+                if (delErr) throw delErr;
               }
             }
             deletedCount = duplicateIdsToDelete.length;
@@ -59224,7 +60018,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (idsToDelete.length > 0 && supabase && isSupabaseLoginHistoryAvailable) {
             for (let i = 0; i < idsToDelete.length; i += 40) {
               const chunk = idsToDelete.slice(i, i + 40);
-              await supabase.from('login_history').delete().in('id', chunk);
+              const { error: delErr } = await supabase.from('login_history').delete().in('id', chunk);
+              if (delErr) throw delErr;
             }
           }
           deletedCount = toDelete.length;
@@ -59239,7 +60034,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (idsToDelete.length > 0 && supabase && isSupabaseLoginHistoryAvailable) {
             for (let i = 0; i < idsToDelete.length; i += 40) {
               const chunk = idsToDelete.slice(i, i + 40);
-              await supabase.from('login_history').delete().in('id', chunk);
+              const { error: delErr } = await supabase.from('login_history').delete().in('id', chunk);
+              if (delErr) throw delErr;
             }
           }
           deletedCount = toDelete.length;
@@ -59248,14 +60044,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         } else if (selectedOption === 'all') {
           // 4. XÓA TOÀN BỘ (DỌN SẠCH CÁC BẢN GHI TEST)
           if (supabase && isSupabaseLoginHistoryAvailable) {
-            await supabase.from('login_history').delete().gt('id', 0);
+            const { error: delErr } = await supabase.from('login_history').delete().gt('id', 0);
+            if (delErr) throw delErr;
           }
           deletedCount = allLoginHistoryCache.length;
           allLoginHistoryCache = [];
+          _loginHistoryHasMore = false;
         }
 
         // Cập nhật lại bộ nhớ cục bộ
         localStorage.setItem(LOGIN_HISTORY_CACHE_KEY, JSON.stringify(allLoginHistoryCache.slice(0, 500)));
+        if (typeof updateLoginHistoryLoadMoreUI === 'function') updateLoginHistoryLoadMoreUI();
 
         // Cập nhật lại giao diện bảng và chỉ số thống kê
         filterLoginHistoryTable();
@@ -59295,10 +60094,29 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
      */
     // ================= PHÂN TRANG TỰ ĐỘNG ĐA TẦNG CHO BẢNG NHẬT KÝ ĐĂNG NHẬP (login_history) =================
     let _loginHistoryLoadingOwnerId = 0;
+    let _loginHistoryHasMore = false;
+    let _loginHistoryLoadMoreInFlight = false;
+
+    function updateLoginHistoryLoadMoreUI() {
+      const wrap = document.getElementById('loginHistoryLoadMoreWrap');
+      const btn = document.getElementById('btnLoadMoreLoginHistory');
+      if (!wrap) return;
+      if (_loginHistoryHasMore && isSupabaseLoginHistoryAvailable && Array.isArray(allLoginHistoryCache) && allLoginHistoryCache.length > 0) {
+        wrap.classList.remove('hidden');
+      } else {
+        wrap.classList.add('hidden');
+      }
+      if (btn && !_loginHistoryLoadMoreInFlight) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-clock-rotate-left"></i><span>Tải thêm 500 bản ghi cũ hơn</span>';
+      }
+    }
 
     async function fetchAllLoginHistory(maxPages = 20, opts = null) {
-      const PAGE_SIZE = 1000;
-      const safeMaxPages = Math.max(1, Math.min(maxPages, 50)); // Hỗ trợ tới 20.000 - 50.000 nhật ký
+      const PAGE_SIZE = Math.max(10, Math.min(Number(opts && opts.pageSize) || 1000, 1000));
+      const maxRows = (opts && Number.isFinite(Number(opts.maxRows)) && Number(opts.maxRows) > 0) ? Number(opts.maxRows) : Infinity;
+      const columns = (opts && opts.columns) ? String(opts.columns) : (typeof LOGIN_HISTORY_VIEW_COLUMNS !== 'undefined' ? LOGIN_HISTORY_VIEW_COLUMNS : 'id, logged_at, username, full_name, department, role, device_id, device_type, browser, os, ip_address, ip_location, status');
+      const safeMaxPages = Math.max(1, Math.min(maxPages, 50));
       const budgetMs = Math.max(1000, Number(opts && opts.budgetMs) || 30000);
       const jobCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
       const extSig = opts && opts.signal ? opts.signal : null;
@@ -59321,8 +60139,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       let allRows = [];
       const seenIds = new Set();
-      let cursorBeforeId = null;
+      let cursorBeforeId = (opts && opts.cursorBeforeId != null && Number.isFinite(Number(opts.cursorBeforeId))) ? Number(opts.cursorBeforeId) : null;
       let isComplete = true;
+      let hasMore = false;
 
       try {
         for (let page = 0; page < safeMaxPages; page++) {
@@ -59331,11 +60150,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             isComplete = false;
             break;
           }
+          const remaining = Number.isFinite(maxRows) ? Math.max(1, maxRows - allRows.length) : PAGE_SIZE;
+          const wantLimit = Number.isFinite(maxRows) ? Math.min(PAGE_SIZE, remaining) : PAGE_SIZE;
+          const queryLimit = Number.isFinite(maxRows) ? (wantLimit + 1) : wantLimit;
           let q = supabase
             .from('login_history')
-            .select('*')
+            .select(columns)
             .order('id', { ascending: false })
-            .limit(PAGE_SIZE);
+            .limit(queryLimit);
           if (cursorBeforeId !== null) {
             q = q.lt('id', cursorBeforeId);
           }
@@ -59350,7 +60172,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             isComplete = false;
             break;
           }
-          const batch = data || [];
+          const rawBatch = data || [];
+          let pageHasMore = false;
+          let batch = rawBatch;
+          if (Number.isFinite(maxRows) && rawBatch.length > wantLimit) {
+            batch = rawBatch.slice(0, wantLimit);
+            pageHasMore = true;
+          }
           let minBatchId = null;
           batch.forEach(item => {
             const numId = Number(item && item.id);
@@ -59365,17 +60193,77 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               allRows.push(item);
             }
           });
-          if (batch.length < PAGE_SIZE || minBatchId === null) break;
+          if (pageHasMore || (Number.isFinite(maxRows) && allRows.length >= maxRows && batch.length >= wantLimit)) {
+            hasMore = pageHasMore;
+            if (hasMore) isComplete = false;
+            break;
+          }
+          if (batch.length < wantLimit || minBatchId === null) {
+            hasMore = false;
+            break;
+          }
+          if (page === safeMaxPages - 1) {
+            hasMore = true;
+            isComplete = false;
+            break;
+          }
           cursorBeforeId = minBatchId;
         }
+        if (!isComplete) hasMore = true;
         allRows.sort((a, b) => (parseLoginTimestampMs(b.logged_at) - parseLoginTimestampMs(a.logged_at)) || ((Number(b.id) || 0) - (Number(a.id) || 0)));
         Object.defineProperty(allRows, '__ntpComplete', { value: isComplete, enumerable: false });
+        Object.defineProperty(allRows, '__ntpHasMore', { value: hasMore, enumerable: false });
         return allRows;
       } finally {
         if (jobTimer) clearTimeout(jobTimer);
         if (extSig && typeof extSig.removeEventListener === 'function') {
           extSig.removeEventListener('abort', onExtAbort);
         }
+      }
+    }
+
+    async function loadMoreLoginHistoryRows() {
+      if (_loginHistoryLoadMoreInFlight || !_loginHistoryHasMore || !supabase || !isSupabaseLoginHistoryAvailable) return;
+      const myOwner = _loginHistoryLoadingOwnerId;
+      let minId = null;
+      allLoginHistoryCache.forEach(item => {
+        const cid = Number(item && item.id);
+        if (Number.isFinite(cid) && cid > 0 && (minId === null || cid < minId)) {
+          minId = cid;
+        }
+      });
+      if (minId === null) {
+        _loginHistoryHasMore = false;
+        updateLoginHistoryLoadMoreUI();
+        return;
+      }
+      const btn = document.getElementById('btnLoadMoreLoginHistory');
+      _loginHistoryLoadMoreInFlight = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i><span>Đang tải thêm nhật ký...</span>';
+      }
+      try {
+        const older = await fetchAllLoginHistory(1, { budgetMs: 30000, pageSize: 500, maxRows: 500, cursorBeforeId: minId });
+        if (myOwner !== _loginHistoryLoadingOwnerId) return;
+        older.forEach(rawItem => {
+          const norm = normalizeLoginHistoryRecord({ ...rawItem });
+          const idx = findMatchingLoginHistoryIndex(allLoginHistoryCache, norm);
+          if (idx !== -1) {
+            mergeLoginHistoryEntry(allLoginHistoryCache[idx], norm);
+          } else {
+            allLoginHistoryCache.push(norm);
+          }
+        });
+        allLoginHistoryCache.sort((a, b) => (parseLoginTimestampMs(b.logged_at) - parseLoginTimestampMs(a.logged_at)) || ((Number(b.id) || 0) - (Number(a.id) || 0)));
+        _loginHistoryHasMore = older.__ntpHasMore === true;
+        populateLoginHistoryDeptFilter();
+        filterLoginHistoryTable();
+      } catch (err) {
+        showToast('Chưa thể tải thêm lịch sử cũ hơn: ' + (err && err.message ? err.message : err), true);
+      } finally {
+        _loginHistoryLoadMoreInFlight = false;
+        updateLoginHistoryLoadMoreUI();
       }
     }
 
@@ -59407,7 +60295,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       try {
         if (supabase) {
           try {
-            remoteLogs = await fetchAllLoginHistory(20, { budgetMs: 30000 });
+            remoteLogs = await fetchAllLoginHistory(1, { budgetMs: 30000, pageSize: 250, maxRows: 250 });
+            _loginHistoryHasMore = Boolean(remoteLogs && remoteLogs.__ntpHasMore);
             isSupabaseLoginHistoryAvailable = true;
             cloudFetchSucceeded = true;
           } catch (error) {
@@ -59517,6 +60406,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
         // Hiển thị dữ liệu lên bảng
         filterLoginHistoryTable();
+        updateLoginHistoryLoadMoreUI();
 
         if (forceRefresh) {
           showToast("Đã làm mới dữ liệu lịch sử đăng nhập!");
@@ -59926,6 +60816,21 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       }
 
       try {
+        if (_loginHistoryHasMore && supabase && isSupabaseLoginHistoryAvailable) {
+          showToast("Đang tải đầy đủ nhật ký từ máy chủ để xuất Excel...");
+          const fullRows = await fetchAllLoginHistory(50, { budgetMs: 30000, pageSize: 1000 });
+          if (!Array.isArray(fullRows) || fullRows.__ntpComplete === false) {
+            _loginHistoryHasMore = true;
+            if (typeof updateLoginHistoryLoadMoreUI === 'function') updateLoginHistoryLoadMoreUI();
+            showToast("Chưa tải hết toàn bộ nhật ký từ máy chủ để xuất Excel đầy đủ. Vui lòng thử lại!", true);
+            return;
+          }
+          if (fullRows.length > 0) {
+            allLoginHistoryCache = fullRows.map(r => normalizeLoginHistoryRecord({ ...r }));
+            _loginHistoryHasMore = fullRows.__ntpHasMore === true;
+            if (typeof updateLoginHistoryLoadMoreUI === 'function') updateLoginHistoryLoadMoreUI();
+          }
+        }
         showToast("Đang tạo file Excel nhật ký đăng nhập...");
         const workbook = new ExcelJS.Workbook();
         workbook.creator = "Nhựa Tiền Phong - Ban DVKH";
