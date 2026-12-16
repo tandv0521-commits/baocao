@@ -1444,6 +1444,7 @@
     scheduleSnowScrollResume();
   }
 
+  const SNOW_MIN_FRAME_MS = 22;
   function tickSnow(nowMs) {
     snowRaf = 0;
     if (!snowEnabled || snowScrollPaused || isReducedMotionActive() || !isActiveSnowSurfaceVisible() || snowCtxFailed) {
@@ -1451,6 +1452,10 @@
       return;
     }
     const previousMs = snowPreviousFrameMs;
+    if (previousMs >= 0 && (nowMs - previousMs) < SNOW_MIN_FRAME_MS) {
+      snowRaf = win.requestAnimationFrame(tickSnow);
+      return;
+    }
     snowPreviousFrameMs = nowMs;
     const rawDt = previousMs < 0 ? 0 : (nowMs - previousMs) * 0.001;
     const dt = rawDt > 0 && rawDt <= 0.120 ? Math.min(rawDt, 1 / 30) : 0;
