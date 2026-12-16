@@ -389,6 +389,57 @@
       <use href="#ti-falling-mai" transform="translate(112 58) rotate(38) scale(.3)" opacity=".7"/>
       <use href="#ti-falling-dao" transform="translate(309 76) rotate(49) scale(.38)" opacity=".65"/>
     </symbol>
+
+    <symbol id="ti-corner-r4a" viewBox="0 0 32 32">
+      <path d="M4 29Q6 18 16 13T29 4M8 22Q16 24 23 18" fill="none" stroke="var(--ti-corner-line, #62A789)" stroke-width="1" stroke-linecap="round"/>
+      <use href="#ti-dao" transform="translate(17 13) rotate(-14) scale(.30)"/>
+      <use href="#ti-mai" transform="translate(25 8) scale(.15)"/>
+      <use href="#ti-bud" transform="translate(9 22) rotate(34) scale(.52)"/>
+      <circle cx="25" cy="20" r="1" fill="var(--ti-corner-glint, #EBB275)"/>
+    </symbol>
+
+    <linearGradient id="ti-fx-foil" x2="1" y2="1">
+      <stop stop-color="#A96922"/><stop offset=".45" stop-color="#E2A23B"/>
+      <stop offset=".64" stop-color="#F0C264"/><stop offset="1" stop-color="#C98328"/>
+    </linearGradient>
+
+    <symbol id="ti-fx-glint" viewBox="0 0 12 12">
+      <path d="M6 .5C6.8 4.3 7.7 5.2 11.5 6 7.7 6.8 6.8 7.7 6 11.5
+               5.2 7.7 4.3 6.8 .5 6 4.3 5.2 5.2 4.3 6 .5Z" fill="currentColor"/>
+    </symbol>
+
+    <path id="ti-fx-chrysanthemum-ray" d="M0-5C-1.1-11-5.1-16-4.1-24M3-4C5.2-9 6.3-14 4.8-19"/>
+    <symbol id="ti-fx-chrysanthemum" viewBox="0 0 64 64">
+      <g transform="translate(32 32)" fill="none" stroke="currentColor"
+         stroke-width="1.45" stroke-linecap="round">
+        <use data-ti-el="1" href="#ti-fx-chrysanthemum-ray"/>
+        <use data-ti-el="1" href="#ti-fx-chrysanthemum-ray" transform="rotate(62)"/>
+        <use data-ti-el="1" href="#ti-fx-chrysanthemum-ray" transform="rotate(123)"/>
+        <use data-ti-el="1" href="#ti-fx-chrysanthemum-ray" transform="rotate(183)" opacity=".78"/>
+        <use data-ti-el="1" href="#ti-fx-chrysanthemum-ray" transform="rotate(242)"/>
+        <use data-ti-el="1" href="#ti-fx-chrysanthemum-ray" transform="rotate(303)" opacity=".85"/>
+        <path d="M-3.5-27.6l.4-2.1m19.4 10.2 1.4-1.8m9.8 17.5 2-.2
+                 M14.8 21.4l1.1 1.7M-11 24.4l-.8 2.1m-14.7-13.6-2 .9M-26-10l-2-1.1"/>
+        <circle r="2.15" fill="url(#ti-fx-foil)" stroke="none"/>
+      </g>
+    </symbol>
+
+    <symbol id="ti-fx-ribbon" viewBox="0 0 132 34">
+      <path d="M2 27C20 30 36 28 49 21S74 5 87 6c13 1 11 13-2 15
+               c-8 1-15-2-17-5 15 8 26 3 25-3C89 0 62 22 49 25 32 31 16 32 2 27Z"
+            fill="url(#ti-fx-foil)" opacity=".26"/>
+      <path d="M3 27c19 2 32 0 46-6C63 15 73 5 85 6c10 1 14 7 9 12
+               -4 4-12 4-17 2m21-8c12-3 19-1 27 3"
+            fill="none" stroke="url(#ti-fx-foil)" stroke-width="1.2" stroke-linecap="round"/>
+      <circle cx="110" cy="14" r="1.2" fill="#C98328"/>
+      <circle cx="118" cy="8" r="1" fill="#C84560"/>
+    </symbol>
+
+    <symbol id="ti-fx-swallow" viewBox="0 0 30 16">
+      <path d="M1 3c5-1 9 .4 13.3 4.4C18.4 3.1 22.6 1 29 1.1
+               c-3.8 2-5 4.1-8.9 6.9 1.8-.5 2.3-.1 3.1.6-2.1-.1-3.3 1.1-5.1 1.8
+               l-2 4.5-.9-3.2-4.5 2 2.9-4c-4.8.1-7.3-4.9-12.6-6.6Z" fill="currentColor"/>
+    </symbol>
   </defs>
   `;
 
@@ -792,15 +843,21 @@
     }
     if (!fit) return { mode: 'hidden' };
 
+    const rightStart = fit.left + fit.width + 16;
+
     return {
       mode,
       left: fit.left,
       scale: fit.scale,
-      glowX: fit.left + fit.width / 2
+      glowX: fit.left + fit.width / 2,
+      width: bounds.width,
+      leftLane: { start: minX, span: fit.left - 16 - minX },
+      rightLane: { start: rightStart, span: maxX - rightStart }
     };
   }
 
   function applyHeaderArtMeasure(header, parts, m) {
+    applyHeaderFxMeasure(parts, m);
     const key = m.mode === 'hidden' ? 'hidden' : `${m.mode}|${m.left}|${m.scale}`;
     if (parts.lastKey === key) return;
     parts.lastKey = key;
@@ -830,6 +887,91 @@
     return svg;
   }
 
+  const HEADER_FX_GOLD = '#A96922';
+  const HEADER_FX_VIEWBOX = {
+    chrysanthemum: '0 0 64 64',
+    ribbon: '0 0 132 34',
+    swallow: '0 0 30 16',
+    glint: '0 0 12 12'
+  };
+
+  // Symbol, x, y, width, height, ink, motion, phase.
+  const HEADER_FX_COMPACT = [
+    ['chrysanthemum', 0, 19, 35, 35, HEADER_FX_GOLD, 'bloom', -1.3]
+  ];
+  const HEADER_FX_LEFT = [
+    ['ribbon', 0, 37, 96, 26],
+    ['chrysanthemum', -14, 9, 49, 49, HEADER_FX_GOLD, 'bloom', -1.3],
+    ['swallow', 20, 22, 18, 10, '#1B7A5B'],
+    ['swallow', 34, 16, 14, 8],
+    ['glint', 30, 53, 8, 8, HEADER_FX_GOLD, 'twinkle', -2.8]
+  ];
+  const HEADER_FX_LEFT_GLINT = ['glint', -47, 21, 8, 8, '#C84560', 'twinkle', -3.3];
+  const HEADER_FX_RIGHT = [
+    ['ribbon', 0, 32, 79, 23],
+    ['chrysanthemum', -9, 10, 39, 39, '#C84560', 'bloom', -3.9],
+    ['swallow', 24, 36, 17, 9, '#1B7A5B'],
+    ['glint', 23, 16, 8, 8, HEADER_FX_GOLD, 'twinkle', -2.5]
+  ];
+
+  function createHeaderFxMark([id, x, y, w, h, ink = HEADER_FX_GOLD, motion, phase]) {
+    const svg = createHeaderSvg('ti-fx-mark', 'ti-fx-' + id, HEADER_FX_VIEWBOX[id]);
+    svg.setAttribute('focusable', 'false');
+    svg.firstElementChild.setAttribute('width', '100%');
+    svg.firstElementChild.setAttribute('height', '100%');
+    svg.style.setProperty('--x', x + 'px');
+    svg.style.setProperty('--y', y + 'px');
+    svg.style.setProperty('--w', w + 'px');
+    svg.style.setProperty('--h', h + 'px');
+    svg.style.color = ink;
+    if (motion) {
+      svg.dataset.tiFxMotion = motion;
+      svg.style.setProperty('--phase', phase + 's');
+    }
+    return svg;
+  }
+
+  function applyHeaderFxLane(lane, { start, span }, headerWidth, fullMarks, extraGlint) {
+    let variant = 'none';
+    if (span >= 48) {
+      if (span < 84 || headerWidth < 1280) variant = 'compact';
+      else variant = extraGlint && span >= 118 ? 'wide' : 'full';
+
+      const left = start + 'px';
+      const width = span + 'px';
+      if (lane.style.getPropertyValue('--left') !== left) lane.style.setProperty('--left', left);
+      if (lane.style.getPropertyValue('--width') !== width) lane.style.setProperty('--width', width);
+    }
+
+    const previous = lane.dataset.tiFxVariant;
+    if (variant === previous) return variant !== 'none';
+
+    if (variant === 'none') {
+      lane.replaceChildren();
+    } else if (previous === 'wide' && variant === 'full') {
+      lane.lastElementChild.remove();
+    } else {
+      if (previous !== 'full' || variant !== 'wide') {
+        const marks = variant === 'compact' ? HEADER_FX_COMPACT : fullMarks;
+        lane.replaceChildren(...marks.map(createHeaderFxMark));
+      }
+      if (variant === 'wide') lane.append(createHeaderFxMark(extraGlint));
+    }
+
+    lane.dataset.tiFxVariant = variant;
+    return variant !== 'none';
+  }
+
+  function applyHeaderFxMeasure({ festive, leftFx, rightFx }, m) {
+    let active = false;
+    if (m.mode !== 'hidden' && m.width > 1024) {
+      const left = applyHeaderFxLane(leftFx, m.leftLane, m.width, HEADER_FX_LEFT, HEADER_FX_LEFT_GLINT);
+      const right = applyHeaderFxLane(rightFx, m.rightLane, m.width, HEADER_FX_RIGHT);
+      active = left || right;
+    }
+    festive.classList.toggle('ti-header-festive-bg--active', active);
+  }
+
   function mountHeader(header, leftBlock, rightBlock, logo, hostType) {
     if (!header) return;
     const art = addDecoration(header, 'ti-header-strip', () => {
@@ -856,7 +998,22 @@
       return strip;
     });
     if (leftBlock && rightBlock) {
-      headers.set(header, { art, leftBlock, rightBlock, lastHidden: true, lastKey: '' });
+      const festive = addDecoration(header, 'ti-header-festive-bg', () => {
+        const layer = createLayer('ti-header-festive-bg');
+        for (let i = 0; i < 2; i++) {
+          const lane = createLayer('ti-fx-lane');
+          lane.dataset.tiFxVariant = 'none';
+          layer.append(lane);
+        }
+        return layer;
+      }, art);
+      if (festive.nextSibling !== art) art.before(festive);
+
+      const [leftFx, rightFx] = festive.children;
+      headers.set(header, {
+        art, leftBlock, rightBlock, festive, leftFx, rightFx,
+        lastHidden: true, lastKey: ''
+      });
       [header, leftBlock, rightBlock, ...rightBlock.children].forEach(element => geometryObserver?.observe(element, { box: 'border-box' }));
     }
     if (!logo) return;
@@ -1862,16 +2019,74 @@
     return horizon;
   }
 
-  function refreshTitleMarks() {
-    addDecoration(doc.getElementById('followUpCardTitle'), 'ti-title-sprig',
-      () => createSymbolSvg('ti-title-sprig', 'ti-blossom', 23, 23));
-    addDecoration(doc.getElementById('competitionCardTitle'), 'ti-title-crystal',
-      () => createSymbolSvg('ti-title-crystal', 'ti-blossom', 23, 23));
-    const title = doc.getElementById('staffTitleContainer');
-    if (title) {
-      addDecoration(title.parentElement, 'ti-season-mark',
-        () => createSymbolSvg('ti-season-mark', 'ti-blossom', 23, 23), title.nextSibling);
+  const DASHBOARD_PANEL_ART = [
+    ['deptLeaderboardCard', 'ti-lantern', 56, 94, 'ti-panel-lantern'],
+    ['progressCompetitionCard', 'ti-cake', 180, 150, 'ti-panel-cake'],
+    ['activityRhythmCard', 'ti-corner-r4a', 32, 32, 'ti-panel-corner'],
+    ['matrixCard', 'ti-corner-r4a', 32, 32, 'ti-panel-corner'],
+  ];
+
+  const DASHBOARD_MARK_HOSTS = [
+    '#mainAppContent',
+    '#mainWorkspaceView',
+    '#mainPeriodFilterContainer',
+    '#mainPeriodFilterContainer > :has(> #staffTitleContainer)',
+    '#staffTitleContainer',
+    '#staffTitleDot',
+    '#analyticsSection',
+    '#analyticsControlGrid',
+    ...DASHBOARD_PANEL_ART.map(([id]) => '#' + id),
+  ].join(', ');
+
+  const dashboardMarks = new Set();
+
+  function observeDashboardMarkHosts() {
+    if (!contentObserver) return;
+    for (const host of doc.querySelectorAll(DASHBOARD_MARK_HOSTS)) {
+      contentObserver.observe(host, { childList: true });
     }
+  }
+
+  function refreshTitleMarks() {
+    const workspace = doc.getElementById('mainWorkspaceView');
+
+    for (const mark of dashboardMarks) {
+      if (workspace?.contains(mark)) continue;
+      mark.remove();
+      dashboardMarks.delete(mark);
+    }
+    if (!workspace) return;
+
+    const dot = workspace.querySelector('#staffTitleContainer > #staffTitleDot');
+    const mai = addDecoration(dot, 'ti-staff-mai', () => {
+      const svg = createSymbolSvg('ti-staff-mai', 'ti-mai', 24, 24);
+      const use = svg.firstElementChild;
+      use.removeAttribute('width');
+      use.removeAttribute('height');
+      use.setAttribute('transform', 'translate(12 12) scale(.34)');
+      return svg;
+    });
+    if (mai) dashboardMarks.add(mai);
+
+    for (const [id, symbol, width, height, artClass] of DASHBOARD_PANEL_ART) {
+      const layer = addDecoration(
+        workspace.querySelector('#' + id),
+        'ti-panel-ornaments',
+        () => {
+          const art = createLayer('ti-panel-ornaments');
+          art.append(
+            createSymbolSvg('ti-panel-corner ti-panel-tl', 'ti-corner-r4a', 32, 32),
+            createSymbolSvg(artClass + ' ti-panel-tr', symbol, width, height),
+            createSymbolSvg('ti-panel-corner ti-panel-bl', 'ti-corner-r4a', 32, 32),
+            createSymbolSvg('ti-panel-corner ti-panel-br', 'ti-corner-r4a', 32, 32),
+          );
+          return art;
+        },
+      );
+      if (layer) dashboardMarks.add(layer);
+    }
+
+    observeDashboardMarkHosts();
   }
 
   function refreshEmptyState() {
@@ -1930,8 +2145,6 @@
     const dash = doc.getElementById('mainDashboard');
     const ls = doc.getElementById('loginScreen');
     const list = doc.getElementById('pwItemsList');
-    const followTitle = doc.getElementById('followUpCardTitle');
-    const compTitle = doc.getElementById('competitionCardTitle');
 
     if (!contentObserver) {
       contentObserver = new win.MutationObserver((mutations) => {
@@ -1988,7 +2201,7 @@
           hasExternal = true;
           if (m.target === list) {
             if (addedEmptyIcon) req.empty = true;
-          } else if (m.target === followTitle || m.target === compTitle) {
+          } else if (m.target.isConnected && m.target.matches?.(DASHBOARD_MARK_HOSTS)) {
             req.titles = true;
           } else if (m.target === dash || m.target === ls || m.target === doc.documentElement || m.target === doc.body) {
             req.schedule = true;
@@ -2010,8 +2223,7 @@
       contentObserver.observe(ls, { attributes: true, attributeFilter: ['class'] });
     }
     if (list) contentObserver.observe(list, { childList: true });
-    if (followTitle) contentObserver.observe(followTitle, { childList: true });
-    if (compTitle) contentObserver.observe(compTitle, { childList: true });
+    observeDashboardMarkHosts();
     for (const { rightBlock } of headers.values()) {
       contentObserver.observe(rightBlock, {
         childList: true,
@@ -2270,6 +2482,8 @@
       const icons = vignette.querySelectorAll(':scope > [data-pw-empty-icon="true"]');
       vignette.replaceWith(...icons);
     }
+    for (const mark of dashboardMarks) mark.remove();
+    dashboardMarks.clear();
     doc.querySelectorAll(DECORATION).forEach(element => element.remove());
 
     doc.querySelectorAll('[' + BLOSSOM_HOST + ']').forEach(host => blossomHosts.add(host));
