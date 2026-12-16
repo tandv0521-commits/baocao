@@ -1,6 +1,6 @@
 // Service Worker for Báo Cáo Ban DVKH - Nhựa Tiền Phong PWA
-const CACHE_NAME = 'baocao-dvkh-pwa-v365';
-const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v363';
+const CACHE_NAME = 'baocao-dvkh-pwa-v366';
+const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v366';
 const NOEL_AUDIO_CACHE = 'baocao-dvkh-noel-audio-v1';
 const NOEL_ASSET_PREFIX = '/assets/noel-window/v284/';
 const NOEL_AUDIO_PREFIX = '/assets/noel-window/v284/audio/';
@@ -288,19 +288,31 @@ self.addEventListener('fetch', (event) => {
   const isAppAsset = requestUrl.origin === self.location.origin &&
     (event.request.mode === 'navigate' || APP_ASSET_PATHS.has(requestUrl.pathname));
 
-  event.respondWith(
-    fetch(event.request, isAppAsset ? { cache: 'no-cache' } : undefined)
-      .then((response) => {
-        if (response && response.status === 200 && response.type === 'basic') {
-          const responseToCache = response.clone();
-          event.waitUntil(caches.open(CACHE_NAME).then((cache) => {
-            return cache.put(event.request, responseToCache);
-          }));
-        }
-        return response;
-      })
-      .catch(() => {
-        return caches.match(event.request);
-      })
-  );
+  event.respondWith((async () => {
+    const fallbackMatch = async () => {
+      const exact = await caches.match(event.request);
+      if (exact) return exact;
+      if (event.request.mode === 'navigate') {
+        return (await caches.match('./index.html')) || (await caches.match('./'));
+      }
+      return undefined;
+    };
+
+    try {
+      const response = await fetch(event.request, isAppAsset ? { cache: 'no-cache' } : undefined);
+      if (response && response.status >= 500 && (isAppAsset || event.request.mode === 'navigate')) {
+        const cached = await fallbackMatch();
+        if (cached) return cached;
+      }
+      if (response && response.status === 200 && response.type === 'basic') {
+        const responseToCache = response.clone();
+        event.waitUntil(caches.open(CACHE_NAME).then((cache) => {
+          return cache.put(event.request, responseToCache);
+        }));
+      }
+      return response;
+    } catch (err) {
+      return fallbackMatch();
+    }
+  })());
 });
