@@ -194,8 +194,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v374')) {
-                sessionStorage.setItem('ops_sw_reloaded_v374', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v375')) {
+                sessionStorage.setItem('ops_sw_reloaded_v375', '1');
                 window.location.reload();
                 return;
               }
@@ -376,7 +376,7 @@
     }
 
     /* ================= TỐI ƯU RIÊNG CHO GIAO DIỆN ĐIỆN THOẠI (DƯỚI 640PX) =================
-       Ẩn nút Sổ tay trên header, bảng chú thích ký hiệu ở chân bảng và nút Việc riêng ở thanh bottom nav */
+       Ẩn nút Sổ tay trên header và bảng chú thích ký hiệu ở chân bảng. */
     @media (max-width: 639px) {
       #btnOpenPersonalWorkspace {
         display: none !important;
@@ -409,9 +409,22 @@
       #matrixSymbolLegendBar {
         display: none !important;
       }
+    }
 
-      #mobileBottomNavPersonalWorkspaceBtn {
-        display: none !important;
+    #mobileBottomNavPersonalWorkspaceBtn {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    /* Giữ thanh dưới khi xoay ngang hoặc dùng máy tính bảng rộng hơn mốc md. */
+    @media (min-width: 768px) {
+      html.mobile-tablet-client #mobileBottomNav:not(.hidden) {
+        display: flex;
+        padding-bottom: calc(0.375rem + env(safe-area-inset-bottom, 0px));
+      }
+
+      html.mobile-tablet-client[data-active-view="dashboard"] #mainAppContent {
+        padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
       }
     }
 
@@ -9937,21 +9950,13 @@
 
     </main>
 
-    <!-- ================= THANH ĐIỀU HƯỚNG DƯỚI CÙNG CHO MOBILE (BOTTOM NAV) ================= -->
+    <!-- Thanh điều hướng dưới cho điện thoại và máy tính bảng -->
     <nav id="mobileBottomNav"
       class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-lg border-t border-slate-200/90 px-3 py-1.5 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] flex items-center justify-around">
       <button type="button" onclick="scrollToElement('matrixCard')"
         class="flex flex-col items-center justify-center p-1 text-slate-500 hover:text-emerald-700 active:scale-95 transition cursor-pointer">
         <i class="fa-solid fa-table-cells text-base"></i>
         <span class="text-[10px] font-bold mt-0.5">Ma trận</span>
-      </button>
-      <!-- Nút Sổ tay công việc trên Mobile Bottom Nav (ẩn trên mobile theo yêu cầu) -->
-      <button type="button" id="mobileBottomNavPersonalWorkspaceBtn" onclick="openPersonalWorkspaceModal()"
-        class="hidden relative flex-col items-center justify-center p-1 text-slate-500 hover:text-amber-600 active:scale-95 transition cursor-pointer">
-        <i class="fa-solid fa-calendar-check text-base text-amber-600"></i>
-        <span class="text-[10px] font-bold mt-0.5">Việc riêng</span>
-        <span id="personalWorkspaceMobileBadge"
-          class="hidden absolute top-0 right-1 w-2 h-2 rounded-full bg-rose-600"></span>
       </button>
       <button type="button" onclick="scrollToElement('activityRhythmCard')"
         class="flex flex-col items-center justify-center p-1 text-slate-500 hover:text-teal-700 active:scale-95 transition cursor-pointer">
@@ -9972,10 +9977,13 @@
         <i class="fa-solid fa-bell text-base"></i>
         <span class="text-[10px] font-bold mt-0.5">Đôn đốc</span>
       </button>
-      <button type="button" onclick="openCommandPalette()"
-        class="flex flex-col items-center justify-center p-1 text-slate-500 hover:text-indigo-600 active:scale-95 transition cursor-pointer">
-        <i class="fa-solid fa-magnifying-glass text-base"></i>
-        <span id="mobileBottomNavSearchLabel" class="text-[10px] font-bold mt-0.5">Tìm kiếm</span>
+      <button type="button" id="mobileBottomNavPersonalWorkspaceBtn" onclick="openPersonalWorkspacePage()"
+        aria-controls="personalWorkspacePageView"
+        class="relative flex flex-col items-center justify-center p-1 text-slate-500 hover:text-amber-600 active:scale-95 transition cursor-pointer">
+        <i class="fa-solid fa-book-bookmark text-base" aria-hidden="true"></i>
+        <span class="text-[10px] font-bold mt-0.5">Sổ tay</span>
+        <span id="personalWorkspaceMobileBadge"
+          class="hidden absolute top-0 right-1 w-2 h-2 rounded-full bg-rose-600"></span>
       </button>
     </nav>
   </div>
@@ -24487,10 +24495,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (headerSearchBtnText) {
         headerSearchBtnText.innerText = canMonitorMatrix ? "Tìm nhanh" : "Chức năng";
       }
-      const mobileNavSearchLabel = document.getElementById('mobileBottomNavSearchLabel');
-      if (mobileNavSearchLabel) {
-        mobileNavSearchLabel.innerText = canMonitorMatrix ? "Tìm kiếm" : "Chức năng";
-      }
 
       const scrollContainer = document.getElementById('tableScrollContainer');
       if (scrollContainer) {
@@ -32012,8 +32016,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const nextCanMonitor = canAccessAllMatrixMonitoring(currentUser);
       const headerSearchBtnText = document.getElementById('headerSearchBtnText');
       if (headerSearchBtnText) headerSearchBtnText.innerText = nextCanMonitor ? "Tìm nhanh" : "Chức năng";
-      const mobileNavSearchLabel = document.getElementById('mobileBottomNavSearchLabel');
-      if (mobileNavSearchLabel) mobileNavSearchLabel.innerText = nextCanMonitor ? "Tìm kiếm" : "Chức năng";
 
       if (prevCanMonitor && !nextCanMonitor) {
         resetAnalyticsScopeState();
