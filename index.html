@@ -194,8 +194,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v370')) {
-                sessionStorage.setItem('ops_sw_reloaded_v370', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v372')) {
+                sessionStorage.setItem('ops_sw_reloaded_v372', '1');
                 window.location.reload();
                 return;
               }
@@ -7653,6 +7653,227 @@
       padding-bottom: 2px;
     }
   </style>
+  <style id="dvkh-profile-confirm-c">
+    /* Mẫu C — hai hộp thoại dùng chung kiểu thẻ và nút, độc lập với giao diện theo mùa. */
+    :is(#userProfileModal, #confirmDeletePersonalItemModal).dvkh-c {
+      --c-pad: 28px;
+      --c-muted: #546b75;
+      --c-action: #09684c;
+      --c-hover: #07533c;
+      z-index: 50;
+      padding: 12px;
+      background: rgb(15 27 43 / 50%);
+      -webkit-backdrop-filter: blur(5px);
+      backdrop-filter: blur(5px);
+      color: #142e35;
+      font: 500 14px/1.5 "Be Vietnam Pro", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #confirmDeletePersonalItemModal.dvkh-c {
+      z-index: 75;
+      --c-action: #cd3046;
+      --c-hover: #af2338;
+    }
+
+    .dvkh-c .c-panel {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      width: min(456px, 100%);
+      max-height: calc(100vh - 24px);
+      max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+      overflow: hidden;
+      background: white;
+      border-radius: 23px;
+      box-shadow: 0 20px 60px -15px rgb(12 36 51 / 38%), 0 2px 6px rgb(12 36 51 / 5%);
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+
+    .dvkh-c .c-scroll { min-height: 0; overflow-y: auto; }
+    .dvkh-c :is(h3, h4, p, dl, dd) { margin: 0; }
+    .dvkh-c button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      min-width: 0;
+      cursor: pointer;
+      font: inherit;
+      transition: color .15s, background-color .15s, border-color .15s;
+    }
+    .dvkh-c button:focus-visible, .dvkh-c .c-scroll:focus-visible {
+      outline: 3px solid #5ccaaa;
+      outline-offset: 2px;
+    }
+    .dvkh-c .c-scroll:focus-visible { outline-offset: -4px; }
+    .dvkh-c .c-close {
+      position: absolute;
+      top: 11px;
+      right: 11px;
+      width: 44px;
+      padding: 0;
+      color: var(--c-muted);
+      border-radius: 50%;
+    }
+    .dvkh-c .c-close svg {
+      box-sizing: border-box;
+      width: 34px;
+      height: 34px;
+      padding: 7px;
+      background: white;
+      border: 1px solid #dfe8e9;
+      border-radius: 50%;
+    }
+    .dvkh-c .c-close:is(:hover, :active) svg { color: #b51f38; background: #fff0f2; border-color: #ffd1da; }
+    .dvkh-c .c-actions {
+      display: grid;
+      flex: none;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      padding: 12px var(--c-pad) 22px;
+    }
+    .dvkh-c .c-actions button {
+      gap: 8px;
+      padding: 9px 6px;
+      line-height: 1.35;
+      border: 1px solid #d5e0e3;
+      border-radius: 12px;
+      background: white;
+      color: #384e57;
+      font-weight: 600;
+    }
+    .dvkh-c .c-actions svg { flex: none; }
+    .dvkh-c .c-actions button:is(:hover, :active) { background: #f2f6f7; border-color: #b9cbce; }
+    .dvkh-c .c-actions .c-primary {
+      background: var(--c-action);
+      border-color: var(--c-action);
+      color: white;
+      font-weight: 700;
+    }
+    .dvkh-c .c-actions .c-primary:is(:hover, :active) { background: var(--c-hover); border-color: var(--c-hover); }
+
+    /* Hồ sơ cá nhân */
+    .dvkh-c .c-landscape {
+      position: relative;
+      min-height: 119px;
+      overflow: hidden;
+      text-align: left;
+      color: #142e35;
+      background: linear-gradient(100deg, #e0f7f1, #f2fbf8);
+    }
+    .dvkh-c .c-bridge { position: absolute; bottom: 0; right: 0; width: min(216px, 52%); height: auto; pointer-events: none; }
+    .dvkh-c .c-landscape h3 { position: relative; padding: 21px 60px 48px 26px; font-size: 18px; font-weight: 700; }
+    .dvkh-c .c-landscape .c-close svg { color: #546b75; background: white; border-color: #dfe8e9; }
+    .dvkh-c .c-landscape .c-close:is(:hover, :active) svg { color: #09684c; background: #dff7eb; border-color: #93cfc0; }
+    .dvkh-c .c-person { position: relative; margin: -45px var(--c-pad) 0; }
+    .dvkh-c .c-logo {
+      box-sizing: border-box;
+      display: grid;
+      place-items: center;
+      width: 78px;
+      height: 78px;
+      padding: 3px;
+      background: white;
+      box-shadow: 0 0 0 1px #dfebe8;
+      border-radius: 21px;
+      margin: 0 auto 7px;
+    }
+    .dvkh-c .c-logo img { width: 72px; height: 72px; object-fit: contain; }
+    .dvkh-c #profileModalFullName { font-size: 21px; line-height: 29px; font-weight: 700; }
+    .dvkh-c .c-username { line-height: 23px; color: var(--c-muted); }
+    .dvkh-c #profileModalStatus {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      vertical-align: top;
+      gap: 7px;
+      max-width: 100%;
+      min-height: 27px;
+      margin-top: 7px;
+      padding: 3px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 18px;
+      color: #09684c;
+      background: #dff7eb;
+    }
+    .dvkh-c #profileModalStatus::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: #0d9563; }
+    .dvkh-c #profileModalStatus.is-paused { color: #924414; background: #fff0dc; }
+    .dvkh-c #profileModalStatus.is-paused::before { background: #c96421; }
+    .dvkh-c .c-details { margin-top: 11px; }
+    .dvkh-c .c-details > div {
+      display: grid;
+      grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+      align-items: center;
+      gap: 12px;
+      min-height: 42px;
+      padding: 9px 0;
+    }
+    .dvkh-c .c-details > div + div { border-top: 1px solid #e2eaed; }
+    .dvkh-c .c-details dt { display: flex; align-items: center; gap: 9px; text-align: left; color: var(--c-muted); }
+    .dvkh-c .c-details dt svg { flex: none; color: #0c8167; }
+    .dvkh-c .c-details dd { font-weight: 600; text-align: right; }
+
+    /* Xác nhận trong Sổ tay */
+    .dvkh-c .c-confirm { width: min(430px, 100%); }
+    .dvkh-c .c-confirm .c-scroll { position: relative; padding: 20px var(--c-pad) 0; }
+    .dvkh-c .c-art { display: block; width: 130px; height: 84px; margin: 0 auto 10px; }
+    .dvkh-c .c-confirm h3 { font-size: 22px; line-height: 32px; font-weight: 700; }
+    .dvkh-c .c-task {
+      margin: 15px 0 17px;
+      padding: 16px 14px;
+      min-height: 80px;
+      border-radius: 13px;
+      border: 1px solid #e1e9ec;
+      background: #f6f9fa;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+    }
+    .dvkh-c #deleteItemTitlePreview { font-size: 15px; line-height: 22px; font-weight: 700; }
+    .dvkh-c .c-task-meta {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 6px;
+      color: var(--c-muted);
+      font-size: 13px;
+      line-height: 20px;
+    }
+    .dvkh-c .c-task-meta svg { flex: none; align-self: flex-start; margin-top: 2px; color: #ad6714; }
+    .dvkh-c #deleteItemTypePreview { min-width: 0; }
+    .dvkh-c #personalConfirmNote { margin: 0 auto; max-width: 310px; color: var(--c-muted); line-height: 22px; text-wrap: balance; }
+    .dvkh-c .c-confirm .c-actions { padding-block: 40px 26px; }
+    .dvkh-c:not([data-operation="cancel"]) .c-cancel-icon,
+    .dvkh-c[data-operation="cancel"] .c-delete-icon { display: none; }
+
+    @media (max-width: 480px) {
+      :is(#userProfileModal, #confirmDeletePersonalItemModal).dvkh-c { --c-pad: 18px; }
+      .dvkh-c .c-landscape h3 { padding-left: var(--c-pad); }
+      .dvkh-c .c-actions { gap: 8px; }
+      .dvkh-c .c-actions button { padding-inline: 4px; gap: 5px; font-size: 13px; }
+      .dvkh-c .c-details > div { gap: 7px; font-size: 13px; }
+      .dvkh-c .c-details dt { gap: 6px; }
+      .dvkh-c .c-confirm .c-actions { padding-block: 26px 20px; }
+    }
+    @media (max-width: 359px) {
+      .dvkh-c .c-actions svg { display: none; }
+      .dvkh-c .c-details > div { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+      .dvkh-c .c-details dd { text-align: left; padding-left: 25px; }
+      .dvkh-c .c-landscape h3 { font-size: 16px; }
+    }
+    @media (max-height: 490px) {
+      .dvkh-c .c-actions, .dvkh-c .c-confirm .c-actions { padding-block: 12px; }
+      .dvkh-c .c-art { width: 93px; height: 60px; }
+      .dvkh-c .c-task { margin-block: 10px; padding-block: 9px; min-height: 66px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .dvkh-c button { transition: none; }
+    }
+  </style>
 </head>
 
 <body class="bg-slate-100/60 text-slate-800 min-h-screen flex flex-col antialiased select-none custom-scroll">
@@ -11729,86 +11950,70 @@
 
 
   <!-- ================= MODAL THÔNG TIN TÀI KHOẢN CÁ NHÂN ================= -->
-  <div id="userProfileModal"
-    class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden flex items-center justify-center p-3 sm:p-4">
-    <div
-      class="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
-      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-        <div class="flex items-center gap-2.5">
-          <div
-            class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center text-lg shadow-sm">
-            <i class="fa-solid fa-address-card"></i>
-          </div>
-          <div>
-            <h3 class="text-slate-800 font-black text-base sm:text-lg leading-tight">Hồ Sơ Cá Nhân</h3>
-            <p class="text-xs text-slate-400">Thông tin chi tiết tài khoản đang đăng nhập</p>
-          </div>
+  <div id="userProfileModal" class="dvkh-c fixed inset-0 hidden flex items-center justify-center">
+    <section class="c-panel rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="profileDialogTitle"
+      onkeydown="cycleDvkhDialogFocus(event)">
+      <div class="c-scroll overflow-y-auto" tabindex="-1">
+        <div class="c-landscape">
+          <svg class="c-bridge" width="216" height="115" viewBox="0 0 216 115" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="dvkhBridgeMist">
+                <stop stop-color="#e8f9f4"/>
+                <stop offset="1" stop-color="#e8f9f4" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <circle cx="151" cy="46" r="28" fill="#ffe2a3"/>
+            <path d="M0 77Q32 62 66 71T135 66Q166 52 220 59V116H0Z" fill="#c4ece3"/>
+            <g stroke="#6bbbaf" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M75 74L83 22L91 74M67 74L83 28L99 74M59 74L83 34L107 74M51 74L83 40L115 74M43 74L83 46L123 74
+                M163 74L171 22L179 74M155 74L171 28L187 74M147 74L171 34L195 74M139 74L171 40L203 74M131 74L171 46L211 74"/>
+              <path stroke-width="2" d="M79 89L83 11L87 89M167 89L171 11L175 89M14 75H224M20 78H224M49 78v12m82-12v12m80-12v12"/>
+              <path stroke-width="1.6" d="M99 31q5-1 8 4 4-7 10-7M120 18q4-1 7 3 3-5 7-5"/>
+            </g>
+            <path d="M0 95Q60 77 115 92T235 84V130H0Z" fill="#afe6d8"/>
+            <path d="M0 95Q60 77 115 92T235 84V130H0Z" transform="translate(-12 7)" fill="#92d8ce"/>
+            <path d="M0 95Q60 77 115 92T235 84V130H0Z" transform="translate(-24 14)" fill="#78c9bb"/>
+            <rect width="120" height="115" fill="url(#dvkhBridgeMist)"/>
+          </svg>
+          <h3 id="profileDialogTitle">Hồ sơ cá nhân</h3>
+          <button type="button" class="c-close" aria-label="Đóng hồ sơ cá nhân" onclick="closeUserProfileModal()">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M6 18L18 6"/></svg>
+          </button>
         </div>
-        <button type="button" onclick="closeUserProfileModal()"
-          class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-rose-500 text-slate-400 hover:text-white flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer shrink-0 border border-slate-200/60 hover:border-rose-500 shadow-2xs hover:shadow-md hover:shadow-rose-500/20 group">
-          <i class="fa-solid fa-xmark text-sm group-hover:rotate-90 transition-transform duration-200"></i>
-        </button>
-      </div>
-
-      <div class="space-y-3 pt-1">
-        <!-- Avatar lớn & tên: THAY BẰNG LOGO CÔNG TY TIỀN PHONG -->
-        <div
-          class="flex items-center gap-3 p-3.5 bg-gradient-to-r from-emerald-50/90 via-teal-50/60 to-white rounded-2xl border border-emerald-200">
-          <div class="w-14 h-14 rounded-2xl bg-white p-0.5 shadow-sm flex items-center justify-center flex-shrink-0">
-            <img src="icon-512.png?v=151" onerror="this.onerror=null; this.src='icon-192.png?v=151';"
-              alt="Ban DVKH - Nhựa Tiền Phong" class="max-h-full max-w-full object-contain" />
-            <span id="profileModalAvatar" class="hidden"></span>
+        <div class="c-person">
+          <div class="c-logo">
+            <img src="icon-512.png?v=151" width="72" height="72" alt="Ban DVKH - Nhựa Tiền Phong"
+              onerror="this.onerror=null; this.src='icon-192.png?v=151';" />
           </div>
-          <div class="min-w-0 flex-1">
-            <h4 id="profileModalFullName" class="font-black text-slate-900 text-sm sm:text-base truncate">Họ và tên</h4>
-            <p class="text-xs text-slate-500 font-medium truncate mt-0.5 flex items-center gap-1.5">
-              <span>Tài khoản:</span>
-              <span id="profileModalUsername" class="text-emerald-700 font-bold font-mono">username</span>
-            </p>
-          </div>
-        </div>
-
-        <!-- Chi tiết thông tin -->
-        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
-          <div class="flex items-center justify-between text-xs">
-            <span class="text-slate-500 font-semibold flex items-center gap-2">
-              <i class="fa-solid fa-user-tag text-emerald-600 w-4 text-center"></i>
-              <span>Vị trí chức danh:</span>
-            </span>
-            <span id="profileModalRole" class="font-black text-slate-900">Nhân viên</span>
-          </div>
-
-          <div class="flex items-center justify-between text-xs pt-2.5 border-t border-slate-200/80">
-            <span class="text-slate-500 font-semibold flex items-center gap-2">
-              <i class="fa-solid fa-sitemap text-emerald-600 w-4 text-center"></i>
-              <span>Bộ phận / Nhóm:</span>
-            </span>
-            <span id="profileModalDept" class="font-bold text-slate-800 text-right truncate max-w-[200px]">Bộ
-              phận</span>
-          </div>
-
-          <div class="flex items-center justify-between text-xs pt-2.5 border-t border-slate-200/80">
-            <span class="text-slate-500 font-semibold flex items-center gap-2">
-              <i class="fa-solid fa-circle-check text-emerald-600 w-4 text-center"></i>
-              <span>Trạng thái tài khoản:</span>
-            </span>
-            <span id="profileModalStatus"
-              class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">Hoạt
-              động</span>
-          </div>
+          <h4 id="profileModalFullName"></h4>
+          <p class="c-username">Tài khoản: <span id="profileModalUsername"></span></p>
+          <span id="profileModalStatus"></span>
+          <dl class="c-details">
+            <div>
+              <dt>
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2M8 7V5q0-2 2-2h4q2 0 2 2v2M2 12q10 5 20 0M12 14v2"/></svg>
+                Chức danh
+              </dt>
+              <dd id="profileModalRole"></dd>
+            </div>
+            <div>
+              <dt>
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 3h4a1 1 0 0 1 1 1v4H9V4q0-1 1-1M12 8v4M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z"/></svg>
+                Bộ phận / Nhóm
+              </dt>
+              <dd id="profileModalDept"></dd>
+            </div>
+          </dl>
         </div>
       </div>
-
-      <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
-        <button type="button" onclick="closeUserProfileModal()"
-          class="px-4 py-2.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-600 hover:bg-slate-200 cursor-pointer">Đóng</button>
-        <button type="button" onclick="closeUserProfileModal(); openChangePasswordModal();"
-          class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5 cursor-pointer">
-          <i class="fa-solid fa-key text-xs"></i>
+      <div class="c-actions">
+        <button type="button" onclick="closeUserProfileModal()">Đóng</button>
+        <button type="button" class="c-primary" onclick="closeUserProfileModal(); openChangePasswordModal();">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 14a6 6 0 1 0-4-4L2 18v4h5v-3h3v-2zM16 8h.4"/></svg>
           <span>Đổi mật khẩu</span>
         </button>
       </div>
-    </div>
+    </section>
   </div>
 
 
@@ -17641,29 +17846,51 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (modal) modal.classList.add('hidden');
     }
 
+    // Quản lý bàn phím và vị trí cuộn cho hai hộp thoại mẫu C.
+    const dvkhDialogOpeners = new WeakMap();
+
+    function showDvkhDialog(modal) {
+      if (modal.classList.contains('hidden')) dvkhDialogOpeners.set(modal, document.activeElement);
+      modal.classList.remove('hidden');
+      const content = modal.querySelector('.c-scroll');
+      content.scrollTop = 0;
+      const scrollable = content.scrollHeight > content.clientHeight + 1;
+      content.tabIndex = scrollable ? 0 : -1;
+      const initial = scrollable ? content : modal.querySelector('.c-actions button');
+      initial.focus({ preventScroll: true });
+    }
+
+    function cycleDvkhDialogFocus(event) {
+      if (event.key !== 'Tab') return;
+      const items = event.currentTarget.querySelectorAll('button:not(:disabled), [tabindex="0"]');
+      const first = items[0], last = items[items.length - 1];
+      if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }
+
+    function hideDvkhDialog(modal) {
+      modal.classList.add('hidden');
+      const opener = dvkhDialogOpeners.get(modal);
+      dvkhDialogOpeners.delete(modal);
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    }
+
     function openUserProfileModal() {
       if (!currentUser) return;
-      const av = document.getElementById('profileModalAvatar');
-      const fn = document.getElementById('profileModalFullName');
-      const un = document.getElementById('profileModalUsername');
-      const rl = document.getElementById('profileModalRole');
-      const dp = document.getElementById('profileModalDept');
-      const st = document.getElementById('profileModalStatus');
-
-      if (av) av.innerText = (currentUser.fullName || "P").charAt(0);
-      if (fn) fn.innerText = currentUser.fullName || "---";
-      if (un) un.innerText = currentUser.username || "---";
-      if (rl) rl.innerText = currentUser.role || "---";
-      if (dp) dp.innerText = currentUser.department || "---";
-      if (st) st.innerText = currentUser.status || "Hoạt động";
-
-      const modal = document.getElementById('userProfileModal');
-      if (modal) modal.classList.remove('hidden');
+      document.getElementById('profileModalFullName').textContent = currentUser.fullName || currentUser.full_name || '---';
+      document.getElementById('profileModalUsername').textContent = currentUser.username || '---';
+      document.getElementById('profileModalRole').textContent = currentUser.role || '---';
+      document.getElementById('profileModalDept').textContent = currentUser.department || 'Chưa phân bổ';
+      const status = document.getElementById('profileModalStatus');
+      status.textContent = currentUser.status || 'Hoạt động';
+      status.classList.toggle('is-paused', isAccountLockedOrPaused(currentUser.status));
+      showDvkhDialog(document.getElementById('userProfileModal'));
     }
 
     function closeUserProfileModal() {
-      const modal = document.getElementById('userProfileModal');
-      if (modal) modal.classList.add('hidden');
+      hideDvkhDialog(document.getElementById('userProfileModal'));
     }
 
     // ================= NHẬN DIỆN THIẾT BỊ DI ĐỘNG (IOS, ANDROID, TABLET) & DUY TRÌ PHIÊN =================
@@ -55504,6 +55731,39 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     let _pendingDeletePersonalItemId = null;
     let _pendingCancelPersonalAssignmentId = null;
 
+    // Cùng một hộp thoại, nhưng hủy giao việc chỉ cập nhật trạng thái của việc đã giao.
+    function showPersonalItemConfirmation(item) {
+      const cancel = _pendingCancelPersonalAssignmentId !== null;
+      const modal = document.getElementById('confirmDeletePersonalItemModal');
+      modal.dataset.operation = cancel ? 'cancel' : 'delete';
+      document.getElementById('personalConfirmTitle').textContent = cancel ? 'Hủy giao việc?' : 'Xóa công việc?';
+      document.getElementById('personalConfirmAction').textContent = cancel ? 'Hủy giao việc' : 'Xóa công việc';
+      document.getElementById('personalConfirmBack').textContent = cancel ? 'Quay lại' : 'Hủy bỏ';
+      document.getElementById('personalConfirmNote').textContent = cancel
+        ? 'Công việc sẽ chuyển sang trạng thái đã hủy. Người nhận sẽ thấy thay đổi khi đồng bộ.'
+        : 'Công việc sẽ bị xóa khỏi Sổ tay cá nhân và khỏi máy chủ khi đồng bộ.';
+      document.getElementById('deleteItemTitlePreview').textContent = item.title || (cancel ? 'Công việc đã giao' : 'Công việc không tên');
+
+      let label = 'Công việc phát sinh';
+      let icon = 'M14 2L4 14h7l-1 8 10-12h-7z';
+      if (cancel) {
+        label = 'Giao cho ' + (item.userFullname || item.username || 'nhân sự');
+        icon = 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2q0-5 8-5t8 5v2';
+      } else if (item.type === 'plan') {
+        label = 'Kế hoạch công việc' + (item.dueDate ? ' (Hạn: ' + formatVNDate(item.dueDate) + ')' : '');
+        icon = 'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4m10-4v4M3 11h18';
+      } else if (item.type === 'proposal') {
+        label = 'Đề xuất & Sáng kiến';
+        icon = 'M9 18c0-4-4-4-4-9a7 7 0 1 1 14 0c0 5-4 5-4 9ZM10 22h4';
+      } else if (item.type === 'feedback') {
+        label = 'Ý kiến & Phản ánh';
+        icon = 'M20 12a8 8 0 0 1-11 7.4L3 21l1.6-6A8 8 0 1 1 20 12ZM9 10h6m-6 4h4';
+      }
+      document.getElementById('deleteItemTypePreview').textContent = label;
+      document.getElementById('personalConfirmTypeIcon').setAttribute('d', icon);
+      showDvkhDialog(modal);
+    }
+
     function confirmCancelPersonalAssignment(id) {
       if (!id || !currentUser) return;
       const item = (typeof findDelegatedItemInStores === 'function') ? findDelegatedItemInStores(id, currentUser) : null;
@@ -55513,12 +55773,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
       _pendingCancelPersonalAssignmentId = id;
       _pendingDeletePersonalItemId = null;
-      const titleEl = document.getElementById('deleteItemTitlePreview');
-      const typeEl = document.getElementById('deleteItemTypePreview');
-      if (titleEl) titleEl.innerText = item.title || 'Công việc đã giao';
-      if (typeEl) typeEl.innerText = `📤 Hủy giao việc cho: ${item.userFullname || item.username || 'Nhân sự'}`;
-      const modal = document.getElementById('confirmDeletePersonalItemModal');
-      if (modal) modal.classList.remove('hidden');
+      showPersonalItemConfirmation(item);
     }
 
     function confirmCancelPersonalAssignmentFromModal() {
@@ -55549,24 +55804,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       _pendingCancelPersonalAssignmentId = null;
       _pendingDeletePersonalItemId = id;
 
-      const titleEl = document.getElementById('deleteItemTitlePreview');
-      const typeEl = document.getElementById('deleteItemTypePreview');
-      if (titleEl) titleEl.innerText = item.title || 'Công việc không tên';
-      if (typeEl) {
-        let tName = '⚡ Công việc phát sinh';
-        if (item.type === 'plan') tName = '📅 Kế hoạch công việc' + (item.dueDate ? ' (Hạn: ' + formatVNDate(item.dueDate) + ')' : '');
-        else if (item.type === 'proposal') tName = '💡 Đề xuất & Sáng kiến';
-        else if (item.type === 'feedback') tName = '💬 Ý kiến & Phản ánh';
-        typeEl.innerText = tName;
-      }
-
-      const modal = document.getElementById('confirmDeletePersonalItemModal');
-      if (modal) modal.classList.remove('hidden');
+      showPersonalItemConfirmation(item);
     }
 
     function closeConfirmDeletePersonalItemModal() {
       const modal = document.getElementById('confirmDeletePersonalItemModal');
-      if (modal) modal.classList.add('hidden');
+      if (modal) hideDvkhDialog(modal);
       _pendingDeletePersonalItemId = null;
       _pendingCancelPersonalAssignmentId = null;
     }
@@ -62038,6 +62281,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
         // z-75: Cài đặt giao diện đăng nhập toàn hệ thống (Admin)
         { id: 'loginThemeConfigModal', fn: typeof closeLoginThemeConfigModal === 'function' ? closeLoginThemeConfigModal : null },
+        { id: 'confirmDeletePersonalItemModal', fn: closeConfirmDeletePersonalItemModal },
 
         // z-70: Cửa sổ xác nhận con & phân quyền cấp cao
         { id: 'cleanupLoginHistoryModal', fn: closeCleanupLoginHistoryModal },
@@ -62071,7 +62315,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         { id: 'confirmSelectReportedItemModal', fn: closeConfirmSelectReportedItemModal },
         { id: 'confirmReReportModal', fn: closeConfirmReReportModal },
         { id: 'confirmSendToInboxModal', fn: closeConfirmSendToInboxModal },
-        { id: 'confirmDeletePersonalItemModal', fn: closeConfirmDeletePersonalItemModal },
         { id: 'personalItemEditModal', fn: closePersonalItemEditModal },
         { id: 'leadershipReportPreviewModal', fn: closeLeadershipReportPreviewModal },
         { id: 'leadershipReportsBoxModal', fn: closeLeadershipReportsBoxModal },
@@ -62084,7 +62327,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (el && !el.classList.contains('hidden') && el.style.display !== 'none') {
           if (typeof spec.fn === 'function') {
             spec.fn();
-            if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            if (!el.classList.contains('dvkh-c') && document.activeElement && typeof document.activeElement.blur === 'function') {
               document.activeElement.blur();
             }
             return true;
@@ -64708,54 +64951,51 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
   </div>
 
   <!-- ================= MODAL XÁC NHẬN XÓA CÔNG VIỆC CÁ NHÂN TRONG SỔ TAY ================= -->
-  <div id="confirmDeletePersonalItemModal"
-    class="fixed inset-0 z-[75] bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4 animate-in fade-in duration-150">
-    <div
-      class="bg-white border border-slate-200 rounded-3xl max-w-md w-full shadow-2xl overflow-hidden p-5 sm:p-6 space-y-4 animate-in zoom-in-95 duration-150">
-
-      <!-- HEADER -->
-      <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
-        <div class="flex items-center gap-3">
-          <div
-            class="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center text-xl shrink-0 shadow-2xs">
-            <i class="fa-solid fa-trash-can"></i>
-          </div>
-          <div>
-            <h4 class="font-black text-slate-800 text-base leading-tight">Xác Nhận Xóa Công Việc</h4>
-            <p class="text-[11px] text-slate-400 font-medium">Thao tác xóa khỏi Sổ tay cá nhân</p>
-          </div>
+  <div id="confirmDeletePersonalItemModal" class="dvkh-c fixed inset-0 hidden flex items-center justify-center" data-operation="delete">
+    <section class="c-panel c-confirm rounded-3xl" role="alertdialog" aria-modal="true" aria-labelledby="personalConfirmTitle"
+      aria-describedby="deleteItemTitlePreview deleteItemTypePreview personalConfirmNote" onkeydown="cycleDvkhDialogFocus(event)">
+      <div class="c-scroll overflow-y-auto" tabindex="-1">
+        <button type="button" class="c-close" data-mobile-close aria-label="Đóng xác nhận" onclick="closeConfirmDeletePersonalItemModal()">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M6 18L18 6"/></svg>
+        </button>
+        <svg class="c-art" width="130" height="84" viewBox="150 20 130 84" aria-hidden="true" focusable="false">
+          <circle cx="215" cy="62" r="42" fill="#fff4f3"/>
+          <circle cx="215" cy="62" r="32" fill="#ffe2e2"/>
+          <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+            <g class="c-delete-icon">
+              <g transform="translate(191 27) rotate(-14 22 20)">
+                <rect x="6" y="2" width="29" height="38" rx="5" fill="white" stroke="#e99298"/>
+                <path d="M12 10h17M12 16h10" stroke="#ed888f" stroke-width="2"/>
+              </g>
+              <path d="M197 58H233L230 85Q229 89 225 89H205Q201 89 200 85Z" fill="#e2495e"/>
+              <path d="M209 66v14M220 66v14" stroke="white" stroke-width="2.6"/>
+              <path d="M218 49L240 40M224 46L223 42L231 39L233 43" stroke="#cd3046" stroke-width="4"/>
+            </g>
+            <path class="c-cancel-icon" d="M206 43l-12 12 12 12M195 55h23a13 13 0 0 1 0 26h-10" stroke="#cd3046" stroke-width="5"/>
+            <path d="M156 44h10m-5-5v10M260 76h9m-4-5v10" stroke="#f19b92" stroke-width="2.3"/>
+          </g>
+          <circle cx="173" cy="86" r="3" fill="#f6b391"/>
+          <circle cx="258" cy="31" r="3" fill="#eb929c"/>
+        </svg>
+        <h3 id="personalConfirmTitle">Xóa công việc?</h3>
+        <div class="c-task">
+          <p id="deleteItemTitlePreview"></p>
+          <p class="c-task-meta">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path id="personalConfirmTypeIcon" d="M14 2L4 14h7l-1 8 10-12h-7z"/></svg>
+            <span id="deleteItemTypePreview"></span>
+          </p>
         </div>
-        <button type="button" data-mobile-close onclick="closeConfirmDeletePersonalItemModal()"
-          class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-rose-500 text-slate-400 hover:text-white flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer shrink-0 border border-slate-200/60 hover:border-rose-500 shadow-2xs hover:shadow-md hover:shadow-rose-500/20 group">
-          <i class="fa-solid fa-xmark text-sm group-hover:rotate-90 transition-transform duration-200"></i>
+        <p id="personalConfirmNote"></p>
+      </div>
+      <div class="c-actions" data-pw-part="confirm-footer">
+        <button type="button" id="personalConfirmBack" onclick="closeConfirmDeletePersonalItemModal()">Hủy bỏ</button>
+        <button type="button" class="c-primary" onclick="executeDeletePersonalItem()">
+          <svg class="c-delete-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V4q0-2 2-2h2q2 0 2 2v2M5 6l1 13q.2 3 3 3h6q2.8 0 3-3l1-13M10 10v7m4-7v7"/></svg>
+          <svg class="c-cancel-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 4L2 11l7 7M3 11h12a6 6 0 0 1 0 12h-4"/></svg>
+          <span id="personalConfirmAction">Xóa công việc</span>
         </button>
       </div>
-
-      <!-- BODY -->
-      <div class="space-y-2.5 text-xs">
-        <p class="text-slate-600">Bạn có chắc chắn muốn xóa mục công việc này?</p>
-        <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-1">
-          <div id="deleteItemTitlePreview" class="font-bold text-slate-800 line-clamp-2">---</div>
-          <div id="deleteItemTypePreview" class="text-[11px] text-slate-400 font-semibold">---</div>
-        </div>
-        <p class="text-[11px] text-rose-600 font-medium">⚠️ Mục công việc sẽ bị gỡ bỏ hoàn toàn khỏi sổ tay và đồng bộ
-          xóa khỏi máy chủ.</p>
-      </div>
-
-      <!-- FOOTER -->
-      <div data-pw-part="confirm-footer" class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
-        <button type="button" onclick="closeConfirmDeletePersonalItemModal()"
-          class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs sm:text-sm font-bold transition cursor-pointer">
-          Hủy bỏ
-        </button>
-        <button type="button" onclick="executeDeletePersonalItem()"
-          class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-95 text-white text-xs sm:text-sm font-black shadow-md shadow-rose-600/25 transition flex items-center gap-1.5 cursor-pointer">
-          <i class="fa-solid fa-trash-can text-xs"></i>
-          <span>Xóa Công Việc</span>
-        </button>
-      </div>
-
-    </div>
+    </section>
   </div>
 
   <!-- ================= MODAL XÁC NHẬN XÓA BÁO CÁO TỔNG HỢP ================= -->
