@@ -194,8 +194,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v366')) {
-                sessionStorage.setItem('ops_sw_reloaded_v366', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v370')) {
+                sessionStorage.setItem('ops_sw_reloaded_v370', '1');
                 window.location.reload();
                 return;
               }
@@ -13526,6 +13526,7 @@
               Thư Báo Cáo Lãnh Đạo &amp; Lịch Sử Gửi</h3>
             <p id="rpBoxModalSubtitle" class="text-xs text-slate-500 font-medium mt-0.5 truncate">Xem lại các đầu việc
               đã gửi báo cáo, thông tin nhân viên &amp; tích chọn tổng hợp</p>
+                <p id="rpBoxPendingStatus" hidden role="status" class="text-xs font-semibold text-amber-700"></p>
           </div>
         </div>
         <div data-rp-part="box-header-actions" class="flex items-center gap-2.5 shrink-0">
@@ -14394,6 +14395,259 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     let globalInitData = null;
     let currentUser = null;
+
+    // IndexedDB is authoritative after commit. The mirror keeps legacy render paths synchronous.
+    function createDvkhStore() {
+      const cache = new Map(), writes = new Map(), listeners = new Set();
+      // Base values survive an aborted transaction, including retries issued before onabort.
+      const failedBase = new Map();
+      const shared = 'ops_leadership_reports_shared_final_v1';
+      const queue = 'ops_leadership_report_pending_writes_v1';
+      const tombstones = 'ops_deleted_leadership_report_ids_final_v1';
+      const managed = key => [shared, queue, tombstones].includes(key) ||
+        /^(?:ops_matrix_(?:snapshot_u|active_cache_u|local_writes_)|OPS_DRAFT_|ops_personal_workspace_final_v1_|ops_pw_(?:outgoing_delegations|pending_deletes|delegation_intents)_v1_)/.test(key);
+      const getItem = key => cache.get(key) ?? null;
+      function restore(key, raw) {
+        if (raw == null) cache.delete(key);
+        else cache.set(key, raw);
+      }
+      function notify(key, value) {
+        const oldValue = getItem(key);
+        if (oldValue === value) return;
+        restore(key, value);
+        for (const fn of listeners) {
+          try { fn({ key, oldValue, newValue: value }); } catch (e) { console.warn('Lỗi làm mới dữ liệu giữa các cửa sổ', e); }
+        }
+      }
+      let db, channel, loaded = false;
+      const legacy = new Map();
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (!key || !managed(key)) continue;
+          const raw = localStorage.getItem(key);
+          if (raw !== null) { legacy.set(key, raw); cache.set(key, raw); }
+        }
+      } catch (_) { /* A blocked localStorage must not prevent IndexedDB startup. */ }
+
+      function openDatabase() {
+        return new Promise(resolve => {
+          let done = false;
+          const timer = setTimeout(() => finish(null), 5000);
+          function finish(value) {
+            if (done) { if (value) value.close(); return; }
+            done = true;
+            clearTimeout(timer);
+            resolve(value);
+          }
+          try {
+            const request = indexedDB.open('dvkh-local-v1', 1);
+            request.onupgradeneeded = () => request.result.createObjectStore('records');
+            request.onsuccess = () => finish(request.result);
+            request.onerror = request.onblocked = () => finish(null);
+          } catch (_) { finish(null); }
+        });
+      }
+      // Merge only changed entries. An acknowledgement from an old tab must never
+      // remove a newer pending revision or another tab's changes to a different item.
+      function merge(key, before, next, disk) {
+        if (disk === before || disk === next) return next;
+        if (before === next) return disk;
+        if (/^(?:OPS_DRAFT_|ops_matrix_(?:snapshot|active_cache)_)/.test(key)) return next;
+        const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const entryId = item => String(item?.id ?? JSON.stringify(item));
+        const ledger = key.startsWith('ops_matrix_local_writes_');
+        function mergeMap(base, local, remote) {
+          const result = new Map(remote);
+          for (const [id, old] of base) {
+            if (!local.has(id) && same(old, remote.get(id))) result.delete(id);
+          }
+          for (const [id, value] of local) {
+            const old = base.get(id), other = remote.get(id);
+            if (same(old, value)) continue;
+            if (other && !same(old, other)) {
+              if (ledger && typeof _compareLedgerRevisionTuples === 'function' && _compareLedgerRevisionTuples(other, value) > 0) continue;
+              if (key === queue && other.enqueuedAt > value.enqueuedAt) continue;
+              if (other._offlineDirty && !value._offlineDirty) continue;
+              if (other.updatedAt && value.updatedAt && Date.parse(other.updatedAt) > Date.parse(value.updatedAt)) continue;
+            }
+            result.set(id, value);
+          }
+          return result;
+        }
+        const parse = raw => raw == null ? null : JSON.parse(raw);
+        const a = parse(before), b = parse(next), c = parse(disk);
+        if (key === queue || ledger) {
+          const [x,y,z] = [a,b,c].map(obj => new Map(Object.entries(obj || {})));
+          const result = mergeMap(x,y,z);
+          return result.size || next !== null ? JSON.stringify(Object.fromEntries(result)) : null;
+        }
+        const wrapped = [a,b,c].some(obj => Array.isArray(obj?.items));
+        const [x,y,z] = [a,b,c].map(obj => new Map(((wrapped ? obj?.items : obj) || []).map(v => [entryId(v),v])));
+        const items = mergeMap(x,y,z);
+        if (!items.size && next == null) return null;
+        const list = [...new Set([...y.keys(), ...items.keys()])].filter(id => items.has(id)).map(id => items.get(id));
+        return JSON.stringify(wrapped ? { ...c, ...b, items: list } : list);
+      }
+
+      function transaction(mode, issue) {
+        return new Promise(resolve => {
+          if (!db) return resolve(false);
+          let tx, timer;
+          try {
+            tx = db.transaction('records', mode);
+            timer = setTimeout(() => { try { tx.abort(); } catch (_) {} }, 12000);
+            tx.oncomplete = () => { clearTimeout(timer); resolve(true); };
+            tx.onabort = () => { clearTimeout(timer); resolve(false); };
+            issue(tx.objectStore('records'), tx);
+          } catch (_) {
+            if (tx) { try { tx.abort(); } catch (_) {} }
+            clearTimeout(timer);
+            resolve(false);
+          }
+        });
+      }
+      async function initialize() {
+        db = await openDatabase();
+        if (!db) return false;
+        db.onversionchange = () => { db.close(); db = null; };
+        const records = new Map();
+        const read = await transaction('readonly', store => {
+          const cursor = store.openCursor();
+          cursor.onsuccess = () => {
+            const row = cursor.result;
+            if (row) {
+              if (managed(row.key)) records.set(row.key, row.value);
+              row.continue();
+            }
+          };
+        });
+        if (!read) { db?.close(); db = null; return false; }
+        for (const [k,v] of records) if (!writes.has(k)) restore(k, v);
+        if (legacy.size) {
+          const migrated = new Map();
+          const committed = await transaction('readwrite', store => {
+            for (const [k,v] of legacy) {
+              const req = store.get(k);
+              req.onsuccess = () => {
+                if (req.result === undefined) store.put(v,k);
+                migrated.set(k, req.result ?? v);
+              };
+            }
+          });
+          if (committed) {
+            for (const [k,v] of migrated) {
+              if (!writes.has(k)) restore(k,v);
+              try {
+                if (legacy.get(k) === v && localStorage.getItem(k) === v) localStorage.removeItem(k);
+              } catch (_) {}
+            }
+          } else {
+            for (const k of legacy.keys()) if (!records.has(k)) {
+              failedBase.set(k, null);
+              if (!writes.has(k)) writes.set(k, Promise.resolve(false));
+            }
+          }
+        }
+        legacy.clear();
+        return true;
+      }
+      const ready = initialize().catch(() => false).then(ok => { loaded = true; return ok; });
+
+      async function refresh(keys) {
+        await ready;
+        const changes = new Map();
+        const success = await transaction('readonly', store => {
+          for (const key of keys) {
+            if (!managed(key)) continue;
+            const previous = writes.get(key);
+            const read = store.get(key);
+            read.onsuccess = () => changes.set(key, [previous, read.result ?? null]);
+          }
+        });
+        if (success) for (const [key, [previous, raw]] of changes) {
+          if (previous && !await previous) continue;
+          if (writes.get(key) === previous) notify(key, raw);
+        }
+      }
+      try {
+        channel = new BroadcastChannel('dvkh-local-v1');
+        channel.onmessage = e => { if (Array.isArray(e.data)) refresh(e.data); };
+      } catch (_) {}
+      // On browsers without BroadcastChannel, reload changed records on focus.
+      if (typeof window !== 'undefined' && window.addEventListener) {
+        window.addEventListener('focus', async () => {
+          await ready;
+          if (!db || (channel && !document.wasDiscarded)) return;
+          let keys = [];
+          if (await transaction('readonly', store => {
+            const req = store.getAllKeys();
+            req.onsuccess = () => { keys = req.result; };
+          })) refresh(new Set([...cache.keys(), ...keys]));
+        });
+      }
+
+      function batch(entries) {
+        const requested = new Map(entries);
+        const base = new Map();
+        for (const [k,v] of requested) {
+          base.set(k, getItem(k));
+          restore(k,v);
+        }
+        const prior = [...new Set([...requested.keys()].map(key => writes.get(key)).filter(Boolean))];
+        const task = (async () => {
+          if (!loaded) await ready;
+          // IDB may start the next transaction before dispatching the abort event.
+          // Wait for the previous result on overlapping keys before deriving the merge base.
+          if (prior.length) await Promise.all(prior);
+          const results = new Map();
+          const ok = await transaction('readwrite', (store, tx) => {
+            for (const [key,raw] of requested) {
+              const read = store.get(key);
+              read.onsuccess = () => {
+                try {
+                  const value = merge(key, failedBase.has(key) ? failedBase.get(key) : base.get(key), raw, read.result ?? null);
+                  if (value === null) store.delete(key);
+                  else store.put(value,key);
+                  results.set(key,value);
+                } catch (_) { tx.abort(); }
+              };
+            }
+          });
+          if (!ok) {
+            for (const [k,old] of base) if (!failedBase.has(k)) failedBase.set(k, old);
+            return false;
+          }
+          for (const [k,v] of results) {
+            failedBase.delete(k);
+            if (writes.get(k) === task) notify(k,v);
+          }
+          try { channel?.postMessage([...results.keys()]); } catch (_) {}
+          return true;
+        })().catch(() => false);
+        for (const k of requested.keys()) writes.set(k,task);
+        return task;
+      }
+      return {
+        ready, getItem, batch,
+        restore(key, raw) {
+          restore(key, raw);
+          if (failedBase.has(key) && failedBase.get(key) === raw) {
+            failedBase.delete(key);
+            writes.delete(key);
+          }
+        },
+        setItem: (k,v) => batch([[k,String(v)]]),
+        removeItem: k => batch([[k,null]]),
+        flush: k => writes.get(k) || ready,
+        get length() { return cache.size; },
+        keys: () => Array.from(cache.keys()),
+        key: i => Array.from(cache.keys())[i] ?? null,
+        onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+      };
+    }
+    const dvkhStore = createDvkhStore();
+
     let currentSelectedDept = "TẤT CẢ";
     let currentSelectedStaff = "TẤT CẢ";
     let currentSelectedMonth = null;
@@ -14420,7 +14674,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
     let adminManageUsersCache = null;
 
-    let draftSaveTimeout = null;
+    let _dayDraftVersion = 0;
     let pendingTransferData = null;
     let isDirectorDashboardInitial = false; // Cờ kiểm soát trạng thái ma trận trống khi Ban Giám Đốc đăng nhập
     // ================= DUY TRÌ GIAO DIỆN SÁNG MẶC ĐỊNH GỐC BAN ĐẦU =================
@@ -14799,7 +15053,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     let hasInitializedApp = false;
-    function initAppOnLoad() {
+    async function initAppOnLoad() {
+      await dvkhStore.ready;
       initModalScrollLockSystem();
       if (hasInitializedApp) return;
       hasInitializedApp = true;
@@ -14822,10 +15077,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       // Tự động thanh lọc các bản snapshot/active cache cũ (trước schema v313) hoặc bị phân rã "Chung bộ phận"
       try {
-        for (let i = localStorage.length - 1; i >= 0; i--) {
-          const key = localStorage.key(i);
+        for (let i = dvkhStore.length - 1; i >= 0; i--) {
+          const key = dvkhStore.key(i);
           if (key && (key.startsWith('ops_matrix_snapshot_') || key.startsWith('ops_matrix_active_cache_'))) {
-            const val = localStorage.getItem(key);
+            const val = dvkhStore.getItem(key);
             const schemaTag = `"matrixSchemaVersion":${MATRIX_SCHEMA_VERSION}`;
             if (
               !val ||
@@ -14834,7 +15089,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               val.includes('"staffName":"Chung bộ phận"') ||
               val.includes('"department":"Chưa phân bộ phận"')
             ) {
-              localStorage.removeItem(key);
+              dvkhStore.removeItem(key);
             }
           }
         }
@@ -18761,15 +19016,22 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       });
     }
 
+    function _matrixCachePrefix(kind) {
+      if (typeof currentUser === 'undefined' || !currentUser || currentUser.id == null) throw new Error('Chưa có tài khoản ma trận');
+      return 'ops_matrix_' + kind + '_u' + encodeURIComponent(String(currentUser.id)) + '_';
+    }
+    function _matrixCacheKey(kind, year, month) {
+      return _matrixCachePrefix(kind) + Number(year) + '_' + Number(month);
+    }
     function clearLocalMatrixActiveCaches() {
       try {
-        if (typeof localStorage === 'undefined') return;
+        if (typeof dvkhStore === 'undefined') return;
         const keysToRemove = [];
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (k && k.startsWith('ops_matrix_active_cache_')) keysToRemove.push(k);
+        for (let i = 0; i < dvkhStore.length; i++) {
+          const k = dvkhStore.key(i);
+          if (k && k.startsWith(_matrixCachePrefix('active_cache'))) keysToRemove.push(k);
         }
-        keysToRemove.forEach(k => localStorage.removeItem(k));
+        keysToRemove.forEach(k => dvkhStore.removeItem(k));
       } catch (e) { }
     }
 
@@ -21056,10 +21318,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const m = currentSelectedMonth || (now.getMonth() + 1);
       const y = currentSelectedYear || now.getFullYear();
 
-      // 1. Phục hồi từ active cache trong localStorage TỨC THÌ (0ms)
+      // 1. Phục hồi từ active cache trong IndexedDB TỨC THÌ (0ms)
       if (!cachedPreloadMatrix) {
         try {
-          const localSaved = localStorage.getItem(`ops_matrix_active_cache_${y}_${m}`);
+          const localSaved = dvkhStore.getItem(_matrixCacheKey('active_cache', y, m));
           if (localSaved) {
             const parsed = JSON.parse(localSaved);
             if (isMatrixCacheValidForCurrentSchema(parsed)) {
@@ -21074,7 +21336,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                 applyClientFilterAndRender();
               }
             } else {
-              localStorage.removeItem(`ops_matrix_active_cache_${y}_${m}`);
+              dvkhStore.removeItem(_matrixCacheKey('active_cache', y, m));
             }
           }
         } catch (e) { }
@@ -22715,13 +22977,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           const activeData = fullPeriodMatrixCache || currentMatrixData;
           if (activeData && activeData.staffGroups && activeData.staffGroups.length > 0) {
             try {
-              localStorage.setItem(`ops_matrix_snapshot_${currentSelectedYear}_${currentSelectedMonth}`, JSON.stringify(activeData));
+              dvkhStore.setItem(_matrixCacheKey('snapshot', currentSelectedYear, currentSelectedMonth), JSON.stringify(activeData));
             } catch (e) {
               console.warn("Snapshot save warning:", e);
             }
           }
         } else {
-          localStorage.removeItem(`ops_matrix_snapshot_${currentSelectedYear}_${currentSelectedMonth}`);
+          dvkhStore.removeItem(_matrixCacheKey('snapshot', currentSelectedYear, currentSelectedMonth));
         }
 
         const select = document.getElementById('reportPeriodSelect');
@@ -23646,6 +23908,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
      */
     let _loginAudioPrimeSeq = 0;
     async function handleLogin(triggerEvent) {
+      await dvkhStore.ready;
       if (typeof _loginThemePreviewState !== 'undefined' && _loginThemePreviewState.active) return;
       if (typeof _isLoginSubmitting !== 'undefined' && _isLoginSubmitting) return;
       const uInput = document.getElementById('loginUsernameInput');
@@ -23889,7 +24152,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       try {
         if (!localStorage.getItem('pw_cache_resync_v52')) {
           for (let k in localStorage) {
-            if (k && (k.startsWith('ops_personal_workspace_final_v1_') || k.startsWith('pw_data_'))) {
+            if (k && k.startsWith('pw_data_')) {
               localStorage.removeItem(k);
             }
           }
@@ -24061,7 +24324,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           } catch (e) { }
           if (!currentUser || postEpoch !== ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0)) return;
           try {
-            if (typeof fetchPersonalTasksFromSupabase === 'function') fetchPersonalTasksFromSupabase(false);
+            flushAllPendingLocalMatrixWrites().catch(err => console.warn("Chưa đồng bộ được các tháng trước", err));
+          if (!isUserReportManagerOrLeadership(currentUser)) replayPendingLeadershipReportWrites();
+          if (typeof fetchPersonalTasksFromSupabase === 'function') fetchPersonalTasksFromSupabase(false);
           } catch (e) { console.warn("Lỗi fetchPersonalTasksFromSupabase on login:", e); }
           try {
             if (currentUser && typeof isUserReportManagerOrLeadership === 'function' && isUserReportManagerOrLeadership(currentUser) && typeof fetchLeadershipReportsFromSupabase === 'function') {
@@ -25549,12 +25814,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (typeof periodMatrixMemoryCache !== 'undefined' && periodMatrixMemoryCache) periodMatrixMemoryCache.clear();
         if (typeof clearLocalMatrixActiveCaches === 'function') clearLocalMatrixActiveCaches();
         try {
-          if (typeof localStorage !== 'undefined') {
-            for (let i = localStorage.length - 1; i >= 0; i--) {
-              const k = localStorage.key(i);
-              const m = k && k.match(/^ops_matrix_snapshot_(\d{4})_(\d{1,2})$/);
+          if (typeof dvkhStore !== 'undefined') {
+            for (let i = dvkhStore.length - 1; i >= 0; i--) {
+              const k = dvkhStore.key(i);
+              const prefix = _matrixCachePrefix('snapshot');
+              const m = k && k.startsWith(prefix) && k.slice(prefix.length).match(/^(\d{4})_(\d{1,2})$/);
               if (m && !isPeriodEffectivelyLocked(Number(m[1]), Number(m[2]))) {
-                localStorage.removeItem(k);
+                dvkhStore.removeItem(k);
               }
             }
           }
@@ -25564,8 +25830,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       normalized.forEach(({ year: y, month: m, key }) => {
         bumpMatrixPeriodInvalidationGen(y, m);
-        if (typeof _pendingMatrixCacheStorage !== 'undefined' && _pendingMatrixCacheStorage) {
-          _pendingMatrixCacheStorage.delete(`ops_matrix_active_cache_${y}_${m}`);
+        if (currentUser && currentUser.id != null && typeof _pendingMatrixCacheStorage !== 'undefined' && _pendingMatrixCacheStorage) {
+          _pendingMatrixCacheStorage.delete(_matrixCacheKey('active_cache', y, m));
         }
         if (typeof periodMatrixMemoryCache !== 'undefined' && periodMatrixMemoryCache) {
           periodMatrixMemoryCache.delete(key);
@@ -25585,10 +25851,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           _stampMatrixCacheFreshness(currentMatrixData, { _matrixInvalidated: true });
         }
         try {
-          if (typeof localStorage !== 'undefined') {
-            localStorage.removeItem(`ops_matrix_active_cache_${y}_${m}`);
+          if (typeof dvkhStore !== 'undefined') {
+            dvkhStore.removeItem(_matrixCacheKey('active_cache', y, m));
             if (!isPeriodEffectivelyLocked(y, m)) {
-              localStorage.removeItem(`ops_matrix_snapshot_${y}_${m}`);
+              dvkhStore.removeItem(_matrixCacheKey('snapshot', y, m));
             }
           }
         } catch (e) { }
@@ -25779,7 +26045,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const _localMatrixWritesMemCache = new Map();
     if (typeof window !== 'undefined' && !window._localMatrixWritesStorageSyncBound) {
       window._localMatrixWritesStorageSyncBound = true;
-      window.addEventListener('storage', (e) => {
+      dvkhStore.onChange((e) => {
         if (e && typeof e.key === 'string' && e.key.startsWith('ops_matrix_local_writes_')) {
           let extObj = {};
           if (e.newValue) {
@@ -25798,7 +26064,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
           let liveDiskObj = null;
           try {
-            const liveRaw = (typeof localStorage !== 'undefined') ? localStorage.getItem(e.key) : null;
+            const liveRaw = (typeof dvkhStore !== 'undefined') ? dvkhStore.getItem(e.key) : null;
             if (liveRaw) {
               const parsedLive = JSON.parse(liveRaw);
               if (parsedLive && typeof parsedLive === 'object') liveDiskObj = parsedLive;
@@ -26082,47 +26348,57 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function _getDiskSnapshotKeyTs(storageKey, key) {
       return _getDiskSnapshotKeyTuple(storageKey, key).revTs;
     }
-    function _evictExpendableMatrixLocalStorage(excludeKey = '') {
-      try {
-        if (typeof localStorage === 'undefined') return;
-        for (let i = localStorage.length - 1; i >= 0; i--) {
-          const k = localStorage.key(i);
-          if (!k || k === excludeKey) continue;
-          if (k.startsWith('ops_matrix_active_cache_') || k.startsWith('ops_matrix_snapshot_')) {
-            localStorage.removeItem(k);
-          }
-        }
-      } catch (e) { }
-    }
+    // The synchronous path stages the current view. Only a successful flush proves durability.
     function _writeLedgerMapToLocalStorage(storageKey, mapObj) {
-      if (!storageKey || !mapObj || typeof localStorage === 'undefined') return false;
-      const keys = Object.keys(mapObj);
-      if (keys.length === 0) {
-        try {
-          localStorage.removeItem(storageKey);
-          _recordDiskSnapshotKeys(storageKey, null);
-          _clearReplacedStagedDraftTs(storageKey);
-          return true;
-        } catch (e) { return false; }
-      }
-      const payload = JSON.stringify(mapObj);
+      if (!storageKey || !mapObj) return false;
       try {
-        localStorage.setItem(storageKey, payload);
+        const empty = !Object.keys(mapObj).length;
+        const payload = empty ? null : JSON.stringify(mapObj);
+        const pending = empty ? dvkhStore.removeItem(storageKey) : dvkhStore.setItem(storageKey, payload);
         _recordDiskSnapshotKeys(storageKey, mapObj);
         _clearReplacedStagedDraftTs(storageKey);
+        Promise.resolve(pending).catch(() => false).then(ok => {
+          if (!ok && dvkhStore.getItem(storageKey) === payload && _localMatrixWritesMemCache.has(storageKey)) {
+            // Retry on the next flush or page hide. A permanent quota error must not start a tight loop.
+            _pendingLocalWriteStorageKeys.add(storageKey);
+          }
+        });
         return true;
-      } catch (errQuota) {
-        _evictExpendableMatrixLocalStorage(storageKey);
-        try {
-          localStorage.setItem(storageKey, payload);
-          _recordDiskSnapshotKeys(storageKey, mapObj);
-          _clearReplacedStagedDraftTs(storageKey);
-          return true;
-        } catch (errRetry) {
-          return false;
-        }
+      } catch (err) {
+        console.warn('Không thể xếp hàng dữ liệu ma trận.', err);
+        return false;
       }
     }
+
+    async function _matrixLedgerCommitted(year, month, entries) {
+      try {
+        const key = getLocalMatrixWritesStorageKey(year, month);
+        if (!entries.length || !await dvkhStore.flush(key)) return false;
+        const saved = JSON.parse(dvkhStore.getItem(key) || '{}');
+        return entries.every(e => {
+          const item = saved[e.taskId + '_' + e.dayNum];
+          return item && !item.synced && item.updatedAtMs === e.updatedAtMs &&
+            String(item.userId) === String(e.userId) && item.reportDate === e.reportDate &&
+            item.numV === (e.numV ?? null) && item.symV === (e.symV ?? null) && item.textV === (e.textV ?? null);
+        });
+      } catch (error) { return false; }
+    }
+
+    function _matrixEntriesSuperseded(year, month, entries) {
+      const map = _localMatrixWritesMemCache.get(getLocalMatrixWritesStorageKey(year, month));
+      return entries.some(e => {
+        const live = map && map[e.taskId + '_' + e.dayNum];
+        return live && _compareLedgerRevisionTuples(live, e) > 0;
+      });
+    }
+
+    function _matrixSaveError(localSaved, error) {
+      console.warn('Chưa đồng bộ báo cáo ngày.', error);
+      showToast(localSaved
+        ? 'Đã lưu báo cáo trên thiết bị. Đang chờ đồng bộ với máy chủ.'
+        : 'Chưa lưu được báo cáo trên thiết bị hoặc máy chủ. Hãy giữ trang mở và thử lưu lại.', true);
+    }
+
     function _recordLocalWriteTombstone(storageKey, key, tsOrTuple) {
       if (!storageKey || !key) return;
       let tMap = _localMatrixWriteTombstones.get(storageKey);
@@ -26159,7 +26435,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       try {
         if (!storageKey || typeof _pendingLocalWriteStorageKeys === 'undefined' || !_pendingLocalWriteStorageKeys.has(storageKey)) return true;
         const memMap = _localMatrixWritesMemCache.get(storageKey);
-        if (!memMap || typeof memMap !== 'object' || typeof localStorage === 'undefined') {
+        if (!memMap || typeof memMap !== 'object' || typeof dvkhStore === 'undefined') {
           _pendingLocalWriteStorageKeys.delete(storageKey);
           return true;
         }
@@ -26177,8 +26453,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
     function _mergeDiskUnsyncedIntoLedgerMap(storageKey, memMap, batchTombstones = null, metaOut = null) {
       try {
-        if (!storageKey || !memMap || typeof memMap !== 'object' || typeof localStorage === 'undefined') return false;
-        const rawDisk = localStorage.getItem(storageKey);
+        if (!storageKey || !memMap || typeof memMap !== 'object' || typeof dvkhStore === 'undefined') return false;
+        const rawDisk = dvkhStore.getItem(storageKey);
         if (!rawDisk) {
           let removed = false;
           Object.keys(memMap).forEach(mk => {
@@ -26243,11 +26519,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function _mergeLegacyLocalMatrixWritesIfMatchingUser(year, month, targetKey, targetMap, curUidStr, skipPendingFlush = false) {
-      if (!curUidStr || curUidStr === 'anon' || typeof localStorage === 'undefined') return { merged: false, persistedTarget: false, quotaFailed: false };
+      if (!curUidStr || curUidStr === 'anon' || typeof dvkhStore === 'undefined') return { merged: false, persistedTarget: false, quotaFailed: false };
       if (!skipPendingFlush) _flushPendingLocalWriteStorageForKey(targetKey);
       const legacyKey = `ops_matrix_local_writes_${year}_${month}`;
       try {
-        const rawLegacy = localStorage.getItem(legacyKey);
+        const rawLegacy = dvkhStore.getItem(legacyKey);
         if (!rawLegacy) return { merged: false, persistedTarget: false, quotaFailed: false };
         const parsedLegacy = JSON.parse(rawLegacy);
         if (!parsedLegacy || typeof parsedLegacy !== 'object') return { merged: false, persistedTarget: false, quotaFailed: false };
@@ -26255,7 +26531,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const diskUnsynced = {};
         let diskTarget = null;
         try {
-          const rawDisk = localStorage.getItem(targetKey);
+          const rawDisk = dvkhStore.getItem(targetKey);
           if (rawDisk) {
             const parsedDisk = JSON.parse(rawDisk);
             if (parsedDisk && typeof parsedDisk === 'object') diskTarget = parsedDisk;
@@ -26333,10 +26609,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           Object.assign(targetMap, candidateTarget);
         }
         if (legacyChanged && !skipPendingFlush) {
-          try {
-            if (anyLeft) localStorage.setItem(legacyKey, JSON.stringify(keptForOthers));
-            else localStorage.removeItem(legacyKey);
-          } catch (eLegacy) { }
+          // Never discard a legacy queue until its account-scoped replacement is durable.
+          dvkhStore.flush(targetKey).then(ok => {
+            if (!ok || dvkhStore.getItem(legacyKey) !== rawLegacy) return;
+            if (anyLeft) dvkhStore.setItem(legacyKey, JSON.stringify(keptForOthers));
+            else dvkhStore.removeItem(legacyKey);
+          }).catch(() => {});
         }
         return { merged: anyCandidateUpdated, persistedTarget: persisted, quotaFailed: false };
       } catch (e) { }
@@ -26351,7 +26629,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (!skipPendingFlush) _flushPendingLocalWriteStorageForKey(storageKey);
         let parsed = _localMatrixWritesMemCache.get(storageKey);
         if (!parsed) {
-          const raw = localStorage.getItem(storageKey);
+          const raw = dvkhStore.getItem(storageKey);
           if (raw) {
             const jsonObj = JSON.parse(raw);
             parsed = (jsonObj && typeof jsonObj === 'object') ? jsonObj : {};
@@ -26430,7 +26708,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         clearTimeout(_localWriteStorageTimer);
         _localWriteStorageTimer = null;
       }
-      if (_pendingLocalWriteStorageKeys.size === 0 || typeof localStorage === 'undefined') return;
+      if (_pendingLocalWriteStorageKeys.size === 0 || typeof dvkhStore === 'undefined') return;
       const keys = Array.from(_pendingLocalWriteStorageKeys);
       let anyFailed = false;
       for (let i = 0; i < keys.length; i++) {
@@ -26444,7 +26722,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (typeof _mergeDiskUnsyncedIntoLedgerMap === 'function') _mergeDiskUnsyncedIntoLedgerMap(storageKey, map);
           const wrote = (typeof _writeLedgerMapToLocalStorage === 'function')
             ? _writeLedgerMapToLocalStorage(storageKey, map)
-            : (() => { if (Object.keys(map).length === 0) localStorage.removeItem(storageKey); else localStorage.setItem(storageKey, JSON.stringify(map)); return true; })();
+            : (() => { if (Object.keys(map).length === 0) dvkhStore.removeItem(storageKey); else dvkhStore.setItem(storageKey, JSON.stringify(map)); return true; })();
           if (wrote) {
             _pendingLocalWriteStorageKeys.delete(storageKey);
             const curPrefix = (typeof currentUser !== 'undefined' && currentUser && currentUser.id != null)
@@ -26544,19 +26822,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const storageKey = getLocalMatrixWritesStorageKey(year, month);
         _localMatrixWritesMemCache.set(storageKey, map);
         _localMatrixWritesVersion++;
-        if (options && options.deferStorage === true) {
-          _pendingLocalWriteStorageKeys.add(storageKey);
-          if (_localWriteStorageTimer) clearTimeout(_localWriteStorageTimer);
-          _localWriteStorageTimer = setTimeout(() => {
-            _localWriteStorageTimer = null;
-            flushPendingLocalMatrixWritesStorage();
-          }, 180);
-          return;
-        }
         if (typeof _mergeDiskUnsyncedIntoLedgerMap === 'function') _mergeDiskUnsyncedIntoLedgerMap(storageKey, map, batchSyncedMaxTs);
         const wroteNow = (typeof _writeLedgerMapToLocalStorage === 'function')
           ? _writeLedgerMapToLocalStorage(storageKey, map)
-          : (() => { if (Object.keys(map).length === 0) localStorage.removeItem(storageKey); else localStorage.setItem(storageKey, JSON.stringify(map)); return true; })();
+          : (() => { if (Object.keys(map).length === 0) dvkhStore.removeItem(storageKey); else dvkhStore.setItem(storageKey, JSON.stringify(map)); return true; })();
         if (wroteNow) {
           _pendingLocalWriteStorageKeys.delete(storageKey);
         } else {
@@ -26582,22 +26851,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     let _pendingMatrixCacheStorageIdleId = null;
 
     function _writeMatrixActiveCacheToStorage(cacheKey, target) {
-      if (!cacheKey || !target || !target.staffGroups || typeof localStorage === 'undefined') return;
-      const serialized = JSON.stringify(target);
+      if (!cacheKey || !target || !target.staffGroups) return;
       try {
-        localStorage.setItem(cacheKey, serialized);
-      } catch (e) {
-        try {
-          for (let i = localStorage.length - 1; i >= 0; i--) {
-            const k = localStorage.key(i);
-            if (!k || k === cacheKey) continue;
-            if (k.startsWith('ops_matrix_active_cache_') || k.startsWith('ops_matrix_snapshot_')) {
-              localStorage.removeItem(k);
-            }
-          }
-          localStorage.setItem(cacheKey, serialized);
-        } catch (e2) { }
-      }
+        dvkhStore.setItem(cacheKey, JSON.stringify(target));
+      } catch (err) { console.warn('Không thể lưu bộ nhớ đệm ma trận.', err); }
     }
 
     function flushPendingMatrixCacheStorage() {
@@ -26655,7 +26912,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (typeof periodMatrixMemoryCache !== 'undefined' && periodMatrixMemoryCache) {
         periodMatrixMemoryCache.set(memKey, target);
       }
-      const cacheKey = `ops_matrix_active_cache_${y}_${m}`;
+      const cacheKey = _matrixCacheKey('active_cache', y, m);
       if (options && options.deferStorage === true) {
         _pendingMatrixCacheStorage.set(cacheKey, target);
         if (_pendingMatrixCacheStorageTimer) clearTimeout(_pendingMatrixCacheStorageTimer);
@@ -26720,7 +26977,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function removeLocalMatrixWriteKeys(year, month, keys = []) {
-      if (!keys || keys.length === 0 || typeof localStorage === 'undefined') return;
+      if (!keys || keys.length === 0 || typeof dvkhStore === 'undefined') return;
       let storageKey = '';
       let changed = false;
       try {
@@ -26745,7 +27002,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (typeof _mergeDiskUnsyncedIntoLedgerMap === 'function') _mergeDiskUnsyncedIntoLedgerMap(storageKey, cur, batchRemovedTs);
           const wroteNow = (typeof _writeLedgerMapToLocalStorage === 'function')
             ? _writeLedgerMapToLocalStorage(storageKey, cur)
-            : (() => { if (Object.keys(cur).length === 0) localStorage.removeItem(storageKey); else localStorage.setItem(storageKey, JSON.stringify(cur)); return true; })();
+            : (() => { if (Object.keys(cur).length === 0) dvkhStore.removeItem(storageKey); else dvkhStore.setItem(storageKey, JSON.stringify(cur)); return true; })();
           if (wroteNow) {
             _pendingLocalWriteStorageKeys.delete(storageKey);
           } else {
@@ -26768,7 +27025,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const _matrixLedgerFlushInFlight = new Map();
     const _matrixLedgerFlushFollowupKeys = new Set();
     async function flushUnsyncedLocalMatrixWrites(year, month) {
-      const flushKey = `${Number(year)}_${Number(month)}`;
+      const flushKey = getLocalMatrixWritesStorageKey(year, month);
       if (_matrixLedgerFlushInFlight.has(flushKey)) {
         _matrixLedgerFlushFollowupKeys.add(flushKey);
         return _matrixLedgerFlushInFlight.get(flushKey);
@@ -26873,7 +27130,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (typeof _mergeDiskUnsyncedIntoLedgerMap === 'function') _mergeDiskUnsyncedIntoLedgerMap(storageKey, curMap, batchRemovedTs);
           const wroteNow = (typeof _writeLedgerMapToLocalStorage === 'function')
             ? _writeLedgerMapToLocalStorage(storageKey, curMap)
-            : (() => { if (Object.keys(curMap).length === 0) localStorage.removeItem(storageKey); else localStorage.setItem(storageKey, JSON.stringify(curMap)); return true; })();
+            : (() => { if (Object.keys(curMap).length === 0) dvkhStore.removeItem(storageKey); else dvkhStore.setItem(storageKey, JSON.stringify(curMap)); return true; })();
           if (wroteNow) {
             _pendingLocalWriteStorageKeys.delete(storageKey);
           } else {
@@ -26915,7 +27172,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         return true;
       };
       if (!_isFlushSessionStillOwned()) return false;
-      const localMap = getLocalMatrixWritesMap(year, month);
+      let localMap = getLocalMatrixWritesMap(year, month);
+      if (Object.keys(localMap).length) {
+        // Even a failed commit may be rescued by an online retry.
+        await dvkhStore.flush(flushStorageKeyForRun).catch(() => false);
+        if (!_isFlushSessionStillOwned()) return false;
+        localMap = getLocalMatrixWritesMap(year, month);
+      }
       const unsynced = Object.values(localMap).filter(item => {
         if (!item || item.synced || !item.taskId || !item.userId || !item.reportDate) return false;
         if (item.actorUserId != null && item.actorUserId !== '' && String(item.actorUserId) !== curUidStr) return false;
@@ -26926,8 +27189,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       let activeCacheForFlush = (typeof _pickPeriodMatchedMatrixObj === 'function') ? _pickPeriodMatchedMatrixObj(Number(year), Number(month), null) : null;
       if (!activeCacheForFlush) {
         try {
-          if (typeof localStorage !== 'undefined') {
-            const rawSaved = localStorage.getItem(`ops_matrix_active_cache_${year}_${month}`);
+          if (typeof dvkhStore !== 'undefined') {
+            const rawSaved = dvkhStore.getItem(_matrixCacheKey('active_cache', year, month));
             if (rawSaved) {
               const parsedSaved = JSON.parse(rawSaved);
               if (parsedSaved && Array.isArray(parsedSaved.staffGroups) && Number(parsedSaved.queryYear) === Number(year) && Number(parsedSaved.queryMonth) === Number(month)) {
@@ -27309,7 +27572,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             _localMatrixWritesVersion++;
             const wroteSup = (typeof _writeLedgerMapToLocalStorage === 'function')
               ? _writeLedgerMapToLocalStorage(flushStorageKey, postFlushLiveMap)
-              : (() => { try { localStorage.setItem(flushStorageKey, JSON.stringify(postFlushLiveMap)); return true; } catch (e) { return false; } })();
+              : (() => { try { dvkhStore.setItem(flushStorageKey, JSON.stringify(postFlushLiveMap)); return true; } catch (e) { return false; } })();
             if (!wroteSup && typeof _pendingLocalWriteStorageKeys !== 'undefined') {
               _pendingLocalWriteStorageKeys.add(flushStorageKey);
             }
@@ -27435,8 +27698,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (typeof _pendingLocalWriteStorageKeys !== 'undefined' && _pendingLocalWriteStorageKeys) {
           for (const k of _pendingLocalWriteStorageKeys) addPeriodKey(k);
         }
-        if (typeof localStorage !== 'undefined') {
-          for (let i = 0; i < localStorage.length; i++) addPeriodKey(localStorage.key(i));
+        if (typeof dvkhStore !== 'undefined') {
+          for (let i = 0; i < dvkhStore.length; i++) addPeriodKey(dvkhStore.key(i));
         }
       } catch (e) { }
       for (const [py, pm] of periodSet.values()) {
@@ -28257,7 +28520,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         : ((localStorage.getItem(`ops_period_lock_${year}_${month}`) === "true") || (isPastPeriod && (vnToday.day >= 5)));
       if (isFetchStillFresh && isPeriodLockedInStorage && matrixResult.staffGroups.length > 0) {
         try {
-          localStorage.setItem(`ops_matrix_snapshot_${year}_${month}`, JSON.stringify(matrixResult));
+          dvkhStore.setItem(_matrixCacheKey('snapshot', year, month), JSON.stringify(matrixResult));
         } catch (e) { }
       }
 
@@ -28303,14 +28566,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       // NẾU KỲ BÁO CÁO NÀY ĐÃ KHÓA SỔ VÀ ĐÃ CÓ BẢN BẢO LƯU SNAPSHOT:
       // TẢI TRỰC TIẾP SNAPSHOT ĐỂ BẢO VỆ NGUYÊN VẸN 100%, KHÔNG BỊ ẢNH HƯỞNG BỞI CÁC THAY ĐỔI CỦA THÁNG MỚI
       if (!forceServerFetch && currentPeriodLocked) {
-        const savedSnapshot = localStorage.getItem(`ops_matrix_snapshot_${currentSelectedYear}_${currentSelectedMonth}`);
+        const savedSnapshot = dvkhStore.getItem(_matrixCacheKey('snapshot', currentSelectedYear, currentSelectedMonth));
         if (savedSnapshot) {
           try {
             const parsed = JSON.parse(savedSnapshot);
             const isCorrupted = !isMatrixCacheValidForCurrentSchema(parsed) ||
               parsed.staffGroups.some(g => g.staffName === "Chung bộ phận" || g.department === "Chưa phân bộ phận");
             if (isCorrupted) {
-              localStorage.removeItem(`ops_matrix_snapshot_${currentSelectedYear}_${currentSelectedMonth}`);
+              dvkhStore.removeItem(_matrixCacheKey('snapshot', currentSelectedYear, currentSelectedMonth));
             } else if (parsed && parsed.staffGroups && parsed.staffGroups.length > 0) {
               _matrixLoadingOwnerId++;
               _resetMatrixLoadingSlowHint();
@@ -28324,7 +28587,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               return;
             }
           } catch (e) {
-            localStorage.removeItem(`ops_matrix_snapshot_${currentSelectedYear}_${currentSelectedMonth}`);
+            dvkhStore.removeItem(_matrixCacheKey('snapshot', currentSelectedYear, currentSelectedMonth));
           }
         }
       }
@@ -28333,7 +28596,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       // HIỂN THỊ TỨC THÌ (0ms) CHO NGƯỜI DÙNG, KHÔNG PHẢI CHỜ VÒNG XOAY ĐỒNG BỘ
       if (!forceServerFetch) {
         try {
-          const activeSaved = localStorage.getItem(`ops_matrix_active_cache_${currentSelectedYear}_${currentSelectedMonth}`);
+          const activeSaved = dvkhStore.getItem(_matrixCacheKey('active_cache', currentSelectedYear, currentSelectedMonth));
           if (activeSaved) {
             const parsed = JSON.parse(activeSaved);
             if (isMatrixCacheValidForCurrentSchema(parsed) && Number(parsed.queryYear) === Number(currentSelectedYear) && Number(parsed.queryMonth) === Number(currentSelectedMonth)) {
@@ -28364,7 +28627,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               }, 300);
               return;
             } else {
-              localStorage.removeItem(`ops_matrix_active_cache_${currentSelectedYear}_${currentSelectedMonth}`);
+              dvkhStore.removeItem(_matrixCacheKey('active_cache', currentSelectedYear, currentSelectedMonth));
             }
           }
         } catch (e) { }
@@ -30228,9 +30491,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const liveEnt = liveMap ? liveMap[kCell] : null;
         const getRevTs = (it) => (typeof _getLedgerEntryRevisionTs === 'function') ? _getLedgerEntryRevisionTs(it) : Math.max(Number(it && it.updatedAtMs) || 0, Number(it && it.supersedesTs) || 0);
         let liveMs = (liveEnt && !liveEnt.synced) ? getRevTs(liveEnt) : 0;
-        if (typeof localStorage !== 'undefined' && typeof getLocalMatrixWritesStorageKey === 'function') {
+        if (typeof dvkhStore !== 'undefined' && typeof getLocalMatrixWritesStorageKey === 'function') {
           try {
-            const rawDisk = localStorage.getItem(getLocalMatrixWritesStorageKey(currentSelectedYear, currentSelectedMonth));
+            const rawDisk = dvkhStore.getItem(getLocalMatrixWritesStorageKey(currentSelectedYear, currentSelectedMonth));
             if (rawDisk) {
               const parsedDisk = JSON.parse(rawDisk);
               const diskEnt = parsedDisk && parsedDisk[kCell];
@@ -30408,7 +30671,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (!currentUser || isAccountLockedOrPaused(currentUser.status) || isDirectorOrAdmin(currentUser.role, currentUser.username)) return;
         if (userId && currentUser.id != null && String(userId) !== String(currentUser.id)) return;
       }
-      // Chặn ghi nháp đơn lẻ vào localStorage nếu là ký hiệu ngày nghỉ hoặc đang thao tác trên ô gộp thuộc nhóm nhiều đầu việc
+      // Chặn ghi nháp đơn lẻ vào IndexedDB nếu là ký hiệu ngày nghỉ hoặc đang thao tác trên ô gộp thuộc nhóm nhiều đầu việc
       if (staffGrp && Array.isArray(staffGrp.tasks) && staffGrp.tasks.length > 1) {
         const isLeaveDraft = Boolean(resolved && resolved.symInfo && resolved.symInfo.isLeave);
         const wasLeaveMerged = (inputElem.dataset.isLeaveMerged === 'true');
@@ -30683,6 +30946,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const symV = resolved.symV;
       const textV = resolved.textV;
       const effectiveUserId = Number(userId) || (staffGrp && Number(staffGrp.userId)) || (currentUser ? Number(currentUser.id) : null);
+      const saveUid = String(currentUser.id);
       const saveYear = currentSelectedYear;
       const saveMonth = currentSelectedMonth;
       const saveEpoch = (typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0;
@@ -30746,7 +31010,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         recordLocalMatrixWrite(saveYear, saveMonth, localEntries);
 
         _activeMatrixCellSaveCount++;
+        let locallySaved = false;
         try {
+          locallySaved = await _matrixLedgerCommitted(saveYear, saveMonth, localEntries);
+          if (saveEpoch !== ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0) ||
+            !currentUser || String(currentUser.id) !== saveUid || (typeof _tabSessionDetached !== 'undefined' && _tabSessionDetached) ||
+            _matrixEntriesSuperseded(saveYear, saveMonth, localEntries)) {
+            inputElem.classList.remove('cell-saving');
+            return;
+          }
           const { error } = await supabase
             .from('daily_reports')
             .upsert(recordsToUpsert, { onConflict: 'task_id,user_id,report_date' });
@@ -30810,7 +31082,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           return;
         } catch (err) {
           inputElem.classList.remove('cell-saving');
-          showToast("Lỗi lưu ngày nghỉ: " + err.message, true);
+          _matrixSaveError(locallySaved, err);
           return;
         } finally {
           _activeMatrixCellSaveCount = Math.max(0, _activeMatrixCellSaveCount - 1);
@@ -30879,7 +31151,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         recordLocalMatrixWrite(saveYear, saveMonth, localEntries);
 
         _activeMatrixCellSaveCount++;
+        let locallySaved = false;
         try {
+          locallySaved = await _matrixLedgerCommitted(saveYear, saveMonth, localEntries);
+          if (saveEpoch !== ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0) ||
+            !currentUser || String(currentUser.id) !== saveUid || (typeof _tabSessionDetached !== 'undefined' && _tabSessionDetached) ||
+            _matrixEntriesSuperseded(saveYear, saveMonth, localEntries)) {
+            inputElem.classList.remove('cell-saving');
+            return;
+          }
           const { error } = await supabase
             .from('daily_reports')
             .upsert(recordsToUpsert, { onConflict: 'task_id,user_id,report_date' });
@@ -30940,7 +31220,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           return;
         } catch (err) {
           inputElem.classList.remove('cell-saving');
-          showToast("Lỗi cập nhật: " + err.message, true);
+          _matrixSaveError(locallySaved, err);
           return;
         } finally {
           _activeMatrixCellSaveCount = Math.max(0, _activeMatrixCellSaveCount - 1);
@@ -30976,7 +31256,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       };
 
       const saveSeqRef = bumpMatrixCellSaveSeq(saveYear, saveMonth, taskId, dayNum);
-      // Cập nhật lạc quan (optimistic) ngay vào bộ nhớ và localStorage trước khi chờ mạng
+      // Cập nhật lạc quan (optimistic) ngay vào bộ nhớ và IndexedDB trước khi chờ mạng
       recordLocalMatrixWrite(saveYear, saveMonth, [singleLocalEntry]);
       const optCaches = Array.from(new Set([saveMatrixRef, fullPeriodMatrixCache, currentMatrixData].filter(c => c && c.staffGroups && Number(c.queryYear) === Number(saveYear) && Number(c.queryMonth) === Number(saveMonth))));
       optCaches.forEach(targetCache => {
@@ -30993,7 +31273,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       _activeMatrixCellSaveCount++;
+      let locallySaved = false;
       try {
+        locallySaved = await _matrixLedgerCommitted(saveYear, saveMonth, [singleLocalEntry]);
+        if (saveEpoch !== ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0) ||
+          !currentUser || String(currentUser.id) !== saveUid || (typeof _tabSessionDetached !== 'undefined' && _tabSessionDetached) ||
+          _matrixCellSaveSeqMap.get(saveSeqRef.key) !== saveSeqRef.seq || _matrixEntriesSuperseded(saveYear, saveMonth, [singleLocalEntry])) {
+          inputElem.classList.remove('cell-saving');
+          return;
+        }
         const { error } = await supabase
           .from('daily_reports')
           .upsert([dbRecord], { onConflict: 'task_id,user_id,report_date' });
@@ -31081,7 +31369,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         showToast("Cập nhật báo cáo thành công!");
       } catch (err) {
         inputElem.classList.remove('cell-saving');
-        showToast("Lỗi cập nhật: " + err.message, true);
+        _matrixSaveError(locallySaved, err);
       } finally {
         _activeMatrixCellSaveCount = Math.max(0, _activeMatrixCellSaveCount - 1);
         if (_activeMatrixCellSaveCount === 0 && typeof _hasPendingSilentRefresh !== 'undefined' && _hasPendingSilentRefresh && currentUser && !currentPeriodLocked && typeof scheduleSilentMatrixRefresh === 'function') {
@@ -33351,7 +33639,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           invalidateMatrixCachesForPeriods([{ year: eventYear, month: eventMonth }]);
         } else {
           try {
-            localStorage.removeItem(`ops_matrix_active_cache_${eventYear}_${eventMonth}`);
+            dvkhStore.removeItem(_matrixCacheKey('active_cache', eventYear, eventMonth));
           } catch (e) { }
         }
       }
@@ -37669,11 +37957,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return `OPS_DRAFT_${currentUser ? currentUser.username : ''}_${targetStaff}_${mode}_${targetDate}_${taskId}_${currentSelectedMonth}_${currentSelectedYear}`;
     }
 
-    function triggerDraftAutosave() {
-      clearTimeout(draftSaveTimeout);
+    async function triggerDraftAutosave() {
+      const version = ++_dayDraftVersion;
+      const modalSeq = _entryModalFetchSeq;
       updateSyncStatusUI('saving');
-
-      draftSaveTimeout = setTimeout(() => {
+      let saved = false;
+      try {
         const key = getDraftStorageKey();
         const draftData = {};
 
@@ -37699,14 +37988,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           });
         }
 
-        localStorage.setItem(key, JSON.stringify(draftData));
-        updateSyncStatusUI('draft');
-      }, 400);
+        saved = await dvkhStore.setItem(key, JSON.stringify(draftData));
+      } catch (err) { console.warn('Không thể lưu bản nháp báo cáo ngày.', err); }
+      if (version !== _dayDraftVersion || modalSeq !== _entryModalFetchSeq) return;
+      updateSyncStatusUI(saved ? 'draft' : 'unsaved');
     }
 
     function checkAndShowDraftRestoreButton() {
       const key = getDraftStorageKey();
-      const savedDraft = localStorage.getItem(key);
+      const savedDraft = dvkhStore.getItem(key);
       const restoreBtn = document.getElementById('btnRestoreDraft');
       if (restoreBtn) {
         if (savedDraft) {
@@ -37725,7 +38015,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function restoreLocalDraft() {
       const key = getDraftStorageKey();
-      const savedDraft = localStorage.getItem(key);
+      const savedDraft = dvkhStore.getItem(key);
       if (!savedDraft) return;
 
       try {
@@ -37756,7 +38046,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           });
         }
 
-        updateSyncStatusUI('draft');
+        const restoredVersion = _dayDraftVersion;
+        const restoredSeq = _entryModalFetchSeq;
+        dvkhStore.flush(key).then(saved => {
+          if (restoredVersion === _dayDraftVersion && restoredSeq === _entryModalFetchSeq) updateSyncStatusUI(saved ? 'draft' : 'unsaved');
+        });
         showToast(`Đã phục hồi ${restoredCount} chỉ số từ bản nháp ngầm!`);
         document.getElementById('btnRestoreDraft').classList.add('hidden');
       } catch (e) {
@@ -37765,8 +38059,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function clearLocalDraft() {
+      _dayDraftVersion++;
       const key = getDraftStorageKey();
-      localStorage.removeItem(key);
+      dvkhStore.removeItem(key);
       const restoreBtn = document.getElementById('btnRestoreDraft');
       if (restoreBtn) restoreBtn.classList.add('hidden');
     }
@@ -37787,6 +38082,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         dot.className = "w-2 h-2 rounded-full bg-emerald-600 animate-ping";
         label.className = "font-semibold text-emerald-700 font-num";
         label.innerText = "Đang lưu...";
+      } else if (status === 'unsaved') {
+        dot.className = "w-2 h-2 rounded-full bg-red-600";
+        label.className = "font-semibold text-red-700";
+        label.innerText = "Chưa lưu được. Giữ cửa sổ mở và thử lại.";
+      } else if (status === 'pending') {
+        dot.className = "w-2 h-2 rounded-full bg-amber-500";
+        label.className = "font-semibold text-amber-700";
+        label.innerText = "Có dữ liệu chờ đồng bộ";
       } else if (status === 'draft') {
         dot.className = "w-2 h-2 rounded-full bg-amber-500";
         label.className = "font-semibold text-amber-700 font-num";
@@ -37962,28 +38265,30 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const isLockedPeriodForEntry = (typeof isPeriodEffectivelyLocked === 'function')
           ? isPeriodEffectivelyLocked(reqY, reqM)
           : Boolean(typeof currentPeriodLocked !== 'undefined' && currentPeriodLocked && reqY === Number(currentSelectedYear) && reqM === Number(currentSelectedMonth));
-        const snap = isLockedPeriodForEntry ? localStorage.getItem(`ops_matrix_snapshot_${reqY}_${reqM}`) : null;
+        const snap = isLockedPeriodForEntry ? dvkhStore.getItem(_matrixCacheKey('snapshot', reqY, reqM)) : null;
         if (snap) {
           const p = JSON.parse(snap);
           if (isMatrixCacheValidForCurrentSchema(p) && Number(p.queryYear) === reqY && Number(p.queryMonth) === reqM) {
             normalizeMatrixDataInPlace(p);
+            applyLocalMatrixWritesToMatrixObj(p, reqY, reqM);
             if (typeof _stampMatrixCacheFreshness === 'function') _stampMatrixCacheFreshness(p);
             periodMatrixMemoryCache.set(key, p);
             return p;
           } else {
-            localStorage.removeItem(`ops_matrix_snapshot_${reqY}_${reqM}`);
+            dvkhStore.removeItem(_matrixCacheKey('snapshot', reqY, reqM));
           }
         }
-        const act = localStorage.getItem(`ops_matrix_active_cache_${reqY}_${reqM}`);
+        const act = dvkhStore.getItem(_matrixCacheKey('active_cache', reqY, reqM));
         if (act) {
           const p = JSON.parse(act);
           if (isMatrixCacheValidForCurrentSchema(p) && Number(p.queryYear) === reqY && Number(p.queryMonth) === reqM) {
             normalizeMatrixDataInPlace(p);
+            applyLocalMatrixWritesToMatrixObj(p, reqY, reqM);
             if (typeof _stampMatrixCacheFreshness === 'function') _stampMatrixCacheFreshness(p);
             periodMatrixMemoryCache.set(key, p);
             return p;
           } else {
-            localStorage.removeItem(`ops_matrix_active_cache_${reqY}_${reqM}`);
+            dvkhStore.removeItem(_matrixCacheKey('active_cache', reqY, reqM));
           }
         }
       } catch (e) { }
@@ -38482,7 +38787,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           isLocked: isPeriodLocked
         });
         checkAndShowDraftRestoreButton();
-        updateSyncStatusUI('synced');
+        updateSyncStatusUI(Object.keys(getLocalMatrixWritesMap(targetYear, targetMonth)).length ? 'pending' : 'synced');
       }
     }
 
@@ -38664,7 +38969,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             isLocked: isPeriodLocked
           });
           checkAndShowDraftRestoreButton();
-          updateSyncStatusUI('synced');
+          updateSyncStatusUI(Object.keys(getLocalMatrixWritesMap(targetY, targetM)).length ? 'pending' : 'synced');
         }
       }
     }
@@ -39181,6 +39486,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         );
       };
       if (!isSameSubmitSession()) return;
+      const submitDraftKey = getDraftStorageKey();
+      const submitDraftVersion = _dayDraftVersion;
+      const submitView = _entryModalFetchSeq;
+      const isSameDayForm = () => submitView === _entryModalFetchSeq &&
+        submitDraftVersion === _dayDraftVersion && submitDraftKey === getDraftStorageKey();
       let curDate = '';
       let targetYear = currentModalPeriodYear || currentSelectedYear;
       let targetMonth = currentModalPeriodMonth || currentSelectedMonth;
@@ -39305,6 +39615,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       }
       if (typeof isSameSubmitSession === 'function' && !isSameSubmitSession()) return;
+      if (!isSameDayForm()) return;
       if ((!activeDataForModal || !activeDataForModal.staffGroups) && hasChangedLeaveSubmit) {
         if (typeof showToast === 'function') {
           showToast(`Chưa thể xác thực đồng bộ mã nghỉ cho kỳ ${String(targetMonth).padStart(2, '0')}/${targetYear}. Vui lòng tải lại kỳ trước khi lưu!`, true);
@@ -39556,6 +39867,19 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       persistActiveMatrixCaches(targetYear, targetMonth);
       _lastKnownReportUpdatedAt = Math.max(_lastKnownReportUpdatedAt || 0, modalSaveMs);
 
+      const locallySaved = await _matrixLedgerCommitted(targetYear, targetMonth, localModalEntries);
+      if (!isSameSubmitSession() || _matrixEntriesSuperseded(targetYear, targetMonth, localModalEntries)) {
+        hideProgressHud(100, submitHudOwnerId);
+        return;
+      }
+      if (locallySaved) {
+        hideProgressHud(100, submitHudOwnerId);
+        if (isSameDayForm()) {
+          clearLocalDraft();
+          closeDayEntryModal();
+        }
+        showToast("Đã lưu báo cáo ngày trên thiết bị. Đang chờ đồng bộ.");
+      }
       try {
         const { error } = await supabase
           .from('daily_reports')
@@ -39570,10 +39894,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         _lastKnownReportUpdatedAt = Math.max(_lastKnownReportUpdatedAt || 0, Date.now());
         registerReportMonthIfNew(curDate);
 
-        finishProgressHud(isLeaveReport ? "Đã xác nhận báo cáo thành công!" : "Đã lưu thành công!", () => {
+        const onCloudConfirmed = () => {
           if (!isSameSubmitSession()) return;
-          clearLocalDraft();
-          updateSyncStatusUI('synced');
+          if (!locallySaved && isSameDayForm()) {
+            clearLocalDraft();
+            updateSyncStatusUI('synced');
+            closeDayEntryModal();
+          }
           if (isLeaveReport && leaveSymbolFound) {
             showToast(`Đã xác nhận báo cáo ngày nghỉ (${leaveSymbolFound.code} - ${leaveSymbolFound.title}) thành công!`);
           } else if (isLeaveReport) {
@@ -39581,7 +39908,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           } else {
             showToast("Đã xác nhận và lưu báo cáo thành công!");
           }
-          closeDayEntryModal();
           // CẬP NHẬT TỨC THÌ TIẾN ĐỘ BÁO CÁO VÀ THI ĐUA ĐỂ KỊP THEO DÕI
           refreshReportingProgressRealtime();
           // BẮN BROADCAST ĐỒNG BỘ REALTIME TỚI TẤT CẢ CÁC TÀI KHOẢN KHÁC ĐANG MỞ
@@ -39590,12 +39916,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             targetMonth: targetMonth,
             senderName: currentUser ? (currentUser.fullName || currentUser.full_name || currentUser.username) : 'Nhân sự'
           });
-        }, 80, submitHudOwnerId);
+        };
+        if (locallySaved) onCloudConfirmed();
+        else finishProgressHud(isLeaveReport ? "Đã xác nhận báo cáo thành công!" : "Đã lưu thành công!", onCloudConfirmed, 80, submitHudOwnerId);
       } catch (err) {
-        hideProgressHud(100, submitHudOwnerId);
+        if (!locallySaved) hideProgressHud(100, submitHudOwnerId);
         if (!isSameSubmitSession()) return;
-        updateSyncStatusUI('draft');
-        showToast("Lỗi lưu trữ dữ liệu: " + err.message, true);
+        if (!locallySaved && isSameDayForm()) updateSyncStatusUI('unsaved');
+        _matrixSaveError(locallySaved, err);
       }
     }
 
@@ -45767,7 +46095,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!user) return { items: [] };
       const key = getPersonalOutgoingStorageKey(user);
       try {
-        const raw = localStorage.getItem(key);
+        const raw = dvkhStore.getItem(key);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.items)) {
@@ -45785,7 +46113,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const key = getPersonalOutgoingStorageKey(user);
       try {
         const payload = { items: Array.isArray(data?.items) ? data.items : [] };
-        localStorage.setItem(key, JSON.stringify(payload));
+        return dvkhStore.setItem(key, JSON.stringify(payload));
       } catch (e) {
         console.warn('Lỗi ghi dữ liệu công việc đã giao:', e);
       }
@@ -45799,7 +46127,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function getPendingDelegationIntents(user = currentUser) {
       if (!user) return [];
       try {
-        const raw = localStorage.getItem(getPendingDelegationIntentsKey(user));
+        const raw = dvkhStore.getItem(getPendingDelegationIntentsKey(user));
         const arr = raw ? JSON.parse(raw) : [];
         return Array.isArray(arr) ? arr : [];
       } catch (e) { return []; }
@@ -45808,7 +46136,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function savePendingDelegationIntents(list, user = currentUser) {
       if (!user) return;
       try {
-        localStorage.setItem(getPendingDelegationIntentsKey(user), JSON.stringify(Array.isArray(list) ? list : []));
+        return dvkhStore.setItem(getPendingDelegationIntentsKey(user), JSON.stringify(Array.isArray(list) ? list : []));
       } catch (e) { }
     }
 
@@ -46426,7 +46754,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function getPersonalTaskPendingDeleteIds(user = currentUser) {
       try {
-        const raw = localStorage.getItem(getPersonalTaskPendingDeletesKey(user));
+        const raw = dvkhStore.getItem(getPersonalTaskPendingDeletesKey(user));
         const parsed = raw ? JSON.parse(raw) : [];
         return Array.isArray(parsed) ? parsed.map(x => String(x)).filter(Boolean) : [];
       } catch (e) {
@@ -46438,8 +46766,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       try {
         const unique = Array.from(new Set((ids || []).map(x => String(x)).filter(Boolean)));
         const key = getPersonalTaskPendingDeletesKey(user);
-        if (unique.length === 0) localStorage.removeItem(key);
-        else localStorage.setItem(key, JSON.stringify(unique));
+        return unique.length === 0 ? dvkhStore.removeItem(key) : dvkhStore.setItem(key, JSON.stringify(unique));
       } catch (e) { }
     }
 
@@ -46449,64 +46776,157 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const idStr = String(itemId);
       if (!list.includes(idStr)) {
         list.push(idStr);
-        savePersonalTaskPendingDeleteIds(list, user);
+        return savePersonalTaskPendingDeleteIds(list, user);
       }
+      return dvkhStore.flush(getPersonalTaskPendingDeletesKey(user));
     }
 
     function removePersonalTaskPendingDeleteId(itemId, user = currentUser) {
       if (!itemId || !user) return;
       const idStr = String(itemId);
       const list = getPersonalTaskPendingDeleteIds(user).filter(x => x !== idStr);
-      savePersonalTaskPendingDeleteIds(list, user);
+      return savePersonalTaskPendingDeleteIds(list, user);
     }
 
-    function setPersonalTaskOfflineDirtyFlag(itemId, user, isDirty, expectedUpdatedAt) {
-      if (!itemId || !user) return;
-      try {
-        const ws = getPersonalWorkspaceData(user);
-        const list = Array.isArray(ws.items) ? ws.items : [];
-        const target = list.find(it => it && String(it.id) === String(itemId));
-        if (!target) return;
-        if (isDirty) {
-          target._offlineDirty = true;
-        } else {
-          if (expectedUpdatedAt && target.updatedAt && String(target.updatedAt) !== String(expectedUpdatedAt)) {
-            return;
-          }
-          delete target._offlineDirty;
+    // V370: each user's workspace snapshot carries its own dirty rows; deletions
+    // and delegated CAS operations have independent durable queues.
+    const _pwSendingIntents = new Set();
+    let _pwRetryTimer = null;
+    let _pwRetryDelay = 15000;
+
+    function hasPendingNotebookChanges(user) {
+      return Boolean(user && (getPersonalTaskPendingDeleteIds(user).length ||
+        getPendingDelegationIntents(user).some(intent => !intent.blocked) ||
+        getPersonalWorkspaceData(user).items.some(it => it._offlineDirty && !isDelegatedTaskItem(it))));
+    }
+
+    function retryPendingNotebookChanges(immediate = false) {
+      if (immediate) {
+        clearTimeout(_pwRetryTimer);
+        _pwRetryTimer = null;
+        _pwRetryDelay = 15000;
+      }
+      if (!currentUser || _pwRetryTimer || !supabase || navigator.onLine === false) return;
+      _pwRetryTimer = setTimeout(async () => {
+        _pwRetryTimer = null;
+        if (!currentUser || !supabase || navigator.onLine === false || !hasPendingNotebookChanges(currentUser)) {
+          _pwRetryDelay = 15000;
+          return;
         }
-        savePersonalWorkspaceData(ws, user);
-      } catch (e) { }
+        _pwRetryDelay = Math.min(120000, _pwRetryDelay * 2);
+        await fetchPersonalTasksFromSupabase(true);
+        if (hasPendingNotebookChanges(currentUser)) retryPendingNotebookChanges();
+        else _pwRetryDelay = 15000;
+      }, immediate ? 100 : _pwRetryDelay);
+    }
+
+    window.addEventListener('online', () => retryPendingNotebookChanges(true));
+
+    let _pwExternalRefresh = null;
+    dvkhStore.onChange(({ key }) => {
+      if (!currentUser || (key !== getPersonalWorkspaceStorageKey() && key !== getPersonalOutgoingStorageKey())) return;
+      clearTimeout(_pwExternalRefresh);
+      _pwExternalRefresh = setTimeout(() => {
+        if (!currentUser) return;
+        const page = document.getElementById('personalWorkspacePageView');
+        if (page && !page.classList.contains('hidden')) renderPersonalWorkspaceUI();
+        updatePersonalWorkspaceEntryCardStats();
+      }, 90);
+    });
+
+    function isCurrentNotebookRow(row, workspace, user) {
+      const latest = workspace.get(String(row.id));
+      return !!latest && JSON.stringify(toSupabaseTaskRow(latest, user)) === JSON.stringify(row);
+    }
+
+    function dropNotebookIntent(intent, owner) {
+      // Keep operations appended by other writes while this one was in flight.
+      const key = intent.id || JSON.stringify(intent);
+      return savePendingDelegationIntents(getPendingDelegationIntents(owner)
+        .filter(it => (it.id || JSON.stringify(it)) !== key), owner);
+    }
+
+    async function stageNotebookIntent(intent, optimisticRow, send) {
+      const owner = currentUser;
+      const epoch = _authSessionEpoch;
+      const sameSession = () => currentUser === owner && _authSessionEpoch === epoch;
+      const queue = getPendingDelegationIntents(owner);
+      const earlier = queue.some(i => i.taskId === intent.taskId && !i.blocked);
+      intent.id = generateDelegationToken(16);
+      _pwSendingIntents.add(intent.id);
+      try {
+        const stored = await savePendingDelegationIntents([...queue, intent], owner);
+        if (!sameSession()) return { ok: false, reason: 'auth' };
+        let result = { ok: false, reason: 'network' };
+        if (!earlier && supabase && pwCloudAvailable !== false && navigator.onLine !== false) {
+          result = await send();
+        }
+        if (result.ok || result.reason !== 'network') {
+          await dropNotebookIntent(intent, owner);
+          return sameSession() ? result : { ok: false, reason: 'auth' };
+        }
+        if (!stored) {
+          await dropNotebookIntent(intent, owner);
+          return { ok: false, reason: 'storage', error: 'Không lưu được giao việc trên máy hoặc máy chủ. Hãy giữ nội dung và thử lại.' };
+        }
+        if (!sameSession()) return { ok: false, reason: 'auth' };
+        const optimistic = fromSupabaseTaskRow(optimisticRow);
+        applyDelegatedItemToParticipantStore(optimistic, owner);
+        retryPendingNotebookChanges();
+        return { ok: true, queuedOffline: true, item: optimistic };
+      } finally {
+        _pwSendingIntents.delete(intent.id);
+      }
     }
 
     async function replayPendingDelegationIntentsForUser(user = currentUser) {
       if (!supabase || !user || pwCloudAvailable === false) return;
+      const epoch = _authSessionEpoch;
+      const sameSession = () => currentUser === user && _authSessionEpoch === epoch;
       const intents = getPendingDelegationIntents(user);
-      if (!intents.length) return;
-      const remaining = [];
+      const waiting = new Set();
       for (const intent of intents) {
-        if (!intent || !intent.taskId) continue;
+        if (!sameSession()) return;
+        if (!intent || !intent.taskId || intent.blocked || waiting.has(intent.taskId)) continue;
+        const key = intent.id || JSON.stringify(intent);
+        if (_pwSendingIntents.has(key)) { waiting.add(intent.taskId); continue; }
+        _pwSendingIntents.add(key);
         try {
           if (intent.operation === 'create' && intent.row) {
-            const { data: existing } = await supabase.from('personal_tasks').select('id').eq('id', intent.taskId).limit(1);
-            if (Array.isArray(existing) && existing.length === 1) {
+            const { data: existing, error: readError } = await supabase.from('personal_tasks').select('id').eq('id', intent.taskId).limit(1);
+            if (!sameSession()) return;
+            if (readError || !Array.isArray(existing)) throw readError;
+            if (!existing.length) {
+              const { error } = await supabase.from('personal_tasks').insert([intent.row]).select(PERSONAL_TASKS_COLUMNS);
+              if (error) throw error;
+            }
+          } else if (intent.domain && intent.fieldDelta) {
+            const res = await mutatePersonalAssignmentCAS(intent.taskId, intent.domain, intent.fieldDelta, {
+              skipQueueOnNetworkError: true, baseItem: intent.baseItem, nextToken: intent.nextToken
+            });
+            if (!sameSession()) return;
+            if (!res.ok) {
+              if (res.reason === 'network') throw res.error;
+              // Keep conflicting unsent input, never repeatedly overwrite a newer server revision.
+              const current = getPendingDelegationIntents(user);
+              const pending = current.find(it => (it.id || JSON.stringify(it)) === key);
+              if (pending) {
+                pending.blocked = res.reason || 'conflict';
+                await savePendingDelegationIntents(current, user);
+                if (sameSession()) showToast(res.error || 'Giao việc cần kiểm tra lại trước khi đồng bộ.', true);
+              }
+              waiting.add(intent.taskId);
               continue;
             }
-            const { error } = await supabase.from('personal_tasks').insert([intent.row]).select(PERSONAL_TASKS_COLUMNS);
-            if (error) throw error;
-          } else if (intent.domain && intent.fieldDelta) {
-            const res = await mutatePersonalAssignmentCAS(intent.taskId, intent.domain, intent.fieldDelta, { skipQueueOnNetworkError: true, silentSuccess: true });
-            if (!res.ok && res.reason === 'network') {
-              remaining.push(intent);
-            }
-          }
+          } else continue;
+          await dropNotebookIntent(intent, user);
         } catch (err) {
-          if (String(err?.message || '').toLowerCase().includes('network') || String(err?.message || '').toLowerCase().includes('fetch')) {
-            remaining.push(intent);
-          }
+          waiting.add(intent.taskId);
+          if (sameSession()) retryPendingNotebookChanges();
+        } finally {
+          _pwSendingIntents.delete(key);
         }
       }
-      savePendingDelegationIntents(remaining, user);
     }
 
     let _pwActiveNonSilentFetchGen = 0;
@@ -46533,8 +46953,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (pendingDeletes.length > 0) {
           for (const delId of pendingDeletes) {
             try {
-              const { error } = await supabase.from('personal_tasks').delete().eq('id', delId);
-              if (!error) removePersonalTaskPendingDeleteId(delId, { id: reqUserId, username: reqUserName });
+              await deletePersonalTaskFromSupabase(delId);
             } catch (e) { }
             if (!isSameSession()) return false;
           }
@@ -46576,11 +46995,16 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           const validOutgoing = outgoingResult.rows
             .map(fromSupabaseTaskRow)
             .filter(it => it && isDelegatedOutgoingTask(it, currentUser));
-          savePersonalOutgoingDelegationsData({ items: validOutgoing }, currentUser);
+          const byId = new Map(validOutgoing.map(it => [it.id, it]));
+          const outstanding = new Set(getPendingDelegationIntents(currentUser).filter(it => !it.blocked).map(it => it.taskId));
+          getPersonalOutgoingDelegationsData(currentUser).items.forEach(it => {
+            if (outstanding.has(it.id) || (_pwLocalTaskMutationAt.get(String(it.id)) || 0) >= fetchStartedAt) byId.set(it.id, it);
+          });
+          savePersonalOutgoingDelegationsData({ items: [...byId.values()] }, currentUser);
         }
 
         if (Array.isArray(data)) {
-          const pendingQueue = new Set(getPendingDelegationIntents(currentUser).map(x => String(x.taskId)));
+          const pendingQueue = new Set(getPendingDelegationIntents(currentUser).filter(x => !x.blocked).map(x => String(x.taskId)));
           const pendingDeleteSet = new Set(getPersonalTaskPendingDeleteIds(currentUser).map(String));
           const _sysCfgId = (typeof LOGIN_THEME_SENTINEL_ID !== 'undefined') ? LOGIN_THEME_SENTINEL_ID : '__sys_config_login_theme__';
           const cloudItems = data
@@ -46618,6 +47042,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
             // DÒNG GIAO VIỆC (pwa1.): Tuyệt đối không đưa vào luồng bulk upsert / không tái sinh bản cũ ở local nếu không nằm trong hàng đợi offline
             if (isDelegatedTaskItem(li)) {
+              if (pendingQueue.has(idStr)) mergedMap.set(li.id, li);
               if (mergedMap.has(li.id)) {
                 const ci = mergedMap.get(li.id);
                 if (li.isReported) ci.isReported = true;
@@ -46685,7 +47110,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                     mergedMap.set(copyId, conflictItem);
                     itemsToSyncToCloud.push(conflictItem);
                   }
-                  try { setPersonalTaskOfflineDirtyFlag(String(li.id), currentUser, false); } catch (e) { }
+
                 } else {
                   mergedMap.set(li.id, li);
                   itemsToSyncToCloud.push(li);
@@ -46694,19 +47119,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             }
           });
 
-          if (itemsToSyncToCloud.length > 0 && supabase) {
-            const safeOrdinaryItems = itemsToSyncToCloud.filter(u => !isDelegatedTaskItem(u));
-            if (safeOrdinaryItems.length > 0) {
-              savePersonalTasksBatchToSupabase(safeOrdinaryItems);
-            }
-          }
-
           localData.items = Array.from(mergedMap.values());
           if (typeof syncReportTransferStatusForPersonalTasks === 'function') {
             syncReportTransferStatusForPersonalTasks(localData.items, currentUser);
           }
           const key = getPersonalWorkspaceStorageKey(currentUser);
-          localStorage.setItem(key, JSON.stringify(localData));
+          dvkhStore.setItem(key, JSON.stringify(localData));
+          if (itemsToSyncToCloud.length) savePersonalTasksBatchToSupabase(itemsToSyncToCloud);
 
           if (typeof syncPersonalTasksIntoSharedReports === 'function') {
             syncPersonalTasksIntoSharedReports(true);
@@ -46743,6 +47162,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         console.warn("Chưa kết nối bảng Supabase personal_tasks:", e);
         return false;
       } finally {
+        if (isSameSession() && hasPendingNotebookChanges(currentUser)) retryPendingNotebookChanges();
         if (_pwActiveNonSilentFetchGen === reqGen && _pwActiveNonSilentFetchEpoch === reqEpoch) {
           _pwActiveNonSilentFetchGen = 0;
         }
@@ -46750,171 +47170,103 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     async function savePersonalTaskToSupabase(item) {
-      if (!currentUser) return { ok: false, reason: 'auth' };
-      if (!item || typeof item !== 'object' || isDelegatedTaskItem(item) || isDelegatedTaskId(item.id)) return { ok: false, reason: 'delegated' };
-      const idStr = String(item.id || '');
-      if (!idStr) return { ok: false, reason: 'invalid_id' };
-      const targetUser = {
-        id: currentUser.id,
-        username: currentUser.username,
-        fullName: currentUser.fullName || currentUser.full_name || '',
-        department: currentUser.department || ''
-      };
-      markPersonalTaskLocalMutation(idStr);
-
-      if (!supabase || pwCloudAvailable === false) {
-        item._offlineDirty = true;
-        setPersonalTaskOfflineDirtyFlag(idStr, targetUser, true, item.updatedAt);
-        return { ok: false, offline: true };
-      }
-
-      adjustPersonalTaskInFlightSave(idStr, 1);
-      const prevChain = _pwTaskSaveQueue.get(idStr) || Promise.resolve();
-      const runSave = prevChain.catch(() => { }).then(async () => {
-        try {
-          if (!supabase || pwCloudAvailable === false) {
-            setPersonalTaskOfflineDirtyFlag(idStr, targetUser, true, item.updatedAt);
-            return { ok: false, offline: true };
-          }
-          // Đọc lại bản mới nhất từ localStorage để các lần bấm liên tiếp không ghi đè ngược trạng thái cũ
-          let latestItem = item;
-          try {
-            const ws = getPersonalWorkspaceData(targetUser);
-            const found = (ws && Array.isArray(ws.items)) ? ws.items.find(x => x && String(x.id) === idStr) : null;
-            if (found && !isDelegatedTaskItem(found)) latestItem = found;
-          } catch (e) { }
-
-          const expectedUpdatedAt = latestItem.updatedAt || new Date().toISOString();
-          latestItem.updatedAt = expectedUpdatedAt;
-          const row = toSupabaseTaskRow(latestItem, targetUser);
-          const { error } = await supabase.from('personal_tasks').upsert(row);
-          if (error) {
-            latestItem._offlineDirty = true;
-            setPersonalTaskOfflineDirtyFlag(idStr, targetUser, true, expectedUpdatedAt);
-            return { ok: false, error };
-          }
-          markPersonalTaskLocalMutation(idStr);
-          delete latestItem._offlineDirty;
-          setPersonalTaskOfflineDirtyFlag(idStr, targetUser, false, expectedUpdatedAt);
-          pwCloudAvailable = true;
-          updateCloudSyncBadge(true);
-          return { ok: true };
-        } catch (e) {
-          setPersonalTaskOfflineDirtyFlag(idStr, targetUser, true, item.updatedAt);
-          return { ok: false, error: e };
-        } finally {
-          adjustPersonalTaskInFlightSave(idStr, -1);
-        }
-      });
-
-      _pwTaskSaveQueue.set(idStr, runSave);
-      runSave.finally(() => {
-        if (_pwTaskSaveQueue.get(idStr) === runSave) _pwTaskSaveQueue.delete(idStr);
-      });
-      return runSave;
+      if (!item || !item.id || isDelegatedTaskItem(item) || isDelegatedTaskId(item.id)) return { ok: false, reason: 'delegated' };
+      return savePersonalTasksBatchToSupabase([item]);
     }
 
     async function savePersonalTasksBatchToSupabase(items) {
-      if (!currentUser || !Array.isArray(items) || items.length === 0) return { ok: true, count: 0 };
-      const ordinary = items.filter(it => it && typeof it === 'object' && it.id && !isDelegatedTaskItem(it) && !isDelegatedTaskId(it.id));
-      if (ordinary.length === 0) return { ok: true, count: 0 };
-      if (ordinary.length === 1) return savePersonalTaskToSupabase(ordinary[0]);
-
-      const targetUser = {
-        id: currentUser.id,
-        username: currentUser.username,
-        fullName: currentUser.fullName || currentUser.full_name || '',
-        department: currentUser.department || ''
-      };
-      const idList = Array.from(new Set(ordinary.map(it => String(it.id))));
-      const itemById = new Map(ordinary.map(it => [String(it.id), it]));
-      idList.forEach(idStr => markPersonalTaskLocalMutation(idStr));
-
-      if (!supabase || pwCloudAvailable === false) {
-        idList.forEach(idStr => {
-          const it = itemById.get(idStr);
-          if (it) {
-            it._offlineDirty = true;
-            setPersonalTaskOfflineDirtyFlag(idStr, targetUser, true, it.updatedAt);
-          }
-        });
-        return { ok: false, offline: true };
-      }
-
-      const prevPromises = idList.map(idStr => (_pwTaskSaveQueue.get(idStr) || Promise.resolve()).catch(() => { }));
-      idList.forEach(idStr => adjustPersonalTaskInFlightSave(idStr, 1));
-
-      const runBatch = Promise.all(prevPromises).then(async () => {
+      if (!currentUser || !Array.isArray(items)) return { ok: false, reason: 'auth' };
+      const user = currentUser;
+      const epoch = _authSessionEpoch;
+      const sameSession = () => currentUser === user && _authSessionEpoch === epoch;
+      const ids = [...new Set(items.filter(it => it && it.id && !isDelegatedTaskItem(it) && !isDelegatedTaskId(it.id))
+        .map(it => String(it.id)))];
+      if (!ids.length) return { ok: true, count: 0 };
+      const key = getPersonalWorkspaceStorageKey(user);
+      const before = ids.map(id => _pwTaskSaveQueue.get(id) || Promise.resolve());
+      ids.forEach(id => {
+        markPersonalTaskLocalMutation(id);
+        adjustPersonalTaskInFlightSave(id, 1);
+      });
+      const run = Promise.allSettled(before).then(async () => {
+        let local = false;
         try {
-          if (!supabase || pwCloudAvailable === false) {
-            idList.forEach(idStr => {
-              const it = itemById.get(idStr);
-              setPersonalTaskOfflineDirtyFlag(idStr, targetUser, true, it ? it.updatedAt : undefined);
-            });
-            return { ok: false, offline: true };
-          }
-          const ws = getPersonalWorkspaceData(targetUser);
-          const wsMap = new Map((ws && Array.isArray(ws.items) ? ws.items : []).filter(Boolean).map(x => [String(x.id), x]));
-          const latestList = idList.map(idStr => {
-            const fresh = wsMap.get(idStr);
-            const chosen = (fresh && !isDelegatedTaskItem(fresh)) ? fresh : itemById.get(idStr);
-            if (!chosen) return null;
-            if (!chosen.updatedAt) chosen.updatedAt = new Date().toISOString();
-            return chosen;
-          }).filter(Boolean);
-
-          if (latestList.length === 0) return { ok: true, count: 0 };
-          const rows = latestList.map(it => toSupabaseTaskRow(it, targetUser));
-          const { error } = await supabase.from('personal_tasks').upsert(rows);
-          if (error) {
-            latestList.forEach(it => {
-              it._offlineDirty = true;
-              setPersonalTaskOfflineDirtyFlag(it.id, targetUser, true, it.updatedAt);
-            });
-            return { ok: false, error };
-          }
-          latestList.forEach(it => {
-            markPersonalTaskLocalMutation(it.id);
+          // The modal or batch action already staged its dirty rows synchronously.
+          // Snapshot before awaiting flush so later edits have their own commit barrier.
+          const deleting = new Set(getPersonalTaskPendingDeleteIds(user));
+          const byId = new Map(getPersonalWorkspaceData(user).items.map(it => [String(it.id), it]));
+          const latest = ids.map(id => byId.get(id)).filter(it => it && it._offlineDirty &&
+            !isDelegatedTaskItem(it) && !deleting.has(String(it.id)));
+          if (!latest.length) return { ok: true, count: 0 };
+          let rows = latest.map(it => toSupabaseTaskRow(it, user));
+          local = await dvkhStore.flush(key);
+          if (!sameSession()) return { ok: false, local, reason: 'auth' };
+          // A cross-tab merge or a second click during the transaction may have superseded these edits.
+          const after = new Map(getPersonalWorkspaceData(user).items.map(it => [String(it.id), it]));
+          const pendingDelete = new Set(getPersonalTaskPendingDeleteIds(user));
+          rows = rows.filter(row => !pendingDelete.has(String(row.id)) && isCurrentNotebookRow(row, after, user));
+          if (!rows.length) return { ok: false, reason: 'superseded' };
+          if (!supabase || pwCloudAvailable === false || navigator.onLine === false) throw new Error('offline');
+          const { error } = await supabase.from('personal_tasks').upsert(rows.length === 1 ? rows[0] : rows);
+          if (error) throw error;
+          const ws = getPersonalWorkspaceData(user);
+          const sent = new Map(rows.map(row => [String(row.id), JSON.stringify(row)]));
+          let changed = false;
+          for (const it of ws.items) {
+            const id = String(it.id);
+            if (!sent.has(id) || !it._offlineDirty || isDelegatedTaskItem(it)) continue;
+            // A delayed acknowledgement must never clear a concurrent edit, even in the same millisecond.
+            if (sent.get(id) !== JSON.stringify(toSupabaseTaskRow(it, user))) continue;
             delete it._offlineDirty;
-            setPersonalTaskOfflineDirtyFlag(it.id, targetUser, false, it.updatedAt);
-          });
-          pwCloudAvailable = true;
-          updateCloudSyncBadge(true);
-          return { ok: true, count: latestList.length };
-        } catch (e) {
-          idList.forEach(idStr => {
-            const it = itemById.get(idStr);
-            setPersonalTaskOfflineDirtyFlag(idStr, targetUser, true, it ? it.updatedAt : undefined);
-          });
-          return { ok: false, error: e };
+            markPersonalTaskLocalMutation(id);
+            changed = true;
+          }
+          if (changed) dvkhStore.setItem(key, JSON.stringify(ws));
+          if (sameSession()) {
+            pwCloudAvailable = true;
+            updateCloudSyncBadge(true);
+          }
+          return { ok: true, count: rows.length, local };
+        } catch (error) {
+          if (sameSession()) {
+            retryPendingNotebookChanges();
+            if (!local) showToast('Chưa lưu được thay đổi Sổ tay. Giữ trang này mở và thử lưu lại.', true);
+          }
+          return { ok: false, error, offline: true, local };
         } finally {
-          idList.forEach(idStr => adjustPersonalTaskInFlightSave(idStr, -1));
+          ids.forEach(id => {
+            adjustPersonalTaskInFlightSave(id, -1);
+            if (_pwTaskSaveQueue.get(id) === run) _pwTaskSaveQueue.delete(id);
+          });
         }
       });
-
-      idList.forEach(idStr => {
-        _pwTaskSaveQueue.set(idStr, runBatch);
-        runBatch.finally(() => {
-          if (_pwTaskSaveQueue.get(idStr) === runBatch) _pwTaskSaveQueue.delete(idStr);
-        });
-      });
-      return runBatch;
+      ids.forEach(id => _pwTaskSaveQueue.set(id, run));
+      return run;
     }
 
     async function deletePersonalTaskFromSupabase(itemId) {
       if (!currentUser || !itemId || isDelegatedTaskId(itemId)) return { ok: false };
-      const targetUser = { id: currentUser.id, username: currentUser.username };
-      addPersonalTaskPendingDeleteId(itemId, targetUser);
-      if (!supabase || pwCloudAvailable === false) return { ok: false, offline: true };
+      const user = currentUser;
+      const epoch = _authSessionEpoch;
+      const id = String(itemId);
+      const sameSession = () => currentUser === user && _authSessionEpoch === epoch;
+      const local = await addPersonalTaskPendingDeleteId(id, user);
       try {
-        const { error } = await supabase.from('personal_tasks').delete().eq('id', itemId);
-        if (!error) {
-          removePersonalTaskPendingDeleteId(itemId, targetUser);
-          return { ok: true };
-        }
-        return { ok: false, error };
-      } catch (e) {
-        return { ok: false, error: e };
+        // Any already-sent write must finish before deleting the same row.
+        await _pwTaskSaveQueue.get(id);
+        if (!sameSession() || !supabase || pwCloudAvailable === false || navigator.onLine === false) throw new Error('offline');
+        const { error } = await supabase.from('personal_tasks').delete().eq('id', id);
+        if (error) throw error;
+        const ws = getPersonalWorkspaceData(user);
+        ws.items = ws.items.filter(it => String(it.id) !== id);
+        const persisted = await dvkhStore.setItem(getPersonalWorkspaceStorageKey(user), JSON.stringify(ws));
+        // If a previously dirty snapshot remains on disk, retain the tombstone until it is safely replaced.
+        if (persisted || !local) await removePersonalTaskPendingDeleteId(id, user);
+        else if (sameSession()) retryPendingNotebookChanges();
+        return { ok: true };
+      } catch (error) {
+        if (sameSession() && local) retryPendingNotebookChanges();
+        return { ok: false, error, local };
       }
     }
 
@@ -46944,6 +47296,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function applyDelegatedItemToParticipantStore(item, targetUser = currentUser) {
       if (!item || !targetUser) return;
+      markPersonalTaskLocalMutation(item.id);
       if (isDelegatedOutgoingTask(item, targetUser)) {
         const outData = getPersonalOutgoingDelegationsData(targetUser);
         const list = outData.items || [];
@@ -47085,12 +47438,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         return { ok: false, error: 'Vui lòng nhập tiêu đề công việc!' };
       }
 
+      const owner = currentUser;
+      const epoch = _authSessionEpoch;
       const freshActor = (await fetchFreshDelegationUser(currentUser.id)) || currentUser;
       if (!canDelegatePersonalTasks(freshActor)) {
         return { ok: false, error: 'Tài khoản hiện tại không còn quyền giao việc.' };
       }
       const recipient = (await fetchFreshDelegationUser(payload?.recipientUserId)) ||
         getEligibleDelegationRecipients(freshActor, payload?.customUsers).find(u => String(u.id) === String(payload?.recipientUserId));
+      if (owner !== currentUser || epoch !== _authSessionEpoch) return { ok: false, reason: 'auth' };
       if (!canDelegatePersonalTaskToUser(recipient, freshActor)) {
         return { ok: false, error: 'Không thể giao việc cho nhân sự này theo phân cấp quyền hạn.' };
       }
@@ -47156,10 +47512,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         updated_at: nowIso
       };
 
-      if (supabase && pwCloudAvailable !== false) {
+      return stageNotebookIntent({ taskId, operation: 'create', row: dbRow }, dbRow, async () => {
         try {
           const { data, error } = await supabase.from('personal_tasks').insert([dbRow]).select(PERSONAL_TASKS_COLUMNS);
           if (error) throw error;
+          if (owner !== currentUser || epoch !== _authSessionEpoch) return { ok: true };
           const committedRow = (Array.isArray(data) && data.length > 0) ? data[0] : dbRow;
           const normalized = fromSupabaseTaskRow(committedRow);
           applyDelegatedItemToParticipantStore(normalized, currentUser);
@@ -47180,26 +47537,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         } catch (err) {
           const msg = String(err?.message || '').toLowerCase();
           if (msg.includes('network') || msg.includes('failed to fetch') || err?.name === 'TypeError') {
-            const intents = getPendingDelegationIntents(currentUser);
-            intents.push({ taskId, operation: 'create', row: dbRow });
-            savePendingDelegationIntents(intents, currentUser);
-            const optimistic = fromSupabaseTaskRow(dbRow);
-            applyDelegatedItemToParticipantStore(optimistic, currentUser);
-            return { ok: true, queuedOffline: true, item: optimistic };
+            return { ok: false, reason: 'network' };
           }
           return { ok: false, error: err.message || 'Không thể tạo công việc giao lên Supabase.' };
         }
-      }
-
-      // Chế độ offline / kiểm thử cục bộ khi chưa kết nối Supabase
-      const localItem = fromSupabaseTaskRow(dbRow);
-      applyDelegatedItemToParticipantStore(localItem, currentUser);
-      applyDelegatedItemToParticipantStore(localItem, recipient);
-      return { ok: true, localOnly: true, item: localItem };
+      });
     }
 
     async function mutatePersonalAssignmentCAS(taskId, domain, fieldDelta = {}, opts = {}) {
       if (!currentUser || !taskId) return { ok: false, reason: 'auth' };
+      const owner = currentUser;
+      const epoch = _authSessionEpoch;
       let baseItem = opts.baseItem || findDelegatedItemInStores(taskId, currentUser);
       if (!baseItem) return { ok: false, reason: 'not_found', error: 'Không tìm thấy công việc được giao.' };
       if (!isDelegatedTaskItem(baseItem) || baseItem.delegationCorrupt || !baseItem.delegation) {
@@ -47211,7 +47559,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (!baseToken || !/^[0-9a-f]{32}$/.test(baseToken)) {
           return { ok: false, reason: 'corrupt', error: 'Thiếu token phiên bản đồng bộ giao việc.' };
         }
-        const nextToken = generateDelegationToken(16);
+        const nextToken = opts.nextToken || generateDelegationToken(16);
         let built;
         try {
           built = buildDelegatedDomainPatchAndMeta(baseItem, domain, fieldDelta, currentUser, nextToken);
@@ -47219,22 +47567,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           return { ok: false, reason: 'forbidden', error: permErr.message };
         }
 
-        if (!supabase || pwCloudAvailable === false) {
-          const nextRow = {
-            ...toSupabaseTaskRow(baseItem, currentUser),
-            ...built.patch,
-            feedback_response: built.patch.feedback_response
-          };
-          const updatedLocal = fromSupabaseTaskRow(nextRow);
-          applyDelegatedItemToParticipantStore(updatedLocal, currentUser);
-          if (isDelegatedOutgoingTask(updatedLocal, currentUser)) {
-            applyDelegatedItemToParticipantStore(updatedLocal, { id: updatedLocal.userId, username: updatedLocal.username });
-          } else if (updatedLocal.delegation?.assigner?.id) {
-            applyDelegatedItemToParticipantStore(updatedLocal, { id: updatedLocal.delegation.assigner.id, username: updatedLocal.delegation.assigner.username });
-          }
-          return { ok: true, localOnly: true, item: updatedLocal };
+        if (!opts.skipQueueOnNetworkError) {
+          const intent = { taskId, operation: 'patch', domain, fieldDelta, baseItem, nextToken };
+          const optimistic = { ...toSupabaseTaskRow(baseItem, owner), ...built.patch };
+          return stageNotebookIntent(intent, optimistic, () => mutatePersonalAssignmentCAS(taskId, domain, fieldDelta,
+            { ...opts, baseItem, nextToken, skipQueueOnNetworkError: true }));
         }
-
+        if (!supabase || pwCloudAvailable === false) return { ok: false, reason: 'network' };
         try {
           const { data, error } = await supabase
             .from('personal_tasks')
@@ -47245,6 +47584,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             .select('*');
 
           if (error) throw error;
+          if (owner !== currentUser || epoch !== _authSessionEpoch) return { ok: false, reason: 'network' };
 
           if (Array.isArray(data) && data.length === 1) {
             const committed = fromSupabaseTaskRow(data[0]);
@@ -47272,6 +47612,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             .eq('id', baseItem.id)
             .limit(1);
           if (refetchErr) throw refetchErr;
+          if (owner !== currentUser || epoch !== _authSessionEpoch) return { ok: false, reason: 'network' };
           if (!Array.isArray(refetchedRows) || refetchedRows.length !== 1) {
             return { ok: false, reason: 'not_found', error: 'Công việc không còn tồn tại trên hệ thống.' };
           }
@@ -47280,6 +47621,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             return { ok: false, reason: 'corrupt', error: 'Dữ liệu giao việc mới nhất không hợp lệ.' };
           }
           applyDelegatedItemToParticipantStore(latest, currentUser);
+          if (latest.delegationToken === nextToken) return { ok: true, item: latest };
 
           if (latest.delegation.lifecycle === 'cancelled' && domain !== 'ack') {
             return { ok: false, reason: 'cancelled', latest, error: 'Công việc này đã được người giao hủy bỏ.' };
@@ -47301,16 +47643,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           };
         } catch (err) {
           const msg = String(err?.message || '').toLowerCase();
-          if (!opts.skipQueueOnNetworkError && (msg.includes('network') || msg.includes('failed to fetch') || err?.name === 'TypeError')) {
-            const nextRow = { ...toSupabaseTaskRow(baseItem, currentUser), ...built.patch };
-            const optimistic = fromSupabaseTaskRow(nextRow);
-            applyDelegatedItemToParticipantStore(optimistic, currentUser);
-            const intents = getPendingDelegationIntents(currentUser);
-            intents.push({ taskId: baseItem.id, operation: 'patch', domain, fieldDelta });
-            savePendingDelegationIntents(intents, currentUser);
-            return { ok: true, queuedOffline: true, item: optimistic };
-          }
-          return { ok: false, reason: 'network', error: err.message || 'Lỗi đồng bộ dữ liệu giao việc.' };
+          const network = msg.includes('network') || msg.includes('fetch') || err?.name === 'TypeError';
+          return { ok: false, reason: network ? 'network' : 'rejected', error: err.message || 'Lỗi đồng bộ dữ liệu giao việc.' };
         }
       }
 
@@ -47450,7 +47784,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     const LEADERSHIP_REPORT_PENDING_KEY = 'ops_leadership_report_pending_writes_v1';
     const _leadershipReportWriteInFlight = new Map();
-    const _leadershipReportDeleteContexts = new Map();
     let _leadershipReportWriteSequence = 0;
     let _leadershipReportWriteTimestamp = 0;
     let _leadershipReportFetchGeneration = 0;
@@ -47491,154 +47824,229 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function getPendingLeadershipReportWrites() {
       try {
-        const raw = localStorage.getItem(LEADERSHIP_REPORT_PENDING_KEY);
+        const raw = dvkhStore.getItem(LEADERSHIP_REPORT_PENDING_KEY);
         const pending = raw ? JSON.parse(raw) : {};
         return pending && typeof pending === 'object' && !Array.isArray(pending) ? pending : {};
       } catch (error) { return {}; }
     }
 
-    function removePendingLeadershipReportWrite(reportId) {
-      try {
-        const pending = getPendingLeadershipReportWrites();
-        const context = pending[String(reportId)]?.report || getLeadershipReportsShared().find(report => String(report.id) === String(reportId));
-        if (context) _leadershipReportDeleteContexts.set(String(reportId), JSON.parse(JSON.stringify(context)));
-        delete pending[String(reportId)];
-        localStorage.setItem(LEADERSHIP_REPORT_PENDING_KEY, JSON.stringify(pending));
-        return true;
-      } catch (error) { console.warn('Không thể cập nhật hàng đợi báo cáo:', error); return false; }
+    // Keep one durable revision per report. Only the owning account can replay it.
+    const _reportFormsSaving = new Set();
+    const _reportCommits = new Map();
+    let _reportRetryTimer = null;
+
+    function renderReportPendingStatus() {
+      const label = document.getElementById('rpBoxPendingStatus');
+      if (!label) return;
+      const userKey = getLeadershipReportSyncUserKey();
+      const count = Object.values(getPendingLeadershipReportWrites()).filter(item => userKey && item?.userKey === userKey).length;
+      label.hidden = !count;
+      label.textContent = count ? count + ' thay đổi báo cáo đang chờ đồng bộ' : '';
+    }
+
+    function scheduleReportRetry() {
+      if (_reportRetryTimer || typeof window === 'undefined' || !window.addEventListener) return;
+      _reportRetryTimer = setTimeout(() => {
+        _reportRetryTimer = null;
+        if (currentUser && navigator.onLine !== false) replayPendingLeadershipReportWrites();
+      }, 60000);
     }
 
     async function flushPendingLeadershipReportWrite(reportId) {
       const id = String(reportId);
+      const committing = _reportCommits.get(id);
+      if (committing) await committing;
+      const pending = getPendingLeadershipReportWrites()[id];
+      if (!pending) return true;
+      if (!supabase || pending.userKey !== getLeadershipReportSyncUserKey() ||
+          !canSyncLeadershipReportWrite(pending.report) || navigator.onLine === false) return false;
+      if (pending.operation !== 'delete' && getDeletedLeadershipReportIds().has(id)) return false;
       const active = _leadershipReportWriteInFlight.get(id);
       if (active) {
-        const result = await active.promise;
-        const latest = getPendingLeadershipReportWrites()[id];
-        if (latest && latest.revision !== active.revision) return flushPendingLeadershipReportWrite(id);
-        return result && !latest;
+        const ok = await active.promise;
+        const next = getPendingLeadershipReportWrites()[id];
+        if (next && next.revision !== active.revision) return flushPendingLeadershipReportWrite(id);
+        return ok && !next;
       }
-
-      const pending = getPendingLeadershipReportWrites()[id];
-      if (!pending) return !getDeletedLeadershipReportIds().has(id);
-      if (getDeletedLeadershipReportIds().has(id) && pending.operation !== 'delete') { removePendingLeadershipReportWrite(id); return false; }
-      if (!supabase || pending.userKey !== getLeadershipReportSyncUserKey() || !canSyncLeadershipReportWrite(pending.report)) return false;
-
       const work = { revision: pending.revision, promise: null };
       work.promise = (async () => {
         try {
           const result = pending.operation === 'delete'
             ? await supabase.from('leadership_reports').delete().eq('id', id)
             : await supabase.from('leadership_reports').upsert(toSupabaseReportRow(pending.report));
-          const error = result?.error;
-          if (error) throw error;
-          if (pending.operation !== 'delete' && getDeletedLeadershipReportIds().has(id)) {
-            const queue = getPendingLeadershipReportWrites();
-            if (queue[id]?.operation !== 'delete') {
-              queue[id] = { ...pending, operation: 'delete', revision: pending.revision + '_delete', enqueuedAt: Date.now() };
-              localStorage.setItem(LEADERSHIP_REPORT_PENDING_KEY, JSON.stringify(queue));
+          if (!result || result.error) throw result?.error || new Error('Thiếu phản hồi máy chủ');
+          const queue = getPendingLeadershipReportWrites();
+          if (queue[id]?.revision !== pending.revision) return false;
+          delete queue[id];
+          const cleared = await dvkhStore.setItem(LEADERSHIP_REPORT_PENDING_KEY, JSON.stringify(queue));
+          if (!cleared) {
+            const now = getPendingLeadershipReportWrites();
+            if (!now[id]) {
+              now[id] = pending;
+              dvkhStore.restore(LEADERSHIP_REPORT_PENDING_KEY, JSON.stringify(now));
             }
             return false;
           }
-          const latest = getPendingLeadershipReportWrites()[id];
-          if (pending.operation !== 'delete') {
+          if (pending.operation !== 'delete' && !getPendingLeadershipReportWrites()[id]) {
             const reports = getLeadershipReportsShared();
-            const report = reports.find(item => String(item.id) === id);
-            if (report) {
+            const report = reports.find(r => String(r.id) === id);
+            if (report && getLeadershipReportUpdatedTime(report) <= getLeadershipReportUpdatedTime(pending.report)) {
               report._cloudConfirmedAt = Date.now();
               saveLeadershipReportsShared(reports);
             }
           }
-          if (latest && latest.revision === pending.revision && !removePendingLeadershipReportWrite(id)) return false;
           return true;
         } catch (error) {
-          console.warn('Báo cáo đã lưu trên máy, đang chờ đồng bộ Cloud:', error);
+          console.warn('Báo cáo chưa đồng bộ được với máy chủ.', error);
           return false;
         }
       })();
       _leadershipReportWriteInFlight.set(id, work);
-      const result = await work.promise;
+      const ok = await work.promise;
       if (_leadershipReportWriteInFlight.get(id) === work) _leadershipReportWriteInFlight.delete(id);
-      const latest = getPendingLeadershipReportWrites()[id];
-      if (latest && latest.revision !== pending.revision) {
-        const flushed = await flushPendingLeadershipReportWrite(id);
-        return pending.operation !== 'delete' && getDeletedLeadershipReportIds().has(id) ? false : flushed;
-      }
-      return result;
-    }
-
-    async function deleteLeadershipReportFromSupabase(reportId, reportPayload = null) {
-      const id = String(reportId);
-      try {
-        const previous = getPendingLeadershipReportWrites()[id];
-        const report = reportPayload || previous?.report || _leadershipReportDeleteContexts.get(id) ||
-          getLeadershipReportsShared().find(item => String(item.id) === id);
-        if (!report || String(report.id) !== id || !canSyncLeadershipReportWrite(report)) return false;
-        const isSummary = typeof isRpBoxSummaryReport === 'function' ? isRpBoxSummaryReport(report)
-          : report.reportType === 'manager_summary' || String(report.id).startsWith('lr_summary_');
-        if (isSummary && !isLeadershipReportSyncAuthor(report)) return false;
-        addDeletedLeadershipReportId(id);
-        const queue = getPendingLeadershipReportWrites();
-        queue[id] = {
-          report: JSON.parse(JSON.stringify(report)),
-          operation: 'delete',
-          revision: Date.now() + '_delete_' + (++_leadershipReportWriteSequence) + '_' + Math.random().toString(36).slice(2),
-          userKey: getLeadershipReportSyncUserKey(),
-          enqueuedAt: Date.now()
-        };
-        localStorage.setItem(LEADERSHIP_REPORT_PENDING_KEY, JSON.stringify(queue));
-        const remaining = getLeadershipReportsShared().filter(item => String(item.id) !== id);
-        saveLeadershipReportsShared(remaining);
-      } catch (error) {
-        console.warn('Không thể lưu yêu cầu xóa báo cáo trên máy:', error);
-        return false;
-      }
-      return flushPendingLeadershipReportWrite(id);
+      const next = getPendingLeadershipReportWrites()[id];
+      if (next && next.revision !== pending.revision) return flushPendingLeadershipReportWrite(id);
+      renderReportPendingStatus();
+      if (!ok && next) scheduleReportRetry();
+      return ok;
     }
 
     async function replayPendingLeadershipReportWrites() {
       const userKey = getLeadershipReportSyncUserKey();
       if (!userKey) return false;
       const pending = getPendingLeadershipReportWrites();
-      const ids = Object.keys(pending).filter(id => pending[id] && pending[id].userKey === userKey && canSyncLeadershipReportWrite(pending[id].report));
+      const ids = Object.keys(pending).filter(id => pending[id]?.userKey === userKey && canSyncLeadershipReportWrite(pending[id].report));
       const results = await Promise.all(ids.map(id => flushPendingLeadershipReportWrite(id)));
+      if (results.includes(false)) scheduleReportRetry();
       return results.every(Boolean);
     }
 
-    async function saveLeadershipReportToSupabase(reportPayload) {
-      if (!canSyncLeadershipReportWrite(reportPayload)) return false;
+    async function commitLeadershipReport(reportPayload, reports, operation) {
       const id = String(reportPayload.id);
-      if (getDeletedLeadershipReportIds().has(id)) {
-        if (getPendingLeadershipReportWrites()[id]?.operation !== 'delete') removePendingLeadershipReportWrite(id);
-        return false;
+      const userKey = getLeadershipReportSyncUserKey();
+      if (!canSyncLeadershipReportWrite(reportPayload) || getDeletedLeadershipReportIds().has(id)) return 'failed';
+      const queue = getPendingLeadershipReportWrites();
+      const previous = queue[id];
+      const deleting = operation === 'delete';
+      if (deleting && !isLeadershipReportSyncAuthor(reportPayload)) return 'failed';
+      if (previous && (previous.userKey !== userKey || previous.operation === 'delete' ||
+          (!deleting && getLeadershipReportUpdatedTime(previous.report) > getLeadershipReportUpdatedTime(reportPayload)))) return 'failed';
+
+      const report = JSON.parse(JSON.stringify(reportPayload));
+      _leadershipReportWriteTimestamp = Math.max(Date.now(), _leadershipReportWriteTimestamp + 1, getLeadershipReportUpdatedTime(report) + 1);
+      report.updatedAt = new Date(_leadershipReportWriteTimestamp).toISOString();
+      reportPayload.updatedAt = report.updatedAt;
+      const revision = Date.now() + '_' + (++_leadershipReportWriteSequence) + '_' + Math.random().toString(36).slice(2);
+      queue[id] = { report, operation, revision, userKey, enqueuedAt: Date.now() };
+      const pairs = [
+        [LEADERSHIP_REPORT_PENDING_KEY, JSON.stringify(queue)],
+        [LEADERSHIP_REPORTS_SHARED_KEY, JSON.stringify(reports)]
+      ];
+      if (deleting) {
+        const deleted = getDeletedLeadershipReportIds();
+        deleted.add(id);
+        pairs.push([DELETED_LEADERSHIP_REPORTS_KEY, JSON.stringify([...deleted])]);
       }
-      try {
-        const reports = getLeadershipReportsShared();
-        const local = reports.find(report => String(report.id) === id);
-        if (local && getLeadershipReportUpdatedTime(local) > getLeadershipReportUpdatedTime(reportPayload)) return false;
+      const original = pairs.map(([key]) => dvkhStore.getItem(key));
+      _leadershipReportsSharedCache = null;
+      const ok = await dvkhStore.batch(pairs).catch(() => false);
+      if (ok) {
+        const latest = getPendingLeadershipReportWrites()[id];
+        return latest && latest.revision !== revision ? 'failed' : 'queued';
+      }
+      // Undo the optimistic mirror before trying a direct write. Keep the editor open
+      // until a destination has acknowledged this exact action.
+      pairs.forEach(([key, raw], i) => {
+        if (dvkhStore.getItem(key) === raw) dvkhStore.restore(key, original[i]);
+      });
+      _leadershipReportsSharedCache = null;
+      if (!supabase || navigator.onLine === false || getLeadershipReportSyncUserKey() !== userKey) return 'failed';
+      const active = _leadershipReportWriteInFlight.get(id);
+      if (active) await active.promise;
+      if (getLeadershipReportSyncUserKey() !== userKey || !canSyncLeadershipReportWrite(report)) return 'failed';
+      // Never allow an older durable edit to replay on top of a direct save.
+      const older = getPendingLeadershipReportWrites()[id];
+      if (older) {
+        if (older.revision !== previous?.revision || older.userKey !== userKey || !canSyncLeadershipReportWrite(older.report)) return 'failed';
+        // Finish the earlier revision first. A smaller queue can fit after quota exhaustion.
+        const oldResult = await supabase.from('leadership_reports').upsert(toSupabaseReportRow(older.report));
+        if (!oldResult || oldResult.error || getLeadershipReportSyncUserKey() !== userKey) return 'failed';
         const pending = getPendingLeadershipReportWrites();
-        const previous = pending[id];
-        if (previous && getLeadershipReportUpdatedTime(previous.report) > getLeadershipReportUpdatedTime(reportPayload)) return false;
-        const report = JSON.parse(JSON.stringify(reportPayload));
-        _leadershipReportWriteTimestamp = Math.max(Date.now(), _leadershipReportWriteTimestamp + 1, getLeadershipReportUpdatedTime(report) + 1);
-        report.updatedAt = new Date(_leadershipReportWriteTimestamp).toISOString();
-        reportPayload.updatedAt = report.updatedAt;
-        pending[id] = {
-          report,
-          operation: 'save',
-          revision: Date.now() + '_' + (++_leadershipReportWriteSequence) + '_' + Math.random().toString(36).slice(2),
-          userKey: getLeadershipReportSyncUserKey(),
-          enqueuedAt: Date.now()
-        };
-        // Durable before any await; a refresh or an older Cloud response cannot erase this revision.
-        localStorage.setItem(LEADERSHIP_REPORT_PENDING_KEY, JSON.stringify(pending));
-        const index = reports.findIndex(item => String(item.id) === id);
-        if (index < 0) reports.unshift(report); else reports[index] = report;
-        saveLeadershipReportsShared(reports);
-      } catch (error) {
-        console.warn('Không thể lưu hàng đợi báo cáo trên máy:', error);
-        return false;
+        if (pending[id]?.revision !== older.revision) return 'failed';
+        const originalQueue = JSON.stringify(pending);
+        delete pending[id];
+        if (!await dvkhStore.setItem(LEADERSHIP_REPORT_PENDING_KEY, JSON.stringify(pending))) {
+          dvkhStore.restore(LEADERSHIP_REPORT_PENDING_KEY, originalQueue);
+          return 'failed';
+        }
+        if (getLeadershipReportSyncUserKey() !== userKey) return 'failed';
       }
-      return flushPendingLeadershipReportWrite(id);
+      const response = deleting
+        ? await supabase.from('leadership_reports').delete().eq('id', id)
+        : await supabase.from('leadership_reports').upsert(toSupabaseReportRow(report));
+      if (!response || response.error) return 'failed';
+      const latest = getLeadershipReportsShared().filter(r => String(r.id) !== id);
+      if (deleting) addDeletedLeadershipReportId(id);
+      else latest.unshift({ ...report, _cloudConfirmedAt: Date.now() });
+      saveLeadershipReportsShared(latest);
+      return 'cloud';
+    }
+
+    async function persistLeadershipReport(payload, reports, operation = 'save') {
+      const id = String(payload.id);
+      const userKey = getLeadershipReportSyncUserKey();
+      if (_reportCommits.has(id)) return 'failed';
+      const job = commitLeadershipReport(payload, reports, operation).catch(error => {
+        console.warn('Lỗi ghi báo cáo', error);
+        return 'failed';
+      });
+      _reportCommits.set(id, job);
+      const state = await job;
+      _reportCommits.delete(id);
+      if (getLeadershipReportSyncUserKey() !== userKey) return 'failed';
+      if (state === 'queued') {
+        renderReportPendingStatus();
+        flushPendingLeadershipReportWrite(id).then(ok => {
+          if (!ok) scheduleReportRetry();
+        });
+      }
+      return state;
+    }
+
+    async function saveReportFromForm(payload, reports, operation = 'save') {
+      const key = getLeadershipReportSyncUserKey();
+      if (_reportFormsSaving.has(key)) {
+        showToast('Đang lưu báo cáo. Vui lòng đợi trước khi thao tác tiếp.', true);
+        return 'failed';
+      }
+      _reportFormsSaving.add(key);
+      try {
+        const state = await persistLeadershipReport(payload, reports, operation);
+        if (state === 'failed' && key === getLeadershipReportSyncUserKey()) {
+          _leadershipReportsSharedCache = null;
+          showToast('Chưa lưu được thay đổi. Hãy giữ cửa sổ này mở, kiểm tra kết nối và dung lượng thiết bị rồi thử lại.', true);
+        }
+        return state;
+      } finally { _reportFormsSaving.delete(key); }
+    }
+
+    async function saveLeadershipReportToSupabase(payload) {
+      const reports = getLeadershipReportsShared();
+      const pos = reports.findIndex(r => String(r.id) === String(payload.id));
+      if (pos >= 0 && getLeadershipReportUpdatedTime(reports[pos]) > getLeadershipReportUpdatedTime(payload)) return false;
+      if (pos < 0) reports.unshift(payload); else reports[pos] = payload;
+      const state = await persistLeadershipReport(payload, reports);
+      const ok = state === 'cloud' || (state === 'queued' && await flushPendingLeadershipReportWrite(payload.id));
+      return ok && !getDeletedLeadershipReportIds().has(String(payload.id));
+    }
+
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      dvkhStore.onChange(event => {
+        if (event.key === LEADERSHIP_REPORT_PENDING_KEY) renderReportPendingStatus();
+      });
+      window.addEventListener('online', () => {
+        if (currentUser) replayPendingLeadershipReportWrites();
+      });
     }
 
     function isSameDept(d1, d2) {
@@ -47784,7 +48192,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     async function fetchLeadershipReportsFromSupabase(showToastAlert = false) {
-      if (!supabase || !currentUser) return false;
+      if (!supabase || !currentUser) {
+        if (showToastAlert) showToast('Chưa kết nối được máy chủ. Vui lòng thử lại.', true);
+        return false;
+      }
       const generation = ++_leadershipReportFetchGeneration;
       const user = currentUser;
       const userKey = getLeadershipReportSyncUserKey(user);
@@ -47802,7 +48213,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const { data, error } = await query;
         if (!isCurrent()) return false;
         if (error) throw error;
-        if (!Array.isArray(data)) return false;
+        if (!Array.isArray(data)) throw new Error('Dữ liệu báo cáo không hợp lệ');
 
         const deletedIds = getDeletedLeadershipReportIds();
         const cloud = new Map(data.map(fromSupabaseReportRow).filter(report => report && !deletedIds.has(String(report.id))).map(report => [String(report.id), report]));
@@ -47854,7 +48265,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         });
         if (!isCurrent()) return false;
         const mergedList = Array.from(merged.values());
-        _pwReportsCloudVerifiedForSession = true;
+        _pwReportsCloudVerifiedForSession = allLookupsSucceeded;
         saveLeadershipReportsShared(mergedList);
         if (typeof syncPersonalTasksIntoSharedReports === 'function') syncPersonalTasksIntoSharedReports(true);
         if (currentUser && typeof syncReportTransferStatusForPersonalTasks === 'function') {
@@ -47880,12 +48291,16 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           );
           showPersonalTaskReminderOnLogin(!canLateOpen);
         }
-        if (showToastAlert) showToast('🔄 Đã cập nhật ' + data.length + ' báo cáo từ Supabase Cloud!');
+        if (showToastAlert) showToast(allLookupsSucceeded ? 'Đã cập nhật ' + data.length + ' báo cáo từ máy chủ.' : 'Chỉ cập nhật được một phần lịch sử. Các báo cáo chưa xác minh vẫn được giữ trên thiết bị.', !allLookupsSucceeded);
         if (allLookupsSucceeded && typeof _lrFullSyncEpoch !== 'undefined' && isCurrent()) {
           _lrFullSyncEpoch = _authSessionEpoch;
         }
         return Boolean(allLookupsSucceeded);
       } catch (error) {
+        if (isCurrent()) {
+          _pwReportsCloudVerifiedForSession = false;
+          if (showToastAlert) showToast('Chưa cập nhật được báo cáo. Dữ liệu trên thiết bị vẫn được giữ lại.', true);
+        }
         console.warn('Lỗi đồng bộ báo cáo; dữ liệu trên máy được giữ nguyên:', error);
         return false;
       } finally {
@@ -50429,7 +50844,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             } catch (e) { }
           }
         }
-        const rawShared = localStorage.getItem(LEADERSHIP_REPORTS_SHARED_KEY);
+        const rawShared = dvkhStore.getItem(LEADERSHIP_REPORTS_SHARED_KEY);
         if (rawShared) {
           try {
             const list = JSON.parse(rawShared);
@@ -50441,7 +50856,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                   r.items = r.items.filter(it => it && !isSampleTaskItem(it));
                 }
               });
-              localStorage.setItem(LEADERSHIP_REPORTS_SHARED_KEY, JSON.stringify(list));
+              dvkhStore.setItem(LEADERSHIP_REPORTS_SHARED_KEY, JSON.stringify(list));
             }
           } catch (e) { }
         }
@@ -50454,7 +50869,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!user) return { items: [] };
       const key = getPersonalWorkspaceStorageKey(user);
       try {
-        const raw = localStorage.getItem(key);
+        const raw = dvkhStore.getItem(key);
         if (raw) {
           const data = JSON.parse(raw);
           if (data && Array.isArray(data.items)) {
@@ -50479,11 +50894,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!user) return;
       const key = getPersonalWorkspaceStorageKey(user);
       try {
-        localStorage.setItem(key, JSON.stringify(data));
+        const committed = dvkhStore.setItem(key, JSON.stringify(data));
+        updatePersonalWorkspaceReminders();
+        return committed;
       } catch (e) {
         console.error("Lỗi ghi dữ liệu việc riêng:", e);
       }
-      updatePersonalWorkspaceReminders();
+      return Promise.resolve(false);
     }
 
     const LEADERSHIP_REPORTS_SHARED_KEY = 'ops_leadership_reports_shared_final_v1';
@@ -50491,7 +50908,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function getDeletedLeadershipReportIds() {
       try {
-        const raw = localStorage.getItem(DELETED_LEADERSHIP_REPORTS_KEY);
+        const raw = dvkhStore.getItem(DELETED_LEADERSHIP_REPORTS_KEY);
         const set = raw ? new Set(JSON.parse(raw)) : new Set();
         set.add('lr_summary_1794214541654');
         return set;
@@ -50501,7 +50918,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function saveDeletedLeadershipReportIds(idsSet) {
       try {
-        localStorage.setItem(DELETED_LEADERSHIP_REPORTS_KEY, JSON.stringify(Array.from(idsSet)));
+        dvkhStore.setItem(DELETED_LEADERSHIP_REPORTS_KEY, JSON.stringify(Array.from(idsSet)));
       } catch (e) { }
     }
 
@@ -50668,7 +51085,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     // TỰ ĐỘNG DỌN DẸP DỨT ĐIỂM BÁO CÁO RÁC & ĐƯA LỊCH SỬ VỀ TRỐNG
-    (function cleanupZombieLeadershipReports() {
+    dvkhStore.ready.then(function cleanupZombieLeadershipReports() {
       try {
         const deletedIds = getDeletedLeadershipReportIds();
         // Báo cáo rác mẫu đã xóa trên cloud
@@ -50676,12 +51093,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         deletedIds.add('lr_1793781326276');
         saveDeletedLeadershipReportIds(deletedIds);
 
-        const raw = localStorage.getItem(LEADERSHIP_REPORTS_SHARED_KEY);
+        const raw = dvkhStore.getItem(LEADERSHIP_REPORTS_SHARED_KEY);
         if (raw) {
           let list = JSON.parse(raw);
           if (Array.isArray(list)) {
             list = list.filter(r => r && r.id !== 'lr_summary_1793784272777' && r.id !== 'lr_1793781326276' && !deletedIds.has(String(r.id)));
-            localStorage.setItem(LEADERSHIP_REPORTS_SHARED_KEY, JSON.stringify(list));
+            dvkhStore.setItem(LEADERSHIP_REPORTS_SHARED_KEY, JSON.stringify(list));
           }
         }
 
@@ -50696,7 +51113,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
         } catch (e) { }
       } catch (e) { }
-    })();
+    });
 
     function dedupeLeadershipDrafts(list) {
       if (!Array.isArray(list)) return [];
@@ -50718,8 +51135,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     let _leadershipReportsSharedCache = null;
     function _getLeadershipReportsSharedSnapshot() {
       try {
-        const raw = localStorage.getItem(LEADERSHIP_REPORTS_SHARED_KEY) || '';
-        const delRaw = localStorage.getItem(DELETED_LEADERSHIP_REPORTS_KEY) || '';
+        const raw = dvkhStore.getItem(LEADERSHIP_REPORTS_SHARED_KEY) || '';
+        const delRaw = dvkhStore.getItem(DELETED_LEADERSHIP_REPORTS_KEY) || '';
         if (_leadershipReportsSharedCache && _leadershipReportsSharedCache.raw === raw && _leadershipReportsSharedCache.delRaw === delRaw) {
           return _leadershipReportsSharedCache;
         }
@@ -50754,8 +51171,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function saveLeadershipReportsShared(list) {
       try {
         _leadershipReportsSharedCache = null;
-        localStorage.setItem(LEADERSHIP_REPORTS_SHARED_KEY, JSON.stringify(list));
-      } catch (e) { }
+        return dvkhStore.setItem(LEADERSHIP_REPORTS_SHARED_KEY, JSON.stringify(list));
+      } catch (e) { return Promise.resolve(false); }
     }
 
     function calculatePlanTimelineStatus(item) {
@@ -54241,7 +54658,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
     }
 
+    let _pwEditSession = 0;
     function openPersonalItemEditModal(itemId = '', defaultType = 'adhoc', options = {}) {
+      _pwEditSession++;
       const modal = document.getElementById('personalItemEditModal');
       if (!modal) return;
 
@@ -54564,6 +54983,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function closePersonalItemEditModal() {
+      _pwEditSession++;
       _pwModalDelegationBaseline = null;
       if (typeof closePersonalAssigneeSuggestions === 'function') closePersonalAssigneeSuggestions();
       const modal = document.getElementById('personalItemEditModal');
@@ -54878,7 +55298,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
     }
 
-    function savePersonalItem() {
+    async function savePersonalItem() {
       if (!currentUser) return;
       const itemId = document.getElementById('pwEditItemId')?.value || '';
       const rawTitle = (document.getElementById('pwEditTitle')?.value || '').trim();
@@ -55036,18 +55456,49 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (typeof updatePersonalWorkspaceFilterButtonsUI === 'function') updatePersonalWorkspaceFilterButtonsUI();
       }
 
-      savePersonalWorkspaceData(data, currentUser);
-      if (itemId) {
-        if (existing) savePersonalTaskToSupabase(existing);
-      } else if (data.items.length > 0) {
-        savePersonalTaskToSupabase(data.items[0]);
+      const task = itemId ? existing : data.items[0];
+      if (!task) {
+        showToast('Công việc đã thay đổi. Hãy giữ nội dung và kiểm tra lại trước khi lưu.', true);
+        return;
       }
-      closePersonalItemEditModal();
-      renderPersonalWorkspaceUI();
-      updatePersonalWorkspaceEntryCardStats();
-      showPersonalTaskReminderOnLogin(true);
-      broadcastMatrixChange('personal_task_mutation', { userId: currentUser.id, actorId: currentUser.id });
-      showToast("Đã lưu mục công việc cá nhân thành công!");
+      const button = document.getElementById('pwEditSaveBtn');
+      if (button?.disabled) return;
+      const session = _pwEditSession;
+      const actor = currentUser;
+      const epoch = _authSessionEpoch;
+      if (button) button.disabled = true;
+      try {
+        const commit = savePersonalWorkspaceData(data, actor);
+        const upload = savePersonalTaskToSupabase(task);
+        const local = await commit;
+        const cloud = local ? null : await upload;
+        if (actor !== currentUser || epoch !== _authSessionEpoch || session !== _pwEditSession) return;
+        // Reuse the same id on retry, including when the network response was ambiguous.
+        const idInput = document.getElementById('pwEditItemId');
+        if (idInput) idInput.value = task.id;
+        if (!local && !(cloud?.ok && cloud.count > 0)) {
+          showToast('Chưa lưu được công việc trên máy hoặc máy chủ. Giữ nội dung và thử lại.', true);
+          return;
+        }
+        const saved = new Map(getPersonalWorkspaceData(actor).items.map(it => [String(it.id), it]));
+        if (!isCurrentNotebookRow(toSupabaseTaskRow(task, actor), saved, actor)) {
+          showToast('Công việc vừa thay đổi ở cửa sổ khác. Giữ nội dung và kiểm tra trước khi lưu lại.', true);
+          return;
+        }
+        if (rawTitle !== (document.getElementById('pwEditTitle')?.value || '').trim() ||
+          content !== (document.getElementById('pwEditContent')?.value || '').trim()) {
+          showToast('Bạn vừa thay đổi nội dung. Nhấn Lưu để cập nhật phần mới.', true);
+          return;
+        }
+        closePersonalItemEditModal();
+        renderPersonalWorkspaceUI();
+        updatePersonalWorkspaceEntryCardStats();
+        showPersonalTaskReminderOnLogin(true);
+        broadcastMatrixChange('personal_task_mutation', { userId: actor.id, actorId: actor.id });
+        showToast(local ? 'Đã lưu công việc trên thiết bị. Sổ tay sẽ tự đồng bộ.' : 'Đã lưu công việc trên máy chủ.');
+      } finally {
+        if (button) button.disabled = false;
+      }
     }
 
     let _pendingDeletePersonalItemId = null;
@@ -55120,7 +55571,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       _pendingCancelPersonalAssignmentId = null;
     }
 
-    function executeDeletePersonalItem() {
+    async function executeDeletePersonalItem() {
       if (_pendingCancelPersonalAssignmentId && currentUser) {
         const cancelId = _pendingCancelPersonalAssignmentId;
         closeConfirmDeletePersonalItemModal();
@@ -55148,9 +55599,24 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         return;
       }
 
-      data.items = (data.items || []).filter(it => it.id !== id);
-      savePersonalWorkspaceData(data, currentUser);
-      deletePersonalTaskFromSupabase(id);
+      const user = currentUser;
+      const epoch = _authSessionEpoch;
+      const queued = await addPersonalTaskPendingDeleteId(id, user);
+      if (user !== currentUser || epoch !== _authSessionEpoch) return;
+      if (queued) {
+        const latest = getPersonalWorkspaceData(user);
+        latest.items = latest.items.filter(it => it.id !== id);
+        savePersonalWorkspaceData(latest, user);
+        deletePersonalTaskFromSupabase(id);
+      } else {
+        const deleted = await deletePersonalTaskFromSupabase(id);
+        if (!deleted.ok && !deleted.local) {
+          await removePersonalTaskPendingDeleteId(id, user);
+          if (user === currentUser) showToast('Không thể lưu yêu cầu xóa. Vui lòng thử lại.', true);
+          return;
+        }
+        if (user !== currentUser || epoch !== _authSessionEpoch) return;
+      }
       renderPersonalWorkspaceUI();
       updatePersonalWorkspaceEntryCardStats();
       showPersonalTaskReminderOnLogin(true);
@@ -55602,7 +56068,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       _rpRecipientManuallySelected = false;
     }
 
-    function submitLeadershipReport() {
+    async function submitLeadershipReport() {
       if (!currentUser || currentReportSelectedItems.length === 0) return;
 
       // Đảm bảo luôn xác định chính xác người nhận (Recipient)
@@ -55640,6 +56106,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         forwardedAt = now.toISOString();
       }
 
+      const previewItems = currentReportSelectedItems;
       const reportId = 'lr_' + Date.now();
 
       const activeSubmitRecipient = (typeof getActivePreviewReportRecipient === 'function')
@@ -55687,12 +56154,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       const sharedReports = getLeadershipReportsShared();
       sharedReports.unshift(reportPayload);
-      saveLeadershipReportsShared(sharedReports);
-      saveLeadershipReportToSupabase(reportPayload);
+      const persisted = await saveReportFromForm(reportPayload, sharedReports);
+      if (persisted === 'failed') return false;
+      const savedToCloud = persisted === 'cloud';
 
       // Đánh dấu các công việc này đã gửi báo cáo trong sổ tay cá nhân (giữ nguyên trạng thái hoàn thành thực tế của người dùng)
       const userWsData = getPersonalWorkspaceData(currentUser);
-      const selectedIds = new Set(currentReportSelectedItems.map(it => it.id));
+      if (previewItems !== currentReportSelectedItems) return;
+      const selectedIds = new Set(reportPayload.items.map(it => it.id));
       (userWsData.items || []).forEach(it => {
         if (selectedIds.has(it.id)) {
           it.isReported = true;
@@ -55718,7 +56187,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       closeLeadershipReportPreviewModal();
 
-      if (roleInfo.isStaff) {
+      if (!savedToCloud) {
+        showToast('Đã lưu báo cáo trên thiết bị, đang chờ đồng bộ với máy chủ.');
+      } else if (roleInfo.isStaff) {
         showToast(`🎉 Đã gửi báo cáo lên Quản lý bộ phận ${currentUser.department || ''} thành công! Quản lý sẽ tổng hợp và chuyển Ban Lãnh đạo.`);
       } else if (roleInfo.isManager) {
         showToast("🎉 Đã chuyển báo cáo lên Ban Lãnh đạo thành công!");
@@ -56732,7 +57203,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       _pendingSendToInboxItems = [];
     }
 
-    function executeSendManagerSelectedTasksToInbox() {
+    async function executeSendManagerSelectedTasksToInbox() {
       const selectedItems = _pendingSendToInboxItems;
       if (!selectedItems || selectedItems.length === 0) {
         closeConfirmSendToInboxModal();
@@ -56743,8 +57214,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const { m, y } = parsedPeriodSel
         ? { m: parsedPeriodSel.m, y: parsedPeriodSel.y }
         : getActivePersonalReportPeriod();
-      closeConfirmSendToInboxModal();
-
       const data = getPersonalWorkspaceData(currentUser);
       const now = new Date();
       const dateFormatted = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -56780,6 +57249,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       // ================= BẢO TOÀN NGUYÊN VẸN CÁC ĐẦU VIỆC GỐC TRONG SỔ TAY CÔNG VIỆC =================
       // CHỈ THỰC HIỆN SAO CHÉP: KHÔNG xóa, KHÔNG di chuyển mất, KHÔNG đổi trạng thái của đầu việc gốc trong sổ tay
+      const sharedReports = getLeadershipReportsShared();
+      sharedReports.unshift(managerInboxReport);
+      const persisted = await saveReportFromForm(managerInboxReport, sharedReports);
+      if (persisted === 'failed') return false;
+      const savedToCloud = persisted === 'cloud';
+      if (_pendingSendToInboxItems !== selectedItems) return;
+      closeConfirmSendToInboxModal();
       const copiedOrdinaryItems = [];
       const copiedDelegatedIds = [];
       data.items.forEach(it => {
@@ -56803,15 +57279,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         savePersonalTaskToSupabase(ordinaryIt);
       });
 
-      // Đưa vào danh sách báo cáo chung & Supabase
-      const sharedReports = getLeadershipReportsShared();
-      sharedReports.unshift(managerInboxReport);
-      saveLeadershipReportsShared(sharedReports);
-      saveLeadershipReportToSupabase(managerInboxReport);
-
       renderPersonalWorkspaceUI();
       updatePersonalWorkspaceReportButtonsUI();
-      showToast(`📋 Đã sao chép thành công ${selectedItems.length} đầu việc vào hộp thư (Đầu việc ở sổ tay vẫn giữ nguyên vẹn)!`);
+      if (!savedToCloud) showToast('Đã sao chép vào hộp thư trên thiết bị, đang chờ đồng bộ.');
+      else showToast(`📋 Đã sao chép thành công ${selectedItems.length} đầu việc vào hộp thư (Đầu việc ở sổ tay vẫn giữ nguyên vẹn)!`);
     }
 
     // Đồng bộ trạng thái, hạn thực hiện, nội dung mới nhất từ Sổ tay công việc sang Hộp thư báo cáo
@@ -56833,8 +57304,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             senderPwItems = myPwItems;
           } else {
             try {
-              const rawById = r.senderId ? localStorage.getItem('ops_personal_workspace_final_v1_' + r.senderId) : null;
-              const rawByUser = (!rawById && r.senderUsername) ? localStorage.getItem('ops_personal_workspace_final_v1_' + r.senderUsername) : null;
+              const rawById = r.senderId ? dvkhStore.getItem('ops_personal_workspace_final_v1_' + r.senderId) : null;
+              const rawByUser = (!rawById && r.senderUsername) ? dvkhStore.getItem('ops_personal_workspace_final_v1_' + r.senderUsername) : null;
               const raw = rawById || rawByUser;
               if (raw) {
                 const parsed = JSON.parse(raw);
@@ -57453,6 +57924,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     // Render giao diện danh sách từng dòng công việc ĐỒNG NHẤT 100% VỚI BẢNG SỔ TAY CÔNG VIỆC
     function renderLeadershipReportsBoxUI() {
+      renderReportPendingStatus();
       if (!currentUser) return;
       const container = document.getElementById('rpBoxReportsList');
       if (!container) return;
@@ -58704,7 +59176,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         showToast('Vui lòng chọn bản nháp cần gộp thêm đầu việc!', true);
         return;
       }
-      const { selectedEntries, defaultNote } = _pendingConsolidatePayload;
+      const payload = _pendingConsolidatePayload;
+      const { selectedEntries, defaultNote } = payload;
       const inputEl = document.getElementById('csModalAssessmentInput');
       const note = (inputEl && inputEl.value.trim()) ? inputEl.value.trim() : defaultNote;
 
@@ -58722,7 +59195,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!Array.isArray(draft.items)) draft.items = list;
       const existing = new Set(list.map(it => it && it.sourceEntryKey != null ? String(it.sourceEntryKey) : '').filter(Boolean));
       const fresh = selectedEntries.filter(e => !existing.has(String(e.entryKey)));
-      closeConsolidateAssessmentModal();
       if (fresh.length === 0) {
         showToast('Các đầu việc đã chọn đều đã có trong bản nháp này.', true);
         return;
@@ -58748,9 +59220,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       draft.managerFeedback = note;
       draft.updatedAt = new Date().toISOString();
 
+      reconcileRpBoxConsolidationState(sharedReports, currentUser, false);
+      const persisted = await saveReportFromForm(draft, sharedReports);
+      if (persisted === 'failed') return false;
       reconcileRpBoxConsolidationState(sharedReports);
-      saveLeadershipReportsShared(sharedReports);
-      const cloudSave = saveLeadershipReportToSupabase(draft);
+      const savedToCloud = persisted === 'cloud';
 
       if (typeof syncReportTransferStatusForPersonalTasks === 'function') {
         const userWsData = getPersonalWorkspaceData(currentUser);
@@ -58760,12 +59234,16 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       }
 
+      if (_pendingConsolidatePayload !== payload) return;
+      closeConsolidateAssessmentModal();
+      if (typeof setRpBoxReportReadStatus === 'function') {
+        selectedEntries.forEach(e => { if (e?.reportId) setRpBoxReportReadStatus(e.reportId, true); });
+      }
       rpBoxSelectedTaskKeys.clear();
       setRpBoxViewMode('history');
-      const savedToCloud = await cloudSave;
       const skipped = selectedEntries.length - fresh.length;
       const summaryText = 'Đã gộp thêm ' + fresh.length + ' đầu việc vào bản nháp' + (skipped > 0 ? ' (bỏ qua ' + skipped + ' đầu việc đã có sẵn)' : '') + '.';
-      showToast(savedToCloud ? '📝 ' + summaryText : summaryText + ' Đã lưu trên thiết bị, chương trình sẽ thử đồng bộ lại.', !savedToCloud);
+      showToast(savedToCloud ? '📝 ' + summaryText : summaryText + ' Đã lưu trên thiết bị, đang chờ đồng bộ.');
     }
 
     function consolidateSelectedTasksFromInbox() {
@@ -58882,7 +59360,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (inputEl) inputEl.value = resetNote;
     }
 
-    function reconcileRpBoxConsolidationState(reports, user = currentUser) {
+    function reconcileRpBoxConsolidationState(reports, user = currentUser, persistKeys = true) {
       const index = buildRpBoxConsolidationIndex(reports, user);
       const keys = new Set();
       (reports || []).forEach(report => {
@@ -58903,7 +59381,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
         });
       });
-      if (user) saveConsolidatedTaskKeys(keys, user);
+      if (user && persistKeys) saveConsolidatedTaskKeys(keys, user);
       return reports;
     }
 
@@ -58944,15 +59422,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const targetSelect = document.getElementById('csModalDraftTarget');
       const targetDraftId = (targetSelect && targetSelect.value) ? String(targetSelect.value).trim() : ((payload && payload.activeTargetDraftId) ? String(payload.activeTargetDraftId).trim() : '');
 
-      closeConsolidateAssessmentModal();
-
-      // Đánh dấu tất cả các báo cáo nguồn là ĐÃ ĐỌC
-      if (typeof setRpBoxReportReadStatus === 'function') {
-        selectedEntries.forEach(e => {
-          if (e && e.reportId) setRpBoxReportReadStatus(e.reportId, true);
-        });
-      }
-
       const now = new Date();
       const sharedReports = getLeadershipReportsShared();
 
@@ -58964,7 +59433,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       const reportId = existingDraft ? existingDraft.id : ('lr_summary_' + Date.now());
       const modeVal = isDraft ? 'draft' : 'sent';
-      const selectedKeySet = new Set(selectedEntries.map(e => e.entryKey));
 
       let consolidatedItems = [];
       if (existingDraft && Array.isArray(existingDraft.items)) {
@@ -59047,26 +59515,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         leaderFeedback: ''
       };
 
-      // 1. Ghi nhận các key đầu việc vào danh sách đã tổng hợp tạo báo cáo
-      const consolidatedKeys = getConsolidatedTaskKeys();
-      selectedEntries.forEach(e => {
-        consolidatedKeys.add(e.entryKey);
-      });
-      saveConsolidatedTaskKeys(consolidatedKeys);
-
-      // 2. Cập nhật trạng thái đã tạo báo cáo trong các báo cáo nguồn
-      sharedReports.forEach(r => {
-        const rItems = Array.isArray(r.items) ? r.items : (r.items && r.items.tasks ? r.items.tasks : []);
-        rItems.forEach((it, idx) => {
-          const k = getRpBoxSourceEntryKey(r, it, idx);
-          if (selectedKeySet.has(k)) {
-            it.isConsolidated = true;
-            it.consolidatedReportId = reportId;
-            it.consolidatedMode = modeVal;
-          }
-        });
-      });
-
       // 3. Cập nhật đè hoặc thêm báo cáo tổng hợp vào danh sách
       const exIdx = sharedReports.findIndex(r => String(r.id) === String(reportId));
       if (exIdx >= 0) {
@@ -59074,9 +59522,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       } else {
         sharedReports.unshift(summaryReport);
       }
+      reconcileRpBoxConsolidationState(sharedReports, currentUser, false);
+      const persisted = await saveReportFromForm(summaryReport, sharedReports);
+      if (persisted === 'failed') return false;
       reconcileRpBoxConsolidationState(sharedReports);
-      saveLeadershipReportsShared(sharedReports);
-      const cloudSave = saveLeadershipReportToSupabase(summaryReport);
+      const savedToCloud = persisted === 'cloud';
 
       if (currentUser && typeof syncReportTransferStatusForPersonalTasks === 'function') {
         const userWsData = getPersonalWorkspaceData(currentUser);
@@ -59088,13 +59538,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       }
 
+      if (_pendingConsolidatePayload !== payload) return;
+      closeConsolidateAssessmentModal();
+      if (typeof setRpBoxReportReadStatus === 'function') {
+        selectedEntries.forEach(e => { if (e?.reportId) setRpBoxReportReadStatus(e.reportId, true); });
+      }
       rpBoxSelectedTaskKeys.clear();
       setRpBoxViewMode('history');
-      const savedToCloud = await cloudSave;
       if (!savedToCloud) {
         showToast(isDraft
-          ? 'Đã lưu bản nháp trên thiết bị. Chưa đồng bộ được; chương trình sẽ thử lại khi có kết nối.'
-          : 'Đã lưu báo cáo trên thiết bị. Chưa gửi lên máy chủ; chương trình sẽ thử đồng bộ lại.', true);
+          ? 'Đã lưu bản nháp trên thiết bị, đang chờ đồng bộ.'
+          : 'Đã lưu báo cáo trên thiết bị, đang chờ gửi lên máy chủ.');
       } else {
         showToast(isDraft ? '📝 Đã tạo nháp báo cáo tổng hợp và lưu vào Lịch sử báo cáo!'
           : '🎉 Đã tạo Báo cáo Tổng hợp và gửi Ban Giám Đốc thành công!');
@@ -59168,9 +59622,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const nextTs = Math.max(Date.now(), getLeadershipReportUpdatedTime(draft) + 1);
       draft.updatedAt = new Date(nextTs).toISOString();
 
+      reconcileRpBoxConsolidationState(sharedReports, currentUser, false);
+      const persisted = await saveReportFromForm(draft, sharedReports);
+      if (persisted === 'failed') return false;
       reconcileRpBoxConsolidationState(sharedReports);
-      saveLeadershipReportsShared(sharedReports);
-      const cloudSave = saveLeadershipReportToSupabase(draft);
+      const savedToCloud = persisted === 'cloud';
 
       if (typeof syncReportTransferStatusForPersonalTasks === 'function') {
         const userWsData = getPersonalWorkspaceData(currentUser);
@@ -59181,13 +59637,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       setRpBoxViewMode('history');
-      const savedToCloud = await cloudSave;
       const removedTitle = (removedItem && removedItem.title) ? removedItem.title : 'đầu việc';
       showToast(
         savedToCloud
           ? '↩️ Đã bỏ "' + removedTitle + '" khỏi bản nháp và trả về trạng thái Chưa tổng hợp.'
-          : 'Đã bỏ "' + removedTitle + '" khỏi bản nháp trên thiết bị. Chương trình sẽ đồng bộ lại.',
-        !savedToCloud
+          : 'Đã bỏ "' + removedTitle + '" khỏi bản nháp trên thiết bị, đang chờ đồng bộ.'
       );
       return true;
     }
@@ -59638,9 +60092,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         });
       });
 
+      reconcileRpBoxConsolidationState(allReports, currentUser, false);
+      const persisted = await saveReportFromForm(rep, allReports);
+      if (persisted === 'failed') return false;
       reconcileRpBoxConsolidationState(allReports);
-      saveLeadershipReportsShared(allReports);
-      const cloudSave = saveLeadershipReportToSupabase(rep);
+      const savedToCloud = persisted === 'cloud';
 
       if (currentUser && typeof syncReportTransferStatusForPersonalTasks === 'function') {
         const userWsData = getPersonalWorkspaceData(currentUser);
@@ -59652,12 +60108,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       }
 
+      if (_pendingSendDraftReportId !== reportId) return;
       closeSendDraftToLeadershipModal();
       setRpBoxViewMode('history');
-      const savedToCloud = await cloudSave;
       showToast(savedToCloud
         ? '🎉 Đã gửi báo cáo tổng hợp đến ' + resolvedDraftRecName + ' (' + recipient.role + ') thành công!'
-        : 'Đã lưu thay đổi trên thiết bị. Báo cáo đang chờ đồng bộ để gửi đến lãnh đạo.', !savedToCloud);
+        : 'Đã lưu thay đổi trên thiết bị. Báo cáo đang chờ đồng bộ để gửi đến lãnh đạo.');
     }
 
     // Tải file Word của 1 báo cáo tổng hợp theo ID
@@ -59801,17 +60257,16 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         showToast('Bạn không có quyền xóa báo cáo của tài khoản khác!', true);
         return;
       }
-      addDeletedLeadershipReportId(reportId);
-      removePendingLeadershipReportWrite(reportId);
       const remainingReports = allReports.filter(r => String(r.id) !== String(reportId));
+      const outcome = await saveReportFromForm(report, remainingReports, 'delete');
+      if (outcome === 'failed') return;
       reconcileRpBoxConsolidationState(remainingReports);
-      saveLeadershipReportsShared(remainingReports);
       if (getConsolidatedReportsList().length === 0) rpBoxViewMode = 'inbox';
       renderLeadershipReportsBoxUI();
-      const deletedFromCloud = await deleteLeadershipReportFromSupabase(reportId, report);
+      const deletedFromCloud = outcome === 'cloud';
       showToast(deletedFromCloud
         ? '🗑️ Đã xóa báo cáo và cập nhật trạng thái các đầu việc theo báo cáo còn lại!'
-        : 'Đã xóa báo cáo trên thiết bị. Lệnh xóa đang chờ đồng bộ lên máy chủ.', !deletedFromCloud);
+        : 'Đã xóa báo cáo trên thiết bị. Lệnh xóa đang chờ đồng bộ lên máy chủ.');
     }
 
     function exportSelectedTasksToWord() {
@@ -60013,15 +60468,16 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       });
 
       sharedReports.unshift(summaryReport);
+      reconcileRpBoxConsolidationState(sharedReports, currentUser, false);
+      const persisted = await saveReportFromForm(summaryReport, sharedReports);
+      if (persisted === 'failed') return false;
       reconcileRpBoxConsolidationState(sharedReports);
-      saveLeadershipReportsShared(sharedReports);
-      const cloudSave = saveLeadershipReportToSupabase(summaryReport);
+      const savedToCloud = persisted === 'cloud';
 
       renderLeadershipReportsBoxUI();
-      const savedToCloud = await cloudSave;
       showToast(savedToCloud
         ? '🎉 Đã tạo Báo cáo Tổng hợp Bộ phận ' + targetDept + ' và chuyển lên Ban Lãnh đạo thành công!'
-        : 'Đã lưu báo cáo tổng hợp trên thiết bị. Báo cáo đang chờ đồng bộ lên máy chủ.', !savedToCloud);
+        : 'Đã lưu báo cáo tổng hợp trên thiết bị. Báo cáo đang chờ đồng bộ lên máy chủ.');
     }
 
     // 5. Ban Giám Đốc cho ý kiến chỉ đạo (Dùng Modal Hiện Đại)
@@ -60041,7 +60497,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       _pendingLeaderFeedbackReportId = null;
     }
 
-    function executeSubmitLeaderFeedback() {
+    async function executeSubmitLeaderFeedback() {
       const reportId = _pendingLeaderFeedbackReportId;
       if (!reportId) {
         closeLeaderFeedbackModal();
@@ -60054,18 +60510,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         showToast("Vui lòng nhập nội dung ý kiến chỉ đạo!", true);
         return;
       }
-      closeLeaderFeedbackModal();
-
       const sharedReports = getLeadershipReportsShared();
       const rep = sharedReports.find(r => r.id === reportId);
       if (rep) {
         rep.leaderFeedback = fb;
-        saveLeadershipReportsShared(sharedReports);
-        saveLeadershipReportToSupabase(rep);
+        const persisted = await saveReportFromForm(rep, sharedReports);
+        if (persisted === 'failed') return false;
+        const savedToCloud = persisted === 'cloud';
 
         try {
           const uKey = `ops_personal_workspace_final_v1_${rep.senderId || rep.senderUsername}`;
-          const raw = localStorage.getItem(uKey);
+          const raw = dvkhStore.getItem(uKey);
           if (raw) {
             const uData = JSON.parse(raw);
             if (uData && Array.isArray(uData.items)) {
@@ -60082,18 +60537,20 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                   }
                 }
               });
-              localStorage.setItem(uKey, JSON.stringify(uData));
+              dvkhStore.setItem(uKey, JSON.stringify(uData));
             }
           }
         } catch (e) { }
 
         renderLeadershipReportsBoxUI();
-        showToast("Đã gửi ý kiến chỉ đạo của Ban Giám Đốc thành công!");
+        if (_pendingLeaderFeedbackReportId !== reportId || inputEl?.value.trim() !== fb) return;
+        closeLeaderFeedbackModal();
+        showToast(savedToCloud ? 'Đã gửi ý kiến chỉ đạo.' : 'Đã lưu ý kiến chỉ đạo trên thiết bị, đang chờ đồng bộ.');
       }
     }
 
     // 6. Ban Giám Đốc phê duyệt tối cao
-    function approveLeadershipReport(reportId) {
+    async function approveLeadershipReport(reportId) {
       const sharedReports = getLeadershipReportsShared();
       const rep = sharedReports.find(r => r.id === reportId);
       if (rep) {
@@ -60101,12 +60558,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         (rep.items || []).forEach(it => {
           if (it.type === 'proposal') it.status = 'approved_executed';
         });
-        saveLeadershipReportsShared(sharedReports);
-        saveLeadershipReportToSupabase(rep);
+        const persisted = await saveReportFromForm(rep, sharedReports);
+        if (persisted === 'failed') return false;
+        const savedToCloud = persisted === 'cloud';
 
         try {
           const uKey = `ops_personal_workspace_final_v1_${rep.senderId || rep.senderUsername}`;
-          const raw = localStorage.getItem(uKey);
+          const raw = dvkhStore.getItem(uKey);
           if (raw) {
             const uData = JSON.parse(raw);
             if (uData && Array.isArray(uData.items)) {
@@ -60116,13 +60574,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                   if (m) m.status = 'approved_executed';
                 }
               });
-              localStorage.setItem(uKey, JSON.stringify(uData));
+              dvkhStore.setItem(uKey, JSON.stringify(uData));
             }
           }
         } catch (e) { }
 
         renderLeadershipReportsBoxUI();
-        showToast("🏆 Ban Giám Đốc đã phê duyệt báo cáo thành công!");
+        showToast(savedToCloud ? 'Đã phê duyệt báo cáo.' : 'Đã lưu phê duyệt trên thiết bị, đang chờ đồng bộ.');
       }
     }
 
