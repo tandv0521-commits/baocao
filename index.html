@@ -194,8 +194,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v372')) {
-                sessionStorage.setItem('ops_sw_reloaded_v372', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v374')) {
+                sessionStorage.setItem('ops_sw_reloaded_v374', '1');
                 window.location.reload();
                 return;
               }
@@ -382,14 +382,6 @@
         display: none !important;
       }
 
-      #btnExportExcel {
-        display: none !important;
-      }
-
-      html:not(.pc-client) #headerActionsMenu #btnMenuExportExcel {
-        display: flex !important;
-      }
-
       #mainAppHeader>div:has(> #headerActionsDropdownWrapper) {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
@@ -430,21 +422,15 @@
       }
     }
 
-    /* PC_HEADER_CLEANUP_V305: Chỉ ẩn 2 nút ngoài trên PC (Web & App PWA), giữ nguyên 100% Mobile/Tablet */
+    /* Mẫu A luôn có Xuất Excel trong menu, kể cả khi xoay ngang điện thoại. */
+    #btnExportExcel,
     html.pc-client #btnOpenDayEntry,
-    html.pc-client #btnExportExcel,
     html.pc-client #mobileBottomNavReportBtn {
       display: none !important;
     }
 
-    html:not(.pc-client) #btnMenuDayEntry,
-    html:not(.pc-client) #btnMenuExportExcel {
+    html:not(.pc-client) #btnMenuDayEntry {
       display: none !important;
-    }
-
-    html.pc-client #headerActionsMenu {
-      overflow-y: auto !important;
-      overscroll-behavior: contain;
     }
 
     html.pc-client #btnOpenPersonalWorkspace,
@@ -7874,6 +7860,223 @@
       .dvkh-c button { transition: none; }
     }
   </style>
+  <style id="dvkh-menu-a">
+    /* Menu Chức năng dùng chung cho máy tính và điện thoại. */
+    /* Màu khi mở menu được dùng cả với nút theo chủ đề Noel và Tết. */
+    #mainAppHeader #headerActionsDropdownWrapper #headerActionsMenuBtn[aria-expanded="true"] {
+      background: #edf8f4 !important;
+      border-color: #85c4af !important;
+      color: #09684c !important;
+    }
+    #mainAppHeader #headerActionsDropdownWrapper #headerActionsMenuBtn[aria-expanded="true"] > :is(i, span) {
+      color: inherit !important;
+    }
+
+    /* Căn theo cả cụm thao tác, kể cả khi có nút hiệu ứng cạnh Chức năng. */
+    #mainAppHeader #headerActionsDropdownWrapper { position: static; }
+    #mainAppHeader #headerActionsMenu {
+      --menu-row: 38px;
+      --menu-icon: #48627b;
+      --menu-line: #e3ebf2;
+      position: absolute;
+      z-index: 60;
+      top: calc(100% + 8px);
+      right: max(12px, env(safe-area-inset-right, 0px));
+      box-sizing: border-box;
+      width: min(352px, calc(100vw - 24px));
+      max-height: calc(100dvh - 12px);
+      padding: 12px;
+      overflow: hidden auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: #bcced9 transparent;
+      scroll-padding-block: 10px;
+      border: 1px solid #dce6ef;
+      border-radius: 16px;
+      background: #fff;
+      box-shadow: 0 14px 36px #173b601a, 0 3px 9px #173b600b;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.4;
+      color: #20374e;
+      text-align: left;
+    }
+    #headerActionsMenu button {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      border-radius: 9px;
+      font: inherit;
+      color: inherit;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    #headerActionsMenu svg {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      color: var(--menu-icon);
+      pointer-events: none;
+    }
+    #headerActionsMenu :is(.hm-primary, .hm-quick, .hm-footer) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    #headerActionsMenu :is(.hm-primary, .hm-quick, .hm-footer) button {
+      justify-content: center;
+      gap: 7px;
+      padding: 6px;
+      font-weight: 600;
+      text-align: center;
+    }
+    #headerActionsMenu .hm-primary button {
+      position: relative;
+      min-height: 46px;
+      border: 1px solid #f2dfbc;
+      border-radius: 10px;
+      background: #fff8e9;
+      color: #8a530f;
+    }
+    #headerActionsMenu .hm-primary button:last-child {
+      border-color: #c7eade;
+      background: #eaf9f3;
+      color: #086449;
+    }
+    #headerActionsMenu .hm-primary svg { color: inherit; }
+    #headerActionsMenu #personalWorkspaceMenuBadge {
+      position: absolute;
+      right: -3px;
+      top: -7px;
+      min-width: 20px;
+      padding: 0 5px;
+      border: 2px solid white;
+      border-radius: 12px;
+      background: #bc3149;
+      color: white;
+      font-size: 10px;
+      line-height: 16px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    #headerActionsMenu .hm-quick {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 8px;
+    }
+    #headerActionsMenu .hm-quick button {
+      min-height: max(40px, var(--menu-row));
+      gap: 5px;
+      padding-inline: 3px;
+      border: 1px solid #e7edf3;
+      background: #f6f9fc;
+      font-size: 12px;
+    }
+    #headerActionsMenu .hm-quick svg { width: 16px; height: 16px; }
+    #headerActionsMenu .hm-row {
+      width: 100%;
+      min-height: var(--menu-row);
+      gap: 10px;
+      padding: 6px 8px;
+      text-align: left;
+    }
+    #headerActionsMenu #btnMenuDayEntry {
+      margin-top: 8px;
+      background: #edf8f4;
+      color: #09684c;
+      font-weight: 600;
+    }
+    #headerActionsMenu #btnMenuDayEntry[aria-disabled="true"] { cursor: not-allowed; }
+    #headerActionsMenu #btnMenuDayEntry svg { color: inherit; }
+    #headerActionsMenu #menuDayEntryArrow { margin-left: auto; width: 16px; }
+    #headerActionsMenu .hm-theme { margin-block: 6px 3px; }
+    #headerActionsMenu .hm-theme svg,
+    #headerActionsMenu .hm-quick button:last-child svg { color: #2865ad; }
+    #headerActionsMenu #btnMenuExportExcel svg,
+    #headerActionsMenu #menuInstallAppIconBox svg { color: #097557; }
+    #menuInstallAppIconBox:not([data-installed="true"]) #menuInstallAppIcon,
+    #menuInstallAppIconBox[data-installed="true"] .hm-download { display: none; }
+    #headerActionsMenu #adminMenuSection,
+    #headerActionsMenu .hm-install,
+    #headerActionsMenu .hm-footer { border-top: 1px solid var(--menu-line); }
+    #headerActionsMenu #adminMenuSection { padding-bottom: 3px; }
+    /* Các chủ đề có quy tắc h3 riêng cho tên nhân sự trên thanh tiêu đề. */
+    #mainAppHeader #headerActionsMenu #hmAdminHeading {
+      margin: 0;
+      padding: 12px 8px 5px;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .055em;
+      text-transform: uppercase;
+      color: #566d82 !important;
+    }
+    #headerActionsMenu .hm-install { padding-block: 3px; }
+    #mainAppHeader #headerActionsMenu .hm-badge {
+      flex: none;
+      margin-left: auto;
+      padding: 2px 8px;
+      border: 0;
+      border-radius: 7px;
+      background: #edf5ff;
+      box-shadow: none;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 16px;
+      color: #235b99;
+      text-align: center;
+    }
+    #mainAppHeader #headerActionsMenu #menuInstallAppBadge,
+    #mainAppHeader #headerActionsMenu [data-theme="sac-nuoc-ban-mai"].hm-badge {
+      background: #e3f7ef;
+      color: #09684c;
+    }
+    #mainAppHeader #headerActionsMenu [data-theme="tet-2027-c"].hm-badge,
+    #mainAppHeader #headerActionsMenu #menuDayEntryLockBadge {
+      background: #fff0df;
+      color: #8b3926;
+    }
+    #headerActionsMenu .hm-theme[data-theme="tet-2027-c"] svg { color: #a63c38; }
+    #headerActionsMenu .hm-theme[data-theme="sac-nuoc-ban-mai"] svg { color: #097557; }
+    #headerActionsMenu .hm-theme:not([data-theme="noel-advent"]) .hm-snow,
+    #headerActionsMenu .hm-theme[data-theme="noel-advent"] .hm-calendar { display: none; }
+    #headerActionsMenu .hm-footer { padding-top: 10px; }
+    #headerActionsMenu .hm-footer button {
+      min-height: var(--menu-row);
+      background: #f2f6fa;
+    }
+    #headerActionsMenu .hm-footer button:last-child { background: #fff1f2; color: #bb293f; }
+    #headerActionsMenu .hm-footer svg { color: inherit; width: 16px; height: 16px; }
+    #mainAppHeader #headerActionsMenu button:focus-visible {
+      outline: 2px solid #09684c;
+      outline-offset: 1px;
+    }
+    @media (hover: hover) {
+      #mainAppHeader #headerActionsMenu button:not([aria-disabled="true"]):hover {
+        box-shadow: inset 0 0 0 1px #33546830, inset 0 0 0 60px #3354680a;
+      }
+    }
+    #headerActionsMenu button:not([aria-disabled="true"]):active { filter: brightness(.95); }
+    @media (max-width: 639px), (pointer: coarse) {
+      #mainAppHeader #headerActionsMenu { --menu-row: 44px; }
+    }
+    @media (max-width: 359px) {
+      #mainAppHeader #headerActionsMenu { padding: 10px; }
+      #headerActionsMenu :is(.hm-primary, .hm-quick) button {
+        flex-direction: column;
+        gap: 3px;
+        padding: 6px 3px;
+        min-height: 52px;
+      }
+      #headerActionsMenu .hm-primary button { font-size: 12px; }
+      #headerActionsMenu .hm-footer button { gap: 5px; font-size: 12px; }
+      #headerActionsMenu .hm-row { padding-inline: 6px; gap: 8px; }
+      #mainAppHeader #headerActionsMenu .hm-badge { padding-inline: 6px; }
+    }
+  </style>
 </head>
 
 <body class="bg-slate-100/60 text-slate-800 min-h-screen flex flex-col antialiased select-none custom-scroll">
@@ -8525,7 +8728,7 @@
           <span>Điền báo cáo</span>
         </button>
 
-        <!-- Nút Xuất bảng Excel -->
+        <!-- Nút Xuất Excel cũ, tác vụ hiện nằm trong menu Chức năng. -->
         <button type="button" id="btnExportExcel" onclick="exportToExcel()"
           class="px-3 sm:px-3.5 py-1.5 sm:py-2 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 hover:border-teal-300 active:scale-95 text-xs sm:text-sm font-bold rounded-xl shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
           title="Tải file .xlsx chuẩn in ấn & báo cáo">
@@ -8547,7 +8750,7 @@
         <!-- Dropdown Menu Gộp Tất Cả Chức Năng -->
         <div class="relative" id="headerActionsDropdownWrapper">
           <button type="button" id="headerActionsMenuBtn" onclick="toggleHeaderActionsMenu(event)"
-            data-tooltip="Danh mục chức năng"
+            data-tooltip="Danh mục chức năng" aria-controls="headerActionsMenu" aria-expanded="false" aria-label="Chức năng"
             class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 hover:border-emerald-300 font-bold text-xs sm:text-sm flex items-center gap-2 transition shadow-2xs cursor-pointer active:scale-95">
             <i class="fa-solid fa-bars-staggered text-emerald-700 text-xs"></i>
             <span class="text-slate-700 font-bold max-sm:hidden sm:inline">Chức năng</span>
@@ -8555,305 +8758,110 @@
               class="fa-solid fa-chevron-down text-slate-400 text-[10px] transition-transform duration-200"></i>
           </button>
 
-          <!-- Menu thả xuống cao cấp (Dropdown Menu) -->
-          <div id="headerActionsMenu"
-            class="hidden absolute right-0 top-full mt-2 w-[310px] sm:w-[356px] bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-2xl shadow-2xl shadow-emerald-950/20 z-[60] overflow-hidden animate-in fade-in zoom-in-95 duration-150 p-2 space-y-1">
-
-            <!-- Nhóm 1: Tác vụ & Tra cứu nhanh -->
-            <button type="button" onclick="closeHeaderActionsMenu(); openPersonalWorkspacePage();"
-              class="w-full flex items-center justify-between gap-2 p-2 rounded-xl hover:bg-amber-50/80 transition text-left cursor-pointer group border border-transparent hover:border-amber-200">
-              <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                <span
-                  class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 border border-amber-300 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
-                  <i class="fa-solid fa-book-bookmark"></i>
-                </span>
-                <div class="min-w-0 flex-1">
-                  <span class="text-xs font-bold text-slate-800 block truncate group-hover:text-amber-900">Sổ tay công
-                    việc &amp; Kế hoạch cá nhân</span>
-                  <span class="text-[10px] text-slate-400 block truncate">Việc phát sinh, lịch làm việc, đề xuất &amp;
-                    báo
-                    cáo</span>
-                </div>
-              </div>
-              <span id="personalWorkspaceMenuBadge"
-                class="hidden shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2 py-0.5 text-[9.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200/90 rounded-full font-num shadow-2xs">0</span>
-            </button>
-
-            <!-- Hộp thư báo cáo lãnh đạo trong menu -->
-            <button type="button" onclick="closeHeaderActionsMenu(); openLeadershipReportsBoxModal();"
-              class="w-full flex items-center justify-between p-2 rounded-xl hover:bg-emerald-50/80 transition text-left cursor-pointer group border border-transparent hover:border-emerald-200">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span
-                  class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
-                  <i class="fa-solid fa-inbox"></i>
-                </span>
-                <div class="min-w-0">
-                  <span class="text-xs font-bold text-slate-800 block truncate group-hover:text-emerald-900">Hộp thư Báo
-                    cáo Lãnh đạo</span>
-                  <span class="text-[10px] text-slate-400 block truncate">Xem lịch sử báo cáo &amp; ý kiến phê
-                    duyệt</span>
-                </div>
-              </div>
-            </button>
-
-            <div
-              class="px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <i class="fa-solid fa-bolt text-amber-500"></i>
-              <span>Tác vụ nhanh</span>
-            </div>
-
-            <button type="button" id="btnMenuDayEntry" onclick="handleHeaderMenuDayEntryClick(event)"
-              class="w-full flex items-center justify-between gap-2 p-2 rounded-xl hover:bg-emerald-50/80 transition text-left cursor-pointer group border border-transparent hover:border-emerald-200">
-              <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                <span id="menuDayEntryIconBox"
-                  class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
-                  <i class="fa-solid fa-pen-to-square"></i>
-                </span>
-                <div class="min-w-0 flex-1">
-                  <span class="text-xs font-bold text-slate-800 block truncate group-hover:text-emerald-800">Điền báo
-                    cáo</span>
-                  <span id="menuDayEntryDesc" class="text-[10px] text-slate-400 block truncate">Ghi nhận sản lượng &amp;
-                    tiến độ công việc</span>
-                </div>
-              </div>
-              <span id="menuDayEntryLockBadge"
-                class="hidden shrink-0 whitespace-nowrap px-2 py-0.5 text-[9.5px] font-semibold bg-slate-100 text-slate-500 border border-slate-200 rounded-full">Đã
-                khóa sổ</span>
-              <i id="menuDayEntryArrow"
-                class="fa-solid fa-chevron-right text-[10px] text-slate-300 group-hover:text-emerald-600 transition shrink-0"></i>
-            </button>
-
-            <button type="button" id="btnMenuExportExcel" onclick="closeHeaderActionsMenu(); exportToExcel();"
-              class="w-full flex items-center justify-between gap-2 p-2 rounded-xl hover:bg-teal-50/80 transition text-left cursor-pointer group border border-transparent hover:border-teal-200">
-              <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                <span
-                  class="w-8 h-8 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
-                  <i class="fa-solid fa-file-excel"></i>
-                </span>
-                <div class="min-w-0 flex-1">
-                  <span class="text-xs font-bold text-slate-800 block truncate group-hover:text-teal-800">Xuất bảng
-                    Excel</span>
-                  <span class="text-[10px] text-slate-400 block truncate">Tải file .xlsx chuẩn in ấn &amp; báo
-                    cáo</span>
-                </div>
-              </div>
-              <span
-                class="shrink-0 whitespace-nowrap px-1.5 py-0.5 text-[9px] font-num font-bold bg-teal-50 text-teal-700 border border-teal-200 rounded">.xlsx</span>
-            </button>
-
-            <button type="button" onclick="closeHeaderActionsMenu(); openCommandPalette();"
-              class="w-full flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 transition text-left cursor-pointer group">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span
-                  class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform">
-                  <i class="fa-solid fa-magnifying-glass"></i>
-                </span>
-                <div class="min-w-0">
-                  <span class="text-xs font-bold text-slate-800 block truncate group-hover:text-emerald-700">Tìm kiếm
-                    nhanh</span>
-                  <span class="text-[10px] text-slate-400 block truncate">Tra cứu ngày, nhân sự, phòng ban</span>
-                </div>
-              </div>
-              <kbd
-                class="shrink-0 whitespace-nowrap px-1.5 py-0.5 text-[9px] font-num font-bold bg-slate-100 text-slate-500 border border-slate-200 rounded">Ctrl
-                K</kbd>
-            </button>
-
-            <button type="button" onclick="closeHeaderActionsMenu(); loadMatrixData(true);"
-              class="w-full flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 transition text-left cursor-pointer group">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span
-                  class="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform">
-                  <i class="fa-solid fa-arrows-rotate"></i>
-                </span>
-                <div class="min-w-0">
-                  <span class="text-xs font-bold text-slate-800 block truncate group-hover:text-sky-700">Làm mới dữ
-                    liệu</span>
-                  <span class="text-[10px] text-slate-400 block truncate">Đồng bộ dữ liệu thời gian thực</span>
-                </div>
-              </div>
-              <i class="fa-solid fa-rotate text-xs text-slate-400 group-hover:text-sky-600 transition"></i>
-            </button>
-
-            <!-- Xem lại Chủ điểm Xuân Đinh Mùi 2027 -->
-            <button type="button" onclick="closeHeaderActionsMenu(); openNovemberThematicModal();"
-              class="w-full flex items-center justify-between p-2 rounded-xl hover:bg-[#F7F1E4] transition text-left cursor-pointer group border border-transparent hover:border-[#D8CEBC]">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span
-                  class="w-8 h-8 rounded-xl bg-[#F7EAE6] text-[#9C352C] border border-[#E5C2BA] flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
-                  <i class="fa-solid fa-calendar-day"></i>
-                </span>
-                <div class="min-w-0">
-                  <span id="headerThematicTitle"
-                    class="text-xs font-bold text-slate-800 block truncate group-hover:text-[#9C352C]">Chủ điểm Xuân
-                    Đinh Mùi 2027</span>
-                  <span id="headerThematicSubtitle" data-tet-slot="menu-subtitle"
-                    class="text-[10px] text-slate-500 block truncate">Lịch Xuân Đinh Mùi • Khai Xuân Khởi Nhịp</span>
-                </div>
-              </div>
-              <span id="headerThematicBadge"
-                class="shrink-0 whitespace-nowrap px-2 py-0.5 text-[9.5px] font-bold bg-[#F7EAE6] text-[#9C352C] border border-[#E5C2BA] rounded-full shadow-2xs">Xuân
-                2027</span>
-            </button>
-
-            <!-- Nhóm 2: Quản trị & Điều hành (Admin / Quản lý) -->
-            <div id="adminMenuSection" class="hidden pt-1 mt-1 border-t border-slate-100">
-              <div
-                class="px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
-                <i class="fa-solid fa-shield-halved text-emerald-600"></i>
-                <span>Quản trị & Điều hành</span>
-              </div>
-
-              <button type="button" id="btnAdminUserManager" onclick="closeHeaderActionsMenu(); openUserManagerModal();"
-                class="hidden w-full flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 transition text-left cursor-pointer group">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <span
-                    class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform">
-                    <i class="fa-solid fa-id-card-clip"></i>
-                  </span>
-                  <div class="min-w-0">
-                    <span class="text-xs font-bold text-slate-800 block truncate group-hover:text-emerald-800">Quản trị
-                      nhân sự</span>
-                    <span class="text-[10px] text-slate-400 block truncate">Tài khoản, quyền hạn, điều chuyển</span>
-                  </div>
-                </div>
-                <i
-                  class="fa-solid fa-chevron-right text-[10px] text-slate-300 group-hover:text-emerald-600 transition"></i>
+          <!-- Menu Chức năng · Mẫu A -->
+          <div id="headerActionsMenu" class="hidden" role="group" aria-labelledby="headerActionsMenuBtn">
+            <div class="hm-primary">
+              <button type="button" onclick="closeHeaderActionsMenu(); openPersonalWorkspacePage();"
+                title="Việc phát sinh, lịch làm việc, đề xuất và báo cáo">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h13v18H6a2 2 0 0 1-2-2V5q0-2 2-2ZM4 18q0-2 2-2h13M9 3v7l2-1.5 2 1.5V3"/></svg>
+                <span>Sổ tay cá nhân</span>
+                <span id="personalWorkspaceMenuBadge" class="hidden">0</span>
               </button>
-
-              <button type="button" id="btnAdminDeptManager" onclick="closeHeaderActionsMenu(); openDeptManagerModal();"
-                class="hidden w-full flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 transition text-left cursor-pointer group">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <span
-                    class="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform">
-                    <i class="fa-solid fa-sitemap"></i>
-                  </span>
-                  <div class="min-w-0">
-                    <span class="text-xs font-bold text-slate-800 block truncate group-hover:text-slate-900">Quản lý bộ
-                      phận</span>
-                    <span class="text-[10px] text-slate-400 block truncate">Thêm mới, đổi tên, phân cấp tổ kho</span>
-                  </div>
-                </div>
-                <i
-                  class="fa-solid fa-chevron-right text-[10px] text-slate-300 group-hover:text-slate-600 transition"></i>
-              </button>
-
-              <button type="button" id="btnAdminAssign" onclick="closeHeaderActionsMenu(); openAssignModal();"
-                class="hidden w-full flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 transition text-left cursor-pointer group">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <span
-                    class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform">
-                    <i class="fa-solid fa-list-check"></i>
-                  </span>
-                  <div class="min-w-0">
-                    <span class="text-xs font-bold text-slate-800 block truncate group-hover:text-emerald-700">Phân công
-                      giao việc</span>
-                    <span class="text-[10px] text-slate-400 block truncate">Gán đầu việc cho bộ phận / nhân sự</span>
-                  </div>
-                </div>
-                <i
-                  class="fa-solid fa-chevron-right text-[10px] text-slate-300 group-hover:text-emerald-600 transition"></i>
-              </button>
-
-              <button type="button" id="btnAdminLoginHistory"
-                onclick="closeHeaderActionsMenu(); openLoginHistoryModal();"
-                class="hidden w-full flex items-center justify-between p-2 rounded-xl hover:bg-sky-50/70 transition text-left cursor-pointer group border border-transparent hover:border-sky-200">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <span
-                    class="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
-                    <i class="fa-solid fa-clock-rotate-left"></i>
-                  </span>
-                  <div class="min-w-0">
-                    <span class="text-xs font-bold text-slate-800 block truncate group-hover:text-sky-800">Lịch sử đăng
-                      nhập</span>
-                    <span class="text-[10px] text-slate-400 block truncate">Mã máy, IP, thiết bị & thời gian truy
-                      cập</span>
-                  </div>
-                </div>
-                <i class="fa-solid fa-chevron-right text-[10px] text-slate-300 group-hover:text-sky-600 transition"></i>
-              </button>
-
-              <button type="button" id="btnAdminLoginTheme"
-                onclick="closeHeaderActionsMenu(); openLoginThemeConfigModal();"
-                class="hidden w-full flex items-center justify-between p-2 rounded-xl hover:bg-emerald-50/70 transition text-left cursor-pointer group border border-transparent hover:border-emerald-200">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <span
-                    class="w-8 h-8 rounded-xl bg-emerald-50 text-[#006A55] border border-emerald-200 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
-                    <i class="fa-solid fa-palette"></i>
-                  </span>
-                  <div class="min-w-0">
-                    <span class="text-xs font-bold text-slate-800 block truncate group-hover:text-[#006A55]">Giao diện
-                      đăng nhập</span>
-                    <span class="text-[10px] text-slate-500 block truncate">Tích chọn 1 chạm • Đổi toàn hệ thống</span>
-                  </div>
-                </div>
-                <span id="adminLoginThemeMenuBadge"
-                  class="shrink-0 whitespace-nowrap px-2 py-0.5 text-[9.5px] font-bold bg-emerald-50 text-[#006A55] border border-emerald-200 rounded-full">PA
-                  C</span>
+              <button type="button" onclick="closeHeaderActionsMenu(); openLeadershipReportsBoxModal();"
+                title="Xem lịch sử báo cáo và ý kiến phê duyệt">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12l3-8h12l3 8v6q0 2-2 2H5q-2 0-2-2ZM3 12h5l1 3h6l1-3h5"/></svg>
+                <span>Hộp thư báo cáo</span>
               </button>
             </div>
 
-            <!-- Nhóm 3: Tài khoản & Hệ thống -->
-            <div class="pt-1 mt-1 border-t border-slate-100">
-              <div
-                class="px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <i class="fa-solid fa-user-gear text-slate-400"></i>
-                <span>Tài khoản & Hệ thống</span>
-              </div>
+            <button type="button" id="btnMenuDayEntry" class="hm-row hidden" onclick="handleHeaderMenuDayEntryClick(event)"
+              aria-describedby="menuDayEntryDesc">
+              <span id="menuDayEntryIconBox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l5 5M3 21l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L4 16z"/></svg></span>
+              <span>Điền báo cáo</span>
+              <span id="menuDayEntryDesc" hidden>Ghi nhận sản lượng và tiến độ công việc</span>
+              <span id="menuDayEntryLockBadge" class="hm-badge hidden">Đã khóa sổ</span>
+              <svg id="menuDayEntryArrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
 
-              <!-- Nút Cài đặt ứng dụng PWA trong Menu chức năng -->
-              <button type="button" id="btnMenuInstallApp" onclick="closeHeaderActionsMenu(); handlePWAInstallClick();"
-                class="w-full flex items-center justify-between p-2 rounded-xl hover:bg-emerald-50 transition text-left cursor-pointer group">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <span id="menuInstallAppIconBox"
-                    class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
-                    <i id="menuInstallAppIcon" class="fa-solid fa-download"></i>
-                  </span>
-                  <div class="min-w-0">
-                    <span id="menuInstallAppTitle"
-                      class="text-xs font-bold text-slate-800 block truncate group-hover:text-emerald-800">Cài đặt ứng
-                      dụng (App)</span>
-                    <span id="menuInstallAppDesc" class="text-[10px] text-slate-400 block truncate">Thêm vào màn hình
-                      chính PC / Mobile</span>
-                  </div>
-                </div>
-                <span id="menuInstallAppBadge"
-                  class="px-1.5 py-0.5 text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-full font-num">App</span>
+            <div class="hm-quick" role="group" aria-label="Tác vụ nhanh">
+              <button type="button" id="btnMenuExportExcel" onclick="closeHeaderActionsMenu(); exportToExcel();"
+                title="Tải bảng báo cáo Excel (.xlsx)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h8l6 6v12q0 2-2 2H6q-2 0-2-2V4q0-2 2-2M14 2v6h6M9 11l6 7m0-7-6 7"/></svg>
+                <span>Xuất Excel</span>
               </button>
-
-              <button type="button" onclick="closeHeaderActionsMenu(); openChangePasswordModal();"
-                class="w-full flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 transition text-left cursor-pointer group">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <span
-                    class="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform">
-                    <i class="fa-solid fa-key"></i>
-                  </span>
-                  <div class="min-w-0">
-                    <span class="text-xs font-bold text-slate-800 block truncate group-hover:text-amber-800">Đổi mật
-                      khẩu</span>
-                    <span class="text-[10px] text-slate-400 block truncate">Bảo mật mã hóa SHA-256</span>
-                  </div>
-                </div>
-                <i class="fa-solid fa-shield-halved text-xs text-slate-400 group-hover:text-amber-600 transition"></i>
+              <button type="button" onclick="closeHeaderActionsMenu(); openCommandPalette();"
+                title="Tra cứu ngày, nhân sự, phòng ban (Ctrl+K)" aria-keyshortcuts="Control+K">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg>
+                <span>Tìm nhanh</span>
               </button>
-
-              <button type="button" onclick="closeHeaderActionsMenu(); handleLogout();"
-                class="w-full flex items-center justify-between p-2 rounded-xl hover:bg-rose-50 text-rose-600 transition text-left cursor-pointer group">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <span
-                    class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform">
-                    <i class="fa-solid fa-power-off"></i>
-                  </span>
-                  <div class="min-w-0">
-                    <span class="text-xs font-bold text-rose-700 block truncate">Đăng xuất</span>
-                    <span class="text-[10px] text-rose-400 block truncate">Thoát tài khoản khỏi phiên làm việc</span>
-                  </div>
-                </div>
-                <i
-                  class="fa-solid fa-arrow-right-from-bracket text-xs text-rose-400 group-hover:text-rose-600 transition"></i>
+              <button type="button" onclick="closeHeaderActionsMenu(); loadMatrixData(true);" title="Đồng bộ dữ liệu">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M21 20v-6h-6M4 10a8 8 0 0 1 14-4l2 2M4 16l2 2a8 8 0 0 0 14-4"/></svg>
+                <span>Làm mới</span>
               </button>
             </div>
 
+            <button type="button" id="btnHeaderThematic" class="hm-row hm-theme" data-theme="tet-2027-c"
+              aria-describedby="headerThematicSubtitle" onclick="closeHeaderActionsMenu(); openNovemberThematicModal();">
+              <svg class="hm-snow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M4 7l16 10M4 17L20 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-.5-.5-4M20 14l-4 .5.5 4M4 14l4 .5-.5 4M20 10l-4-.5.5-4"/></svg>
+              <svg class="hm-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1V6q0-1 1-1ZM7 3v4m10-4v4M3 10h18M8 15h1m3 0h1m3 0h1"/></svg>
+              <span id="headerThematicTitle">Xuân Đinh Mùi 2027</span>
+              <span id="headerThematicSubtitle" data-tet-slot="menu-subtitle" hidden>Lịch Xuân Đinh Mùi • Khai Xuân Khởi Nhịp</span>
+              <span id="headerThematicBadge" class="hm-badge" data-theme="tet-2027-c">Xuân 2027</span>
+            </button>
+
+            <div id="adminMenuSection" class="hidden" role="group" aria-labelledby="hmAdminHeading">
+              <h3 class="hm-heading" id="hmAdminHeading">Quản trị và điều hành</h3>
+              <button type="button" id="btnAdminUserManager" class="hm-row hidden" onclick="closeHeaderActionsMenu(); openUserManagerModal();"
+                title="Tài khoản, quyền hạn, điều chuyển">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21q0-6 8-6t8 6M17 4q6 4 0 8M19 15q4 1 3 6"/></svg>
+                <span>Quản trị nhân sự</span>
+              </button>
+              <button type="button" id="btnAdminDeptManager" class="hm-row hidden" onclick="closeHeaderActionsMenu(); openDeptManagerModal();"
+                title="Thêm mới, đổi tên, phân cấp tổ kho">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4a1 1 0 0 1 1 1v4H9V4q0-1 1-1M12 8v4M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z"/></svg>
+                <span>Quản lý bộ phận</span>
+              </button>
+              <button type="button" id="btnAdminAssign" class="hm-row hidden" onclick="closeHeaderActionsMenu(); openAssignModal();"
+                title="Gán đầu việc cho bộ phận hoặc nhân sự">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l1.5 1.5L8 4M3 12l1.5 1.5L8 10M3 18l1.5 1.5L8 16M12 6h9m-9 6h9m-9 6h9"/></svg>
+                <span>Phân công giao việc</span>
+              </button>
+              <button type="button" id="btnAdminLoginHistory" class="hm-row hidden" onclick="closeHeaderActionsMenu(); openLoginHistoryModal();"
+                title="Mã máy, IP, thiết bị và thời gian truy cập">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7M12 7v6l3 2"/></svg>
+                <span>Lịch sử đăng nhập</span>
+              </button>
+              <button type="button" id="btnAdminLoginTheme" class="hm-row hidden" onclick="closeHeaderActionsMenu(); openLoginThemeConfigModal();"
+                title="Đổi giao diện đăng nhập cho toàn hệ thống">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12c0-6-5-10-10-9a9 9 0 0 0 0 18c6 0-1-6 5-6q5 0 5-3ZM7 11h.5M9.5 7.5h.5M14 7h.5M17 10h.5"/></svg>
+                <span>Giao diện đăng nhập</span>
+                <span id="adminLoginThemeMenuBadge" class="hm-badge" data-theme="tet-2027-c">Xuân 2027</span>
+              </button>
+            </div>
+
+            <div class="hm-install">
+              <button type="button" id="btnMenuInstallApp" class="hm-row" aria-describedby="menuInstallAppDesc"
+                onclick="closeHeaderActionsMenu(); handlePWAInstallClick();">
+                <span id="menuInstallAppIconBox">
+                  <svg id="menuInstallAppIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM8 21h8M12 18v3M8 11l3 3 5-6"/></svg>
+                  <svg class="hm-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4"/></svg>
+                </span>
+                <span id="menuInstallAppTitle">Ứng dụng</span>
+                <span id="menuInstallAppDesc" hidden>Thêm vào màn hình chính</span>
+                <span id="menuInstallAppBadge" class="hm-badge">Cài đặt</span>
+              </button>
+            </div>
+
+            <div class="hm-footer">
+              <button type="button" onclick="closeHeaderActionsMenu(); openChangePasswordModal();">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14a6 6 0 1 0-4-4L2 18v4h5v-3h3v-2zM16 8h.4"/></svg>
+                <span>Đổi mật khẩu</span>
+              </button>
+              <button type="button" onclick="closeHeaderActionsMenu(); handleLogout();">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3H5q-2 0-2 2v14q0 2 2 2h5M9 12h12m-5-5 5 5-5 5"/></svg>
+                <span>Đăng xuất</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -17133,7 +17141,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           c2Desc: 'Duy trì kỷ cương số liệu trên ma trận báo cáo và tổng hợp báo cáo lãnh đạo nhanh gọn, chuẩn xác.',
           c2Pillars: Object.freeze(['Ghi nhận', 'Đối chiếu', 'Tổng hợp'])
         }),
-        menuTitle: 'Chủ điểm Sắc nước ban mai',
+        menuTitle: 'Sắc nước ban mai',
         menuBadge: '365 ngày',
         menuSubtitle: 'Giao diện mặc định • Ban Dịch Vụ Khách Hàng',
         installAlt: 'Cổng Báo Cáo Công Việc - Nhựa Tiền Phong'
@@ -17177,7 +17185,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           c2Desc: 'Duy trì kỷ cương số liệu trên ma trận báo cáo, rà soát kịp thời và tổng hợp báo cáo lãnh đạo nhanh gọn ngay từ đầu năm mới.',
           c2Pillars: Object.freeze(['Ghi nhận', 'Đối chiếu', 'Tổng hợp'])
         }),
-        menuTitle: 'Chủ điểm Xuân Đinh Mùi 2027',
+        menuTitle: 'Xuân Đinh Mùi 2027',
         menuBadge: 'Xuân 2027',
         menuSubtitle: 'Lịch Xuân Đinh Mùi • Khai Xuân Khởi Nhịp',
         installAlt: 'Lịch Xuân Đinh Mùi 2027 - Nhựa Tiền Phong'
@@ -17225,8 +17233,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           c2Desc: 'Hoàn tất kỳ báo cáo chuẩn xác, ghi dấu một năm nỗ lực bền bỉ của toàn Ban.',
           c2Pillars: Object.freeze(['Rà soát', 'Gắn kết', 'Chốt sổ'])
         }),
-        menuTitle: 'Chủ điểm Ô Cửa Giáng Sinh',
-        menuBadge: 'Noel · Ngày/Đêm',
+        menuTitle: 'Ô cửa Giáng sinh',
+        menuBadge: 'Ngày/Đêm',
         menuSubtitle: 'Ô Cửa Giáng Sinh • Cảnh Ngày & Đêm',
         installAlt: 'Ô Cửa Giáng Sinh - Nhựa Tiền Phong'
       })
@@ -17393,25 +17401,22 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           preset.modal.c2Pillars.forEach((p, idx) => setSlotText(modal, `modal-c2-p${idx}`, p));
         }
 
+        const menuTheme = doc.getElementById('btnHeaderThematic');
+        if (menuTheme) menuTheme.setAttribute('data-theme', id);
         const menuTitle = doc.getElementById('headerThematicTitle');
-        if (menuTitle) menuTitle.textContent = preset.menuTitle || 'Chủ điểm Xuân Đinh Mùi 2027';
+        if (menuTitle) menuTitle.textContent = preset.menuTitle || preset.name;
+        const menuSub = doc.getElementById('headerThematicSubtitle');
+        if (menuSub) menuSub.textContent = preset.menuSubtitle;
         const menuBadgeTop = doc.getElementById('headerThematicBadge');
         if (menuBadgeTop) {
           menuBadgeTop.setAttribute('data-theme', id);
-          menuBadgeTop.textContent = preset.menuBadge || 'Xuân 2027';
-          if (id === 'sac-nuoc-ban-mai') {
-            menuBadgeTop.className = 'shrink-0 whitespace-nowrap px-2 py-0.5 text-[9.5px] font-bold bg-[#DFF5EE] text-[#11694C] border border-[#B8E2D4] rounded-full shadow-2xs';
-          } else if (id.startsWith('noel-')) {
-            menuBadgeTop.className = 'shrink-0 whitespace-nowrap px-2 py-0.5 text-[9.5px] font-bold bg-[#EDF6FF] text-[#0F3C6B] border border-[#C9DFF2] rounded-full shadow-2xs';
-          } else {
-            menuBadgeTop.className = 'shrink-0 whitespace-nowrap px-2 py-0.5 text-[9.5px] font-bold bg-[#F7EAE6] text-[#9C352C] border border-[#E5C2BA] rounded-full shadow-2xs';
-          }
+          menuBadgeTop.textContent = preset.menuBadge;
         }
-        const menuSub = doc.getElementById('headerThematicSubtitle');
-        if (menuSub) menuSub.textContent = preset.menuSubtitle;
-
         const menuBadge = doc.getElementById('adminLoginThemeMenuBadge');
-        if (menuBadge) menuBadge.textContent = preset.shortBadge;
+        if (menuBadge) {
+          menuBadge.setAttribute('data-theme', id);
+          menuBadge.textContent = id === 'noel-advent' ? 'Noel' : preset.shortBadge;
+        }
 
         const installImg = doc.getElementById('appInstallBannerImg');
         if (installImg) {
@@ -18681,13 +18686,29 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function syncHeaderActionsMenuMaxHeight() {
       const menu = document.getElementById('headerActionsMenu');
       if (!menu || menu.classList.contains('hidden')) return;
-      if (!document.documentElement.classList.contains('pc-client')) {
-        menu.style.maxHeight = '';
-        return;
-      }
+      const viewport = window.visualViewport;
+      const left = viewport?.offsetLeft || 0;
+      const width = viewport?.width || document.documentElement.clientWidth || window.innerWidth;
+      const bottom = (viewport?.offsetTop || 0) + (viewport?.height || window.innerHeight);
+
+      // Mép phải ổn định khi đổi chủ đề, xoay máy hay thay đổi độ rộng nhóm nút.
+      const inset = parseFloat(window.getComputedStyle(menu).right) || 12;
+      const targetRight = left + width - inset;
+      menu.style.maxWidth = Math.max(0, Math.floor(width - inset - 12)) + 'px';
+      menu.style.marginRight = '';
       const rect = menu.getBoundingClientRect();
-      const avail = Math.max(240, Math.floor(window.innerHeight - rect.top - 12));
-      menu.style.maxHeight = avail + 'px';
+      menu.style.marginRight = (rect.right - targetRight) + 'px';
+      const available = Math.max(0, Math.floor(bottom - rect.top - 12));
+      menu.style.maxHeight = 'calc(' + available + 'px - env(safe-area-inset-bottom, 0px))';
+    }
+
+    function syncHeaderMenuPendingBadge(count) {
+      const badge = document.getElementById('personalWorkspaceMenuBadge');
+      if (!badge) return;
+      badge.classList.toggle('hidden', !(count > 0));
+      badge.textContent = count > 99 ? '99+' : String(count);
+      badge.title = count + ' công việc chưa làm';
+      badge.setAttribute('aria-label', badge.title);
     }
 
     function handleHeaderMenuDayEntryClick(e) {
@@ -18722,8 +18743,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
       menuDayEntry.classList.remove('hidden');
       if (isLocked) {
-        menuDayEntry.classList.add('opacity-60', 'cursor-not-allowed');
-        menuDayEntry.classList.remove('cursor-pointer', 'hover:bg-emerald-50/80', 'hover:border-emerald-200');
+        menuDayEntry.classList.add('opacity-60');
         menuDayEntry.setAttribute('aria-disabled', 'true');
         menuDayEntry.setAttribute('data-locked', 'true');
         menuDayEntry.setAttribute('data-tooltip', 'Kỳ báo cáo này đã khóa sổ');
@@ -18731,8 +18751,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (arrow) arrow.classList.add('hidden');
         if (desc) desc.innerText = 'Kỳ báo cáo hiện tại đã khóa sổ';
       } else {
-        menuDayEntry.classList.remove('opacity-60', 'cursor-not-allowed');
-        menuDayEntry.classList.add('cursor-pointer', 'hover:bg-emerald-50/80', 'hover:border-emerald-200');
+        menuDayEntry.classList.remove('opacity-60');
         menuDayEntry.setAttribute('aria-disabled', 'false');
         menuDayEntry.removeAttribute('data-locked');
         menuDayEntry.removeAttribute('data-tooltip');
@@ -18745,33 +18764,30 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function toggleHeaderActionsMenu(e) {
       if (e) e.stopPropagation();
       const menu = document.getElementById('headerActionsMenu');
-      const chev = document.getElementById('headerActionsChevron');
       if (!menu) return;
-      const isHidden = menu.classList.contains('hidden');
-      if (isHidden) {
-        syncPcClientClass();
-        syncHeaderMenuDayEntryState(Boolean(typeof currentPeriodLocked !== 'undefined' && currentPeriodLocked));
-        menu.classList.remove('hidden');
-        if (chev) chev.classList.add('rotate-180');
-        syncHeaderActionsMenuMaxHeight();
-      } else {
-        menu.classList.add('hidden');
-        menu.style.maxHeight = '';
-        if (chev) chev.classList.remove('rotate-180');
-      }
+      if (!menu.classList.contains('hidden')) return closeHeaderActionsMenu();
+      syncPcClientClass();
+      syncHeaderMenuDayEntryState(Boolean(typeof currentPeriodLocked !== 'undefined' && currentPeriodLocked));
+      document.getElementById('headerActionsMenuBtn')?.setAttribute('aria-expanded', 'true');
+      document.getElementById('headerActionsChevron')?.classList.add('rotate-180');
+      menu.classList.remove('hidden');
+      menu.scrollTop = 0;
+      syncHeaderActionsMenuMaxHeight();
     }
 
     function closeHeaderActionsMenu() {
       const menu = document.getElementById('headerActionsMenu');
-      const chev = document.getElementById('headerActionsChevron');
-      if (menu) {
-        menu.classList.add('hidden');
-        menu.style.maxHeight = '';
-      }
-      if (chev) chev.classList.remove('rotate-180');
+      if (!menu || menu.classList.contains('hidden')) return;
+      menu.classList.add('hidden');
+      menu.style.maxHeight = '';
+      menu.style.maxWidth = '';
+      menu.style.marginRight = '';
+      document.getElementById('headerActionsMenuBtn')?.setAttribute('aria-expanded', 'false');
+      document.getElementById('headerActionsChevron')?.classList.remove('rotate-180');
     }
 
     window.addEventListener('resize', syncHeaderActionsMenuMaxHeight);
+    window.visualViewport?.addEventListener('resize', syncHeaderActionsMenuMaxHeight);
 
     document.addEventListener('click', function (e) {
       const wrap = document.getElementById('headerActionsDropdownWrapper');
@@ -48915,16 +48931,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       }
 
-      const menuBadge = document.getElementById('personalWorkspaceMenuBadge');
-      if (menuBadge) {
-        if (pendingCount > 0) {
-          menuBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span><span>${pendingCount} chưa làm</span>`;
-          menuBadge.classList.remove('hidden');
-          menuBadge.className = "shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2 py-0.5 text-[9.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200/90 rounded-full font-num shadow-2xs";
-        } else {
-          menuBadge.classList.add('hidden');
-        }
-      }
+      syncHeaderMenuPendingBadge(pendingCount);
 
       const mobileBadge = document.getElementById('personalWorkspaceMobileBadge');
       if (mobileBadge) {
@@ -52152,16 +52159,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
         }
 
-        const menuBadge = document.getElementById('personalWorkspaceMenuBadge');
-        if (menuBadge) {
-          if (globalTotalPending > 0) {
-            menuBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span><span>${globalTotalPending} chưa làm</span>`;
-            menuBadge.classList.remove('hidden');
-            menuBadge.className = "shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2 py-0.5 text-[9.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200/90 rounded-full font-num shadow-2xs";
-          } else {
-            menuBadge.classList.add('hidden');
-          }
-        }
+        syncHeaderMenuPendingBadge(globalTotalPending);
 
         const mobileBadge = document.getElementById('personalWorkspaceMobileBadge');
         if (mobileBadge) {
@@ -62340,6 +62338,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (headerMenu && !headerMenu.classList.contains('hidden')) {
         if (typeof closeHeaderActionsMenu === 'function') closeHeaderActionsMenu();
         else headerMenu.classList.add('hidden');
+        document.getElementById('headerActionsMenuBtn')?.focus({ preventScroll: true });
         return true;
       }
 
@@ -64529,36 +64528,18 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       const icon = document.getElementById('installBtnIcon');
       const iconBox = document.getElementById('installBtnIconBox');
 
-      // Đồng bộ nút Cài đặt trong menu chức năng
-      const menuTitle = document.getElementById('menuInstallAppTitle');
+      // Trong menu, giữ nhãn "Ứng dụng" và chỉ đổi trạng thái cùng biểu tượng.
+      const installed = isAppInstalledOrStandalone();
       const menuDesc = document.getElementById('menuInstallAppDesc');
       const menuBadge = document.getElementById('menuInstallAppBadge');
-      const menuIcon = document.getElementById('menuInstallAppIcon');
       const menuIconBox = document.getElementById('menuInstallAppIconBox');
-
-      if (isAppInstalledOrStandalone()) {
-        if (menuTitle) menuTitle.innerText = 'Đang Chạy Bản App';
-        if (menuDesc) menuDesc.innerText = 'Ứng dụng đã cài đặt trên máy';
-        if (menuBadge) {
-          menuBadge.className = 'px-1.5 py-0.5 text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-full font-num';
-          menuBadge.innerHTML = '<i class="fa-solid fa-check text-[9px]"></i> Đã cài';
-        }
-        if (menuIcon) menuIcon.className = 'fa-solid fa-circle-check text-emerald-600';
-        if (menuIconBox) menuIconBox.className = 'w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center justify-center text-xs shrink-0 shadow-2xs';
-      } else {
-        if (menuTitle) menuTitle.innerText = 'Cài đặt ứng dụng (App)';
-        if (menuDesc) menuDesc.innerText = 'Thêm vào màn hình chính PC / Mobile';
-        if (menuBadge) {
-          menuBadge.className = 'px-1.5 py-0.5 text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-full font-num';
-          menuBadge.innerText = 'App';
-        }
-        if (menuIcon) menuIcon.className = 'fa-solid fa-download';
-        if (menuIconBox) menuIconBox.className = 'w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform shadow-2xs';
-      }
+      if (menuDesc) menuDesc.textContent = installed ? 'Ứng dụng đã cài đặt trên máy' : 'Thêm vào màn hình chính';
+      if (menuBadge) menuBadge.textContent = installed ? 'Đã cài' : 'Cài đặt';
+      if (menuIconBox) menuIconBox.setAttribute('data-installed', String(!!installed));
 
       if (!btn) return;
 
-      if (isAppInstalledOrStandalone()) {
+      if (installed) {
         if (title) title.innerText = 'Đang Chạy Trên Ứng Dụng (App)';
         if (desc) desc.innerText = 'Chế độ ứng dụng độc lập mượt mà • 1 chạm';
         if (badge) {
