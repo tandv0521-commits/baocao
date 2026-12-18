@@ -194,8 +194,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v392')) {
-                sessionStorage.setItem('ops_sw_reloaded_v392', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v393')) {
+                sessionStorage.setItem('ops_sw_reloaded_v393', '1');
                 window.location.reload();
                 return;
               }
@@ -6070,7 +6070,7 @@
       }
 
       #pwItemsList .pw-task-due,
-      #pwItemsList .pw-task-due>span {
+      #pwItemsList .pw-task-due>span:not(.task-date-line) {
         max-width: 100% !important;
         white-space: normal !important;
         overflow-wrap: anywhere;
@@ -6570,7 +6570,7 @@
         max-width: 100%;
       }
 
-      #rpBoxReportsList .rp-task-dates span {
+      #rpBoxReportsList .rp-task-dates span:not(.task-date-line):not(.rp-date-label):not(.task-date-value) {
         max-width: 100%;
         white-space: normal !important;
         overflow-wrap: anywhere;
@@ -9331,7 +9331,7 @@
     }
     [data-sent-view] #rpBoxReportsList .rp-task-dates .rp-date-label { font-weight: 400; color: var(--sent-sub); }
     [data-sent-view] #rpBoxReportsList .rp-task-dates .truncate { white-space: normal; overflow-wrap: anywhere; }
-    [data-sent-view] #rpBoxReportsList .sent-deadline { display: inline-flex; align-items: center; gap: 5px; color: var(--sent-sub); font-size: var(--ui-fs-meta); }
+    [data-sent-view] #rpBoxReportsList .sent-deadline { color: var(--sent-sub); font-size: var(--ui-fs-meta); }
     [data-sent-view] #rpBoxReportsList .rp-date-recorded > span:last-child,
     [data-sent-view] #rpBoxReportsList .sent-deadline b,
     [data-sent-view] #rpBoxReportsList .rp-date-due b { font-size: var(--ui-fs-label); color: var(--ui-secondary); font-weight: 500; }
@@ -9401,8 +9401,8 @@
       [data-sent-view] #rpBoxReportsList .rp-task-body { grid-column: 1/-1; grid-row: 2; }
       [data-sent-view] #rpBoxReportsList .rp-task-grid .rp-task-controls .rp-task-state { grid-area: 1/3; max-width: 148px; }
       [data-sent-view] #rpBoxReportsList .rp-task-grid .rp-task-controls .rp-task-dates {
-        grid-column: 1/-1; grid-row: 3; flex-flow: row wrap; align-items: center; justify-content: flex-start;
-        border-top: 1px solid var(--sent-line); padding-top: 9px; gap: 4px 14px;
+        grid-column: 1/-1; grid-row: 3; flex-flow: column nowrap; align-items: flex-start; justify-content: flex-start;
+        border-top: 1px solid var(--sent-line); padding-top: 9px; gap: 4px;
       }
       [data-sent-view] #rpBoxReportsList .rp-task-dates:empty { display: none; }
       [data-sent-view] #rpBoxTabsContainer { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -9763,7 +9763,7 @@
       font-size: var(--ui-fs-meta); font-weight: 500; line-height: 1.35;
     }
     [data-inbox-view="tasks"] #rpBoxReportsList .rp-task-state > :is(button,span),
-    [data-inbox-view="tasks"] #rpBoxReportsList .rp-task-dates span { white-space: normal; overflow-wrap: anywhere; }
+    [data-inbox-view="tasks"] #rpBoxReportsList .rp-task-dates span.rp-due-urgent { white-space: normal; overflow-wrap: anywhere; }
     [data-inbox-view="tasks"] #rpBoxReportsList .rp-task-state > :is(button,span),
     [data-inbox-view="tasks"] #rpBoxReportsList .rp-task-state + .rp-task-state > :is(button,span) {
       padding: 4px 8px; min-height: 28px; font-size: var(--ui-fs-meta); font-weight: 500; line-height: 1.4;
@@ -9944,7 +9944,7 @@
         border-top: 1px solid var(--ib-line);
       }
       [data-inbox-view="tasks"] #rpBoxReportsList .rp-task-grid.rp-task-row > .rp-task-controls > .rp-task-dates {
-        flex: 1 1 180px;
+        flex: 1 1 199px;
       }
       [data-inbox-view="tasks"] #rpBoxReportsList .rp-task-grid.rp-task-row > .rp-task-controls > .rp-task-state {
         flex: 0 0 auto;
@@ -10058,6 +10058,53 @@
       }
       [data-inbox-view] .rp-sender-cons { justify-content: flex-start; }
       [data-inbox-view] #rpBoxTabsContainer .rp-box-tab-btn { font-size: 12px; }
+    }
+  </style>
+  <style id="dvkh-date-align-v393">
+    /* Đồng bộ nhãn "Thời hạn:" & căn thẳng trục ngày tháng across Sổ tay, Hộp thư Quản lý, Lịch sử gửi & modal chi tiết */
+    :is(#pwItemsList, #rpBoxReportsList, #reSelectTaskMeta) .task-date-line {
+      --date-label-width: 66px;
+      display: inline-grid;
+      grid-template-columns: 14px var(--date-label-width) max-content;
+      align-items: center;
+      justify-content: start;
+      gap: 4px 6px;
+      max-width: 100%;
+      white-space: nowrap;
+    }
+    [data-sent-view] #rpBoxReportsList .rp-task-dates > .task-date-line,
+    [data-inbox-view="tasks"] #rpBoxReportsList .rp-task-dates > .task-date-line {
+      display: inline-grid;
+      white-space: nowrap;
+    }
+    :is(#pwItemsList, #rpBoxReportsList, #reSelectTaskMeta) .task-date-line > i {
+      width: 14px;
+      text-align: center;
+      justify-self: center;
+    }
+    :is(#pwItemsList, #rpBoxReportsList, #reSelectTaskMeta) .task-date-line > :is(.rp-date-label, .pw-date-label) {
+      width: var(--date-label-width);
+      min-width: var(--date-label-width);
+      white-space: nowrap;
+      overflow-wrap: normal;
+    }
+    :is(#pwItemsList, #rpBoxReportsList, #reSelectTaskMeta) .task-date-line > .task-date-value {
+      white-space: nowrap;
+      overflow-wrap: normal;
+      font-variant-numeric: tabular-nums lining-nums;
+      font-feature-settings: "tnum" 1;
+    }
+    :is(#pwItemsList, #rpBoxReportsList, #reSelectTaskMeta) .task-date-line > .rp-due-urgent {
+      grid-column: 1 / -1;
+      justify-self: start;
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    #reSelectTaskMeta .pw-meta-dates {
+      display: grid;
+      justify-items: start;
+      gap: 4px;
     }
   </style>
 </head>
@@ -51205,7 +51252,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                 let cls = 'bg-slate-50 text-slate-600 border-slate-200 font-medium', icon = 'fa-regular fa-clock text-slate-400';
                 if (diffDays <= 0) { urgency = 'critical'; cls = 'bg-rose-100 text-rose-800 border-rose-300 font-semibold'; icon = 'fa-solid fa-triangle-exclamation text-rose-600'; }
                 else if (diffDays <= 2) { urgency = 'soon'; cls = 'bg-amber-50 text-amber-800 border-amber-300 font-semibold'; icon = 'fa-solid fa-hourglass-half text-amber-600'; }
-                const lbl = (tl && tl.label) ? tl.label : 'Hạn';
+                const lbl = (tl && tl.label) ? tl.label : 'Thời hạn';
                 tag = '<span class="' + tagBase + cls + '"><i class="' + icon + ' text-[9px]"></i><span>' + lbl + ' · ' + formatVNDate(it.dueDate) + '</span></span>';
               } else {
                 tag = '<span class="' + tagBase + 'bg-slate-50 text-slate-500 border-slate-200 font-medium">Chưa đặt hạn</span>';
@@ -55518,10 +55565,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           : `<span class="inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-semibold not-italic leading-none whitespace-nowrap shrink-0 ${t.badgeClass}" title="${escapeHtml(t.label)} — Hạn: ${dueDateFormatted}">${escapeHtml(t.label)}</span>`;
         return `
           <div class="pw-task-due flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] not-italic leading-4">
-            <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span class="task-date-line inline-flex items-center gap-1.5 whitespace-nowrap">
               <i aria-hidden="true" class="${iconCls} w-3.5 text-center text-[11px] shrink-0"></i>
-              <span class="w-[48px] shrink-0 font-medium ${labelToneCls}">Thời hạn:</span>
-              <time datetime="${escapeHtml(taskItem.dueDate)}" class="font-num tabular-nums font-semibold shrink-0 ${dateToneCls}">${dueDateFormatted}</time>
+              <span class="pw-date-label w-[48px] shrink-0 font-medium ${labelToneCls}">Thời hạn:</span>
+              <time datetime="${escapeHtml(taskItem.dueDate)}" class="task-date-value font-num tabular-nums font-semibold shrink-0 ${dateToneCls}">${dueDateFormatted}</time>
             </span>
             ${urgencyPill}
           </div>`;
@@ -55530,10 +55577,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const renderTaskRecordedHtml = (dateText, finishedFlag) => {
         if (!dateText) return '';
         return `
-          <div class="flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-slate-600 whitespace-nowrap">
+          <div class="task-date-line flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-slate-600 whitespace-nowrap">
             <i aria-hidden="true" class="fa-regular fa-clock w-3.5 text-center text-[11px] shrink-0 ${finishedFlag ? 'text-emerald-700' : 'text-slate-500'}"></i>
-            <span class="w-[48px] shrink-0 font-medium">Ghi nhận:</span>
-            <span class="font-num tabular-nums font-semibold shrink-0 text-slate-800">${escapeHtml(dateText)}</span>
+            <span class="pw-date-label w-[48px] shrink-0 font-medium">Ghi nhận:</span>
+            <span class="task-date-value font-num tabular-nums font-semibold shrink-0 text-slate-800">${escapeHtml(dateText)}</span>
           </div>`;
       };
 
@@ -55718,7 +55765,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         <div class="text-center">Chọn<span class="sr-only"> đưa vào báo cáo và đánh dấu quan trọng</span></div>
         <div class="text-center">Phân loại</div>
         <div class="text-slate-700 font-bold">Nội dung công việc</div>
-        <div>Thời gian &amp; Hạn thực hiện</div>
+        <div>Thời gian</div>
         <div class="text-center">Trạng thái</div>
         <div class="text-center">Thao tác</div>
       </div>
@@ -56077,13 +56124,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           const parts = [
             '<span class="inline-flex items-center gap-1.5 font-medium ' + tm.textCls + '"><i class="' + tm.icon + ' text-[11px]"></i><span>' + tm.label + '</span></span>'
           ];
+          const dateLines = [];
           if (dateLabel) {
-            parts.push('<span class="inline-flex items-center gap-1.5 text-slate-500 font-num"><i class="fa-regular fa-calendar text-slate-400 text-[11px]"></i><span>Ghi nhận: ' + escapeHtml(dateLabel) + '</span></span>');
+            dateLines.push('<span class="task-date-line inline-flex items-center gap-1.5 text-slate-500 font-num"><i aria-hidden="true" class="fa-regular fa-calendar text-slate-400 text-[11px]"></i><span class="pw-date-label font-medium text-slate-600">Ghi nhận:</span><span class="task-date-value font-semibold text-slate-800 tabular-nums">' + escapeHtml(dateLabel) + '</span></span>');
           }
           if (dueLabel) {
-            parts.push('<span class="inline-flex items-center gap-1.5 text-rose-600 font-medium font-num"><i class="fa-regular fa-clock text-rose-500 text-[11px]"></i><span>Hạn: ' + escapeHtml(dueLabel) + '</span></span>');
+            dateLines.push('<span class="task-date-line inline-flex items-center gap-1.5 text-rose-600 font-medium font-num"><i aria-hidden="true" class="fa-regular fa-clock text-rose-500 text-[11px]"></i><span class="pw-date-label font-medium text-slate-600">Thời hạn:</span><span class="task-date-value font-semibold text-rose-700 tabular-nums">' + escapeHtml(dueLabel) + '</span></span>');
           }
-          metaEl.innerHTML = parts.join('<span class="text-slate-300 select-none" aria-hidden="true">&bull;</span>');
+          metaEl.innerHTML = parts.join('') + (dateLines.length ? '<div class="pw-meta-dates mt-1.5">' + dateLines.join('') + '</div>' : '');
         }
 
         const modal = document.getElementById('confirmSelectReportedItemModal');
@@ -57655,7 +57703,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         label = 'Giao cho ' + (item.userFullname || item.username || 'nhân sự');
         icon = 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2q0-5 8-5t8 5v2';
       } else if (item.type === 'plan') {
-        label = 'Kế hoạch công việc' + (item.dueDate ? ' (Hạn: ' + formatVNDate(item.dueDate) + ')' : '');
+        label = 'Kế hoạch công việc' + (item.dueDate ? ' (Thời hạn: ' + formatVNDate(item.dueDate) + ')' : '');
         icon = 'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4m10-4v4M3 11h18';
       } else if (item.type === 'proposal') {
         label = 'Đề xuất & Sáng kiến';
@@ -58173,10 +58221,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             let tag = '';
             if (badgeType === 'plan' && it.dueDate) {
               const tl = calculatePlanTimelineStatus(it);
-              tag = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] leading-none font-semibold border whitespace-nowrap font-num ${tl.badgeClass}"><i class="${tl.icon} text-[10px] shrink-0 not-italic"></i><span class="whitespace-nowrap font-semibold">${tl.label} (Hạn: ${formatVNDate(it.dueDate)})</span></span>`;
+              tag = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] leading-none font-semibold border whitespace-nowrap font-num ${tl.badgeClass}"><i class="${tl.icon} text-[10px] shrink-0 not-italic"></i><span class="whitespace-nowrap font-semibold">${tl.label} (Thời hạn: ${formatVNDate(it.dueDate)})</span></span>`;
             }
             return `
-          <div class="flex items-start justify-between gap-3 p-3 sm:px-3.5 sm:py-3 rounded-xl bg-slate-50/55 border border-slate-200/85 hover:border-slate-300/90 transition-colors">
+          <div class="flex flex-wrap sm:flex-nowrap items-start justify-between gap-2 sm:gap-3 p-3 sm:px-3.5 sm:py-3 rounded-xl bg-slate-50/55 border border-slate-200/85 hover:border-slate-300/90 transition-colors">
             <div class="min-w-0 flex-1">
               <div class="font-bold text-slate-800 text-xs sm:text-[13.5px] leading-snug flex items-baseline gap-1.5">
                 <span class="text-slate-400 font-semibold font-num tabular-nums shrink-0">${idx + 1}.</span>
@@ -60411,7 +60459,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         '<span class="text-center">Phân loại</span>' +
         '<span class="text-slate-700 font-bold min-w-0">Nội dung công việc</span>' +
         '<span class="rp-task-sender-col">' + (isManagerOrAbove ? 'Người gửi' : 'Người nhận') + '</span>' +
-        (isManagerOrAbove ? '<span>Thời gian &amp; Hạn thực hiện</span>' : '<span>Thời gian &amp; hạn</span>') +
+        '<span>Thời gian</span>' +
         '<span class="text-center">Trạng thái</span>' +
         (isManagerOrAbove ? '<span class="text-center whitespace-nowrap">Tổng hợp báo cáo</span>' : '') +
         '</div>';
@@ -60434,10 +60482,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (!dueFormatted) return '';
         const t = calculatePlanTimelineStatus(taskItem);
         if (finishedFlag || t.code === 'completed') {
-          return '<span class="sent-deadline rp-date-due inline-flex items-center gap-1.5 whitespace-nowrap leading-4" title="Hạn thực hiện: ' + escapeHtml(dueFormatted) + '">' +
+          return '<span class="sent-deadline rp-date-due task-date-line inline-flex items-center gap-1.5 whitespace-nowrap leading-4" title="Hạn thực hiện: ' + escapeHtml(dueFormatted) + '">' +
             '<i aria-hidden="true" class="fa-regular fa-clock text-[11px] text-slate-500"></i>' +
-            '<span class="rp-date-label text-slate-600 font-medium">Hạn:</span>' +
-            '<b class="font-num tabular-nums font-medium text-slate-700">' + escapeHtml(dueFormatted) + '</b>' +
+            '<span class="rp-date-label text-slate-600 font-medium">Thời hạn:</span>' +
+            '<b class="task-date-value font-num tabular-nums font-medium text-slate-700">' + escapeHtml(dueFormatted) + '</b>' +
             '</span>';
         }
         const isUrgent = (t.code === 'overdue' || t.code === 'duetoday' || t.isDueSoon === true);
@@ -60449,10 +60497,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             : 'text-amber-800 bg-amber-50 border-amber-200';
           urgentPillHtml = '<span class="rp-due-urgent inline-flex items-center px-1.5 py-0.5 rounded-md border text-[12px] leading-none font-medium whitespace-nowrap ' + urgentTone + '">' + escapeHtml(urgentLabel) + '</span>';
         }
-        return '<span class="sent-deadline rp-date-due inline-flex items-center flex-wrap gap-1.5 leading-4" title="' + escapeHtml(t.label) + ' (Hạn: ' + escapeHtml(dueFormatted) + ')">' +
+        return '<span class="sent-deadline rp-date-due task-date-line inline-flex items-center flex-wrap gap-1.5 leading-4" title="' + escapeHtml(t.label) + ' (Hạn: ' + escapeHtml(dueFormatted) + ')">' +
           '<i aria-hidden="true" class="fa-regular fa-clock text-[11px] text-slate-500"></i>' +
-          '<span class="rp-date-label text-slate-600 font-medium">Hạn:</span>' +
-          '<b class="font-num tabular-nums font-medium text-slate-700">' + escapeHtml(dueFormatted) + '</b>' +
+          '<span class="rp-date-label text-slate-600 font-medium">Thời hạn:</span>' +
+          '<b class="task-date-value font-num tabular-nums font-medium text-slate-700">' + escapeHtml(dueFormatted) + '</b>' +
           urgentPillHtml +
           '</span>';
       };
@@ -60727,14 +60775,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           senderDesktopColHtml +
           '</div>' +
 
-          '<!-- KHỐI PHẢI: THỜI GIAN & HẠN THỰC HIỆN + TRẠNG THÁI + TỔNG HỢP BÁO CÁO -->' +
+          '<!-- KHỐI PHẢI: THỜI GIAN + TRẠNG THÁI + TỔNG HỢP BÁO CÁO -->' +
           '<div class="rp-task-controls flex items-center justify-between gap-2 shrink-0 pt-2 border-t border-slate-100">' +
           '<div class="rp-task-dates flex flex-col items-start justify-center gap-1 text-[11px] shrink-0 min-w-0">' +
           (dateStr ? (
-            '<span class="rp-date-recorded inline-flex items-center gap-1.5 font-semibold font-num tabular-nums text-slate-600 whitespace-nowrap leading-4">' +
+            '<span class="rp-date-recorded task-date-line inline-flex items-center gap-1.5 font-semibold font-num tabular-nums text-slate-600 whitespace-nowrap leading-4">' +
             '<i aria-hidden="true" class="fa-regular fa-calendar text-[11px] text-slate-500"></i>' +
             '<span class="rp-date-label text-slate-600 font-medium">Ghi nhận:</span>' +
-            '<span class="text-slate-800 font-semibold tabular-nums">' + escapeHtml(dateStr) + '</span>' +
+            '<span class="task-date-value text-slate-800 font-semibold tabular-nums">' + escapeHtml(dateStr) + '</span>' +
             '</span>'
           ) : '') +
           dueDateBadge +
@@ -61919,7 +61967,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           items.map((it, iIdx) => {
             const meta = typeMetaMap[it?.type] || typeMetaMap.adhoc;
             const staffLabel = (it && (it.staffName || it.senderFullName)) ? String(it.staffName || it.senderFullName) : '';
-            const dateLabel = (it && (it.dueDate || it.date)) ? String(it.dueDate || it.date) : '';
+            const rawDate = (it && (it.dueDate || it.date)) ? String(it.dueDate || it.date) : '';
+            const formattedDate = rawDate ? (typeof formatVNDate === 'function' ? formatVNDate(rawDate) : rawDate) : '';
+            const dateLabel = formattedDate ? ((it && it.dueDate) ? ('Thời hạn: ' + formattedDate) : ('Ghi nhận: ' + formattedDate)) : '';
             return (
               '<div class="rp-draft-task flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-white border border-slate-200/90 hover:border-amber-200 transition-colors text-xs">' +
               '<div class="rp-draft-body flex items-center gap-2 min-w-0 flex-1 flex-wrap sm:flex-nowrap">' +
