@@ -194,8 +194,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v396')) {
-                sessionStorage.setItem('ops_sw_reloaded_v396', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v398')) {
+                sessionStorage.setItem('ops_sw_reloaded_v398', '1');
                 window.location.reload();
                 return;
               }
@@ -10527,39 +10527,107 @@
         [data-inbox-view="tasks"]
       ) #rpBoxReportsList
     ) [data-due-tone] {
-      --sb-fg: #475569;
+      --due-ink: #475569;
+      --sb-fg: var(--due-ink);
       --sb-bg: #F1F5F9;
 
       &:is(
         [data-due-tone="overdue"],
         [data-due-tone="today"]
       ) {
-        --sb-fg: #9F1239;
+        --due-ink: #9F1239;
+        --sb-fg: var(--due-ink);
         --sb-bg: #FFF1F2;
       }
 
       &[data-due-tone="soon"] {
-        --sb-fg: #78350F;
+        --due-ink: #78350F;
+        --sb-fg: var(--due-ink);
         --sb-bg: #FFFBEB;
       }
 
       &[data-due-tone="done"] {
-        --sb-fg: #065F46;
+        --due-ink: #065F46;
+        --sb-fg: var(--due-ink);
         --sb-bg: #ECFDF5;
       }
     }
 
-    /* 2. Chỉ đổi màu icon và giá trị ngày thời hạn */
-    #pwItemsList .pw-task-due
-      > .task-date-line[data-due-tone]
-      > :is(i, .task-date-value),
-    #leadershipReportsBoxDialog:is(
-      [data-sent-view="detail"],
-      [data-inbox-view="tasks"]
-    ) #rpBoxReportsList .rp-task-dates
-      > .rp-date-due[data-due-tone]
-      > :is(i, .task-date-value) {
-      color: var(--sb-fg);
+    /* v398 — Đồng bộ ngày hạn, icon và pill trên 4 khung nhìn & cả 3 chủ đề (thắng Noel/Tết & Soft Badge v394) */
+    :is(
+      #personalWorkspacePageView #pwItemsList,
+      #leadershipReportsBoxDialog:is(
+        [data-sent-view="detail"],
+        [data-inbox-view="tasks"]
+      ) #rpBoxReportsList
+    ) {
+      /* Giữ nguyên Grid căn trục của v393 */
+      & .task-date-line {
+        font-size: 12px;
+        line-height: 1.4;
+      }
+
+      /* Nhãn thời gian trung tính */
+      & .task-date-line > :is(.pw-date-label, .rp-date-label) {
+        color: #52647A;
+        font-size: 12px;
+        font-weight: 500;
+      }
+
+      /* Icon đồng kích thước, giữ nguyên font Font Awesome */
+      & .task-date-line > i {
+        font-size: 12px;
+        color: #64748B;
+      }
+
+      /* Ngày Ghi nhận giữ vai trò thứ cấp */
+      & .task-date-line > .task-date-value {
+        color: #475569;
+        -webkit-text-fill-color: currentColor;
+        font-size: 12.5px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums lining-nums;
+        white-space: nowrap;
+      }
+
+      /* Ngày Thời hạn và icon dùng chung màu trạng thái */
+      & .task-date-line[data-due-tone]
+        > :is(i, .task-date-value) {
+        color: var(--due-ink, #475569);
+        -webkit-text-fill-color: currentColor;
+      }
+
+      & .task-date-line[data-due-tone] > .task-date-value {
+        font-weight: 600;
+      }
+
+      /* Nhấn mạnh riêng hôm nay và quá hạn */
+      & .task-date-line:is(
+        [data-due-tone="today"],
+        [data-due-tone="overdue"]
+      ) > .task-date-value {
+        font-weight: 700;
+      }
+
+      /* Pill hạn thắng cả Soft Badge v394 */
+      & :is(
+        .pw-task-status-wrap,
+        .pw-card-status-stack,
+        .rp-task-dates + .rp-task-state
+      ) > :is(.pw-due-pill, .rp-due-urgent)[data-due-tone] {
+        color: var(--due-ink, #475569);
+        -webkit-text-fill-color: currentColor;
+        background: var(--sb-bg, #F1F5F9);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.4;
+        min-height: 24px;
+        padding: 2px 6px;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        text-wrap: balance;
+      }
     }
 
     /* 3. Duy trì Grid căn ngày v393 */
