@@ -194,8 +194,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v414')) {
-                sessionStorage.setItem('ops_sw_reloaded_v414', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v415')) {
+                sessionStorage.setItem('ops_sw_reloaded_v415', '1');
                 window.location.reload();
                 return;
               }
@@ -3482,8 +3482,13 @@
       font-family: var(--tet-font);
     }
 
-    /* Xuân Tiền Phong · M gốc, 1672 × 941. Tranh 1072px, cột đăng nhập 600px.
-       Nền lụa chạy sát mép cửa sổ. Tranh và biểu mẫu co giãn độc lập trên nền này. */
+    /* Xuân Tiền Phong · v415. Cả chiếc quạt là một ảnh trong suốt.
+       Chữ thư pháp, logo và khung đăng nhập lấy từ mẫu M gốc. */
+    #loginScreen[data-login-theme="tet-2027-c"],
+    [data-theme-card="tet-2027-c"] {
+      --m-silk: url('assets/tet-interior/v1/login-silk-v415.webp');
+      --m-picture: url('assets/tet-interior/v1/login-fan-v415.webp');
+    }
     #loginScreen[data-login-theme="tet-2027-c"] {
       --m-art: url('assets/tet-interior/v1/login-m-v413.webp');
       --m-cream: #fff5d9;
@@ -3496,26 +3501,22 @@
       color: var(--m-cream);
       isolation: isolate;
     }
-    /* Dùng hai vùng lụa trống trong cùng ảnh M, không nhân đôi logo hoặc chữ. */
     #loginScreen[data-login-theme="tet-2027-c"] #loginBgImage {
-      position: absolute;
-      inset: 0;
-      overflow: hidden;
-      background:
-        linear-gradient(165deg, #67000642, transparent 45%, #72000773),
-        var(--m-art) 45.84104% top / 283.38983% 904.80769% no-repeat !important;
+      background: #870309 var(--m-silk) left bottom / cover no-repeat !important;
     }
     #loginScreen[data-login-theme="tet-2027-c"] #loginBgImage::before,
     #loginScreen[data-login-theme="tet-2027-c"] #loginBgImage::after {
       content: "";
       position: absolute;
+      filter: url("#tetMGoldInk");
       pointer-events: none;
     }
     #loginScreen[data-login-theme="tet-2027-c"] #loginBgImage::before {
-      inset: auto 0 0;
-      height: 20%;
-      background: var(--m-art) right bottom / 189.14027% 1271.62162% no-repeat;
-      mask-image: linear-gradient(transparent, black 70%);
+      top: 22%;
+      left: 0;
+      width: min(7.4vw, 14svh);
+      aspect-ratio: 140 / 94;
+      background: var(--m-art) left 23.376623% / 1194.285714% auto no-repeat;
     }
     #loginScreen[data-login-theme="tet-2027-c"] #loginBgImage::after {
       top: env(safe-area-inset-top, 0px);
@@ -3523,11 +3524,6 @@
       width: min(13.28%, 24svh);
       aspect-ratio: 222 / 91;
       background: var(--m-art) right top / 753.15315% auto no-repeat;
-      /* Tách mây vàng khỏi màu đỏ của ảnh để không lộ cạnh chữ nhật. */
-      mix-blend-mode: lighten;
-      mask-image: linear-gradient(90deg, transparent, black 10%),
-        linear-gradient(black 70%, transparent 92%);
-      mask-composite: intersect;
       clip-path: polygon(0 0,100% 0,100% 100%,65% 100%,65% 90%,0 90%);
     }
     #loginScreen[data-login-theme="tet-2027-c"] .tet-company-dot,
@@ -3539,10 +3535,8 @@
       display: none !important;
     }
     #loginScreen[data-login-theme="tet-2027-c"] #loginScreenCanvas {
-      /* Khoảng trống khi màn hình rộng được phân bổ giữa tranh, khung và mép phải. */
       --m-stage: max(596px, 100svh);
-      --m-form: clamp(min(380px, 49vw), 35.885168%, calc(var(--m-stage) * 600 / 941));
-      --m-fan: min(100% - var(--m-form), var(--m-stage) * 1072 / 941);
+      --m-form: clamp(min(380px, 46vw), 35.885168vw, calc(var(--m-stage) * 600 / 941));
       position: relative !important;
       inset: auto !important;
       transform: none !important;
@@ -3554,17 +3548,22 @@
       max-height: none !important;
       margin: 0 !important;
       display: grid !important;
-      grid-template-columns: var(--m-fan) minmax(0, 2fr) var(--m-form) minmax(0, 1fr);
+      /* 53/600 chiều rộng cột phải là lề trong suốt bên phải khung. */
+      grid-template-columns: minmax(0, calc(var(--m-stage) * 1.165)) var(--m-form);
+      column-gap: min(4.5vw, 10svh);
+      padding-inline: max(3.5vw, env(safe-area-inset-left)) max(1vw, env(safe-area-inset-right));
+      justify-content: center;
       align-items: center;
       align-content: safe center;
       overflow: hidden auto !important;
       overscroll-behavior: contain;
     }
     #loginScreen[data-login-theme="tet-2027-c"] #loginScreenCanvas #loginHeroCol {
-      grid-column: 1;
-      grid-row: 1;
       position: relative;
-      display: block !important;
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: center;
+      justify-content: center !important;
       width: 100% !important;
       max-width: none !important;
       height: auto !important;
@@ -3572,43 +3571,45 @@
       max-height: none !important;
       padding: 0 !important;
       overflow: visible !important;
-      aspect-ratio: 1072 / 941;
+      container-type: inline-size;
       pointer-events: none;
     }
-    #loginScreen[data-login-theme="tet-2027-c"] #loginHeroCol::before {
+    #loginScreen[data-login-theme="tet-2027-c"] .tet-m-brand {
+      position: relative;
+      align-self: flex-start;
+      width: min(54%, 48svh);
+      aspect-ratio: 465 / 94;
+    }
+    #loginScreen[data-login-theme="tet-2027-c"] .tet-m-brand::before,
+    #loginScreen[data-login-theme="tet-2027-c"] .tet-m-brand::after {
       content: "";
       position: absolute;
       inset: 0;
-      background: var(--m-art) left top / 155.970149% 100% no-repeat;
-      /* Bảo toàn cành mai bên trái và đường viền quạt khi nối lụa ở mép phải. */
-      mask-image: linear-gradient(90deg, black 92%, transparent 99.9%),
-          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1072 941'%3E%3Cpath d='M940 438L1030 536L1072 623V712L940 749Z'/%3E%3C/svg%3E");
-      mask-size: 100% 100%;
+      background: var(--m-art) 2.899751% .826446% / 359.569892% auto no-repeat;
     }
-    @media (min-aspect-ratio: 1672/941) {
-      /* Khép đầu quạt tại vị trí trước đây bị khuất sau viền khung. */
-      #loginScreen[data-login-theme="tet-2027-c"] #loginHeroCol::after {
-        content: "";
-        position: absolute;
-        left: calc(100% - 1px);
-        top: 66.31243%;
-        width: 3.35821%;
-        height: 9.13921%;
-        clip-path: polygon(0 0, 100% 88%, 0 100%);
-        background:
-          linear-gradient(to top right, transparent 37%, #de8c27 42%, #ffe197 49%),
-          linear-gradient(165deg, transparent 72%, #ffd56b 75%, #aa4710 85%),
-          var(--m-art) 63.32518% 72.98246% / 4644.44444% 1094.18605% no-repeat;
-      }
+    /* Giữ màu logo, chỉ tách nền đỏ ở chữ và mây vàng. */
+    #loginScreen[data-login-theme="tet-2027-c"] .tet-m-brand::before {
+      clip-path: ellipse(14.13% 39.7% at 17.74% 58.55%);
     }
-    @media (max-aspect-ratio: 1672/941) {
-      #loginScreen[data-login-theme="tet-2027-c"] #loginHeroCol {
-        mask-image: linear-gradient(transparent, black 2.6% 96.5%, transparent);
-      }
+    #loginScreen[data-login-theme="tet-2027-c"] .tet-m-brand::after {
+      clip-path: inset(0 0 0 34.3%);
+      filter: url("#tetMGoldInk");
+    }
+    #loginScreen[data-login-theme="tet-2027-c"] .tet-m-calligraphy {
+      width: min(86%, 92svh);
+      aspect-ratio: 850 / 203;
+      margin-block: clamp(1.25cqw, 6svh - 3.75cqw, 7cqw) clamp(2.2cqw, 6.3svh - 3cqw, 6cqw);
+      background: var(--m-art) 17.274939% 13.821138% / 196.705882% auto no-repeat;
+      filter: url("#tetMGoldInk") drop-shadow(0 2px 4px #5a000654);
+    }
+    #loginScreen[data-login-theme="tet-2027-c"] .tet-m-fan {
+      flex: none;
+      width: 100%;
+      aspect-ratio: 2 / 1;
+      background: var(--m-picture) center / contain no-repeat;
+      filter: drop-shadow(0 .85cqw .9cqw #43000b70);
     }
     #loginScreen[data-login-theme="tet-2027-c"] #loginScreenCanvas #loginRightCol {
-      grid-column: 3;
-      grid-row: 1;
       display: block !important;
       width: 100% !important;
       max-width: none !important;
@@ -3678,9 +3679,9 @@
     #loginScreen[data-login-theme="tet-2027-c"] .login-glass-card::before {
       inset: calc(142 * var(--m-u)) 11.33% calc(249 * var(--m-u)) 2.667%;
       background:
-        radial-gradient(ellipse 100% 70% at 50% 15%, #11644c, transparent 96%),
+        radial-gradient(ellipse 91% 63% at 50% 43%, #14654f, transparent 93%),
         repeating-conic-gradient(from -3deg at 50% 130%, #ffed9607 0deg 3deg, transparent 3deg 6deg),
-        linear-gradient(#07503a, #054733 76%, #003120);
+        linear-gradient(#013e29, #07513d 18%, #054733 76%, #003120);
       mask-image: linear-gradient(transparent, black calc(11 * var(--m-u)), black calc(100% - 12 * var(--m-u)), transparent);
     }
     /* Lấy phần tia quạt phía dưới làm nền nút cài đặt giữa hai cành hoa. */
@@ -3947,64 +3948,58 @@
       #loginScreen[data-login-theme="tet-2027-c"] + #loginThemePreviewBar { left: 50%; }
       #loginScreen[data-login-theme="tet-2027-c"][data-tet-preview] #loginScreenCanvas { padding-top: max(48px, env(safe-area-inset-top)); }
     }
-    /* Khi xoay ngang điện thoại, ưu tiên vùng chạm và cuộn tới phần cài đặt. */
+    /* Điện thoại ngang vẫn cuộn được đến nút cài đặt khi bàn phím mở. */
     @media (min-width: 560px) and (orientation: landscape) and (max-height: 560px) {
       #loginScreen[data-login-theme="tet-2027-c"] #loginScreenCanvas {
-        --m-stage: max(486px, 100svh);
+        --m-stage: max(340px, 100svh);
         --m-form: min(49vw, clamp(304px, 68svh, 358px));
       }
       #loginScreen[data-login-theme="tet-2027-c"] #loginScreenCanvas #loginHeroCol {
         align-self: start;
         position: sticky;
-        top: 0;
+        top: 2svh;
+        margin-top: 2svh;
       }
       #loginScreen[data-login-theme="tet-2027-c"] #loginRightCol .login-glass-card { --m-trim: min(3px, 1cqw); }
     }
-    /* Trên máy dọc, dùng cả chiều ngang cho tranh. Khi không đủ chiều cao,
-       chỉ thu phần chân tranh để nhường chỗ cho ô nhập và nút đăng nhập. */
+    /* Máy dọc: thu cả cụm tranh theo tỷ lệ và để phần nội dung cuộn tự nhiên. */
     @media (orientation: portrait), (max-width: 559px), (max-width: 760px) and (max-aspect-ratio: 5/4) {
+      #loginScreen[data-login-theme="tet-2027-c"] #loginBgImage { background-position: 37% bottom !important; }
+      #loginScreen[data-login-theme="tet-2027-c"] #loginBgImage::before { display: none; }
       #loginScreen[data-login-theme="tet-2027-c"] #loginScreenCanvas {
         grid-template-columns: 100%;
-        padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
-        align-content: start;
+        column-gap: 0;
+        justify-items: center;
+        padding: max(12px, env(safe-area-inset-top)) 0 env(safe-area-inset-bottom);
       }
       #loginScreen[data-login-theme="tet-2027-c"] #loginScreenCanvas #loginHeroCol {
         position: relative;
-        max-height: max(38vw, clamp(170px, 100svh - 466px, 47svh)) !important;
-        mask-image: none;
+        top: auto;
+        margin-top: 0;
+        width: min(92vw, max(238px, 42svh)) !important;
       }
-      #loginScreen[data-login-theme="tet-2027-c"] #loginRightCol .login-glass-card { --m-trim: 0px; }
-      #loginScreen[data-login-theme="tet-2027-c"] #loginHeroCol::before {
-        background-size: 155.970149% auto;
-        mask-image: linear-gradient(black 84%, transparent);
-      }
-      #loginScreen[data-login-theme="tet-2027-c"] #loginHeroCol::after { content: none; }
+      #loginScreen[data-login-theme="tet-2027-c"] .tet-m-brand { align-self: center; width: 62%; }
+      #loginScreen[data-login-theme="tet-2027-c"] .tet-m-calligraphy { width: 92%; margin-block: 2.45cqw 3.2cqw; }
       #loginScreen[data-login-theme="tet-2027-c"] #loginScreenCanvas #loginRightCol {
-        grid-column: 1;
-        grid-row: 2;
-        justify-self: center;
-        width: min(103%, max(396px, 45svh)) !important;
-        /* Căn theo phần khung thật rộng 547 trên 600 đơn vị. */
+        width: min(102%, max(318px, 43svh)) !important;
+        /* Căn giữa khung sau khi trừ phần trong suốt rộng 53/600 ở bên phải. */
         transform: translateX(4.416667%);
-        margin-top: max(-5vw, -3svh);
+        margin-top: max(-4vw, -2svh);
         margin-bottom: max(-8vw, -4svh);
       }
-      #loginScreen[data-login-theme="tet-2027-c"][data-tet-preview] #loginScreenCanvas {
-        padding-top: calc(54px + env(safe-area-inset-top));
-      }
+      #loginScreen[data-login-theme="tet-2027-c"] #loginRightCol .login-glass-card { --m-trim: min(2.5px, .8cqw); }
+      #loginScreen[data-login-theme="tet-2027-c"][data-tet-preview] #loginScreenCanvas { padding-top: calc(58px + env(safe-area-inset-top)); }
       #loginScreen[data-login-theme="tet-2027-c"] + #loginThemePreviewBar { left: 50%; }
-      #loginScreen[data-login-theme="tet-2027-c"] #loginBgImage::after { display: none; }
     }
     @media (max-width: 320px) {
-      #loginScreen[data-login-theme="tet-2027-c"] + #loginThemePreviewBar button {
-        font-size: 11px;
-        padding-inline: 6px;
-      }
+      #loginScreen[data-login-theme="tet-2027-c"] + #loginThemePreviewBar button { font-size: 11px; padding-inline: 6px; }
     }
     [data-theme-card="tet-2027-c"] .tet-m-thumbnail {
       position: absolute;
       inset: 0;
-      background: #8c060b url('assets/tet-interior/v1/login-m-v413.webp') left 29% / 155.970149% auto no-repeat;
+      background:
+        var(--m-picture) center 75% / 82% auto no-repeat,
+        #8c060b var(--m-silk) left bottom / cover no-repeat;
     }
     #novemberThematicModal[data-theme="tet-2027-c"] :is(button, a):focus-visible {
       outline: 2px solid var(--tet-green) !important;
@@ -14051,10 +14046,23 @@
       <!-- ================= GIAO DIỆN GIÁNG SINH: Ô CỬA SỔ NGÀY & ĐÊM (LAZY MODULE v284) ================= -->
       <div id="noelWindowRoot" aria-hidden="true"></div>
 
-      <!-- Mẫu M: dùng nguyên tranh quạt, logo và thư pháp trong ảnh gốc. -->
+      <!-- Lọc nền lụa khỏi chữ vàng và họa tiết của ảnh M, giữ nguyên logo gốc. -->
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+        <defs>
+          <filter id="tetMGoldInk" color-interpolation-filters="sRGB">
+            <feColorMatrix type="matrix" values="1 0 0 0 0
+                                                0 1 0 0 0
+                                                0 0 1 0 0
+                                                0 3.5 0 1 -1.58" />
+          </filter>
+        </defs>
+      </svg>
       <div id="loginHeroCol" role="img"
-        aria-label="Nhựa Tiền Phong · Ban Dịch vụ Khách hàng. Xuân Đinh Mùi 2027. Xuân Tiền Phong – Phúc lộc đầy nhà. Tranh quạt vẽ trụ sở và cảng Hải Phòng."></div>
-
+        aria-label="Nhựa Tiền Phong · Ban Dịch vụ Khách hàng. Xuân Đinh Mùi 2027. Xuân Tiền Phong – Phúc lộc đầy nhà. Tranh quạt vẽ trụ sở và cảng Hải Phòng.">
+        <span class="tet-m-brand"></span>
+        <span class="tet-m-calligraphy"></span>
+        <span class="tet-m-fan"></span>
+      </div>
       <!-- Biểu mẫu dùng chung cho các giao diện đăng nhập -->
       <div id="loginRightCol"
         class="w-full md:w-1/3 lg:w-1/3 h-full max-h-screen relative z-10 flex flex-col justify-between px-3 py-3 sm:px-5 sm:py-4 lg:px-5 xl:px-7 overflow-hidden select-none box-border bg-transparent">
