@@ -194,8 +194,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v400')) {
-                sessionStorage.setItem('ops_sw_reloaded_v400', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v402')) {
+                sessionStorage.setItem('ops_sw_reloaded_v402', '1');
                 window.location.reload();
                 return;
               }
@@ -12386,6 +12386,729 @@
   
     }
   </style>
+  <style id="dvkh-transfer-filter-v401">
+    /* v401: Bộ lọc trạng thái gửi báo cáo cạnh bộ lọc tháng — đồng bộ 3 chủ đề, đa trình duyệt & responsive */
+    #mainDashboard #personalWorkspacePageView {
+      --pw401-bg: #f8fafc;
+      --pw401-hover-bg: #ffffff;
+      --pw401-border: #cbd5e1;
+      --pw401-hover-border: #94a3b8;
+      --pw401-ink: #334155;
+      --pw401-icon: #0284c7;
+      --pw401-chevron: #64748b;
+      --pw401-ring: rgba(4, 120, 87, 0.2);
+      --pw401-active-bg: #ecfdf5;
+      --pw401-active-border: #047857;
+      --pw401-active-ink: #065f46;
+      --pw401-active-icon: #047857;
+      --pw401-focus-border: #047857;
+    }
+
+    [data-interior-theme="noel-advent"] #mainDashboard #personalWorkspacePageView {
+      --pw401-bg: #ffffff;
+      --pw401-hover-bg: #f0f7ff;
+      --pw401-border: #8fb8df;
+      --pw401-hover-border: #6090bf;
+      --pw401-ink: #0f3c6b;
+      --pw401-icon: #49627c;
+      --pw401-chevron: #49627c;
+      --pw401-ring: var(--ni-control-ring, rgba(29, 100, 168, 0.22));
+      --pw401-active-bg: #e8f3fe;
+      --pw401-active-border: #1d64a8;
+      --pw401-active-ink: #0f3c6b;
+      --pw401-active-icon: #1d64a8;
+      --pw401-focus-border: #1d64a8;
+    }
+
+    [data-interior-theme="tet-2027-c"] #mainDashboard #personalWorkspacePageView {
+      --pw401-bg: var(--ti-white, #ffffff);
+      --pw401-hover-bg: var(--ti-neutral-hover, #fdf8f2);
+      --pw401-border: var(--ti-neutral-control, #c4b096);
+      --pw401-hover-border: var(--ti-neutral-control, #a68d70);
+      --pw401-ink: var(--ti-neutral-ink, #3f2d21);
+      --pw401-icon: var(--ti-meta, #7a685b);
+      --pw401-chevron: var(--ti-meta, #7a685b);
+      --pw401-ring: rgba(168, 50, 73, 0.22);
+      --pw401-active-bg: #fbe2e8;
+      --pw401-active-border: #a83249;
+      --pw401-active-ink: #8d3048;
+      --pw401-active-icon: #a83249;
+      --pw401-focus-border: #a83249;
+    }
+
+    #mainDashboard #personalWorkspacePageView [data-pw-part="transfer-filter-wrap"].hidden {
+      display: none !important;
+    }
+
+    #mainDashboard #personalWorkspacePageView :is([data-pw-part="month-filter-wrap"], [data-pw-part="transfer-filter-wrap"]) {
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    #mainDashboard #personalWorkspacePageView :is([data-pw-part="month-filter-wrap"], [data-pw-part="transfer-filter-wrap"]) > i:first-of-type {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 12px;
+      line-height: 1;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    #mainDashboard #personalWorkspacePageView [data-pw-part="transfer-filter-wrap"] > i:first-of-type {
+      color: var(--pw401-icon);
+    }
+
+    #mainDashboard #personalWorkspacePageView [data-pw-part="transfer-filter-wrap"][data-active="true"] > i:first-of-type {
+      color: var(--pw401-active-icon);
+    }
+
+    #mainDashboard #personalWorkspacePageView :is([data-pw-part="month-filter-wrap"], [data-pw-part="transfer-filter-wrap"]) > i:last-of-type {
+      position: absolute;
+      right: 9px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 10px;
+      line-height: 1;
+      pointer-events: none;
+      z-index: 1;
+      color: var(--pw401-chevron);
+    }
+
+    #mainDashboard #personalWorkspacePageView [data-pw-part="transfer-filter-wrap"][data-active="true"] > i:last-of-type {
+      color: var(--pw401-active-icon);
+    }
+
+    #mainDashboard #personalWorkspacePageView :is(#pwMonthFilterSelect, #pwTransferFilterSelect) {
+      box-sizing: border-box;
+      display: block;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      height: 34px;
+      padding: 0 24px 0 28px;
+      border-radius: 12px;
+      border-width: 1px;
+      border-style: solid;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      appearance: none;
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+    }
+
+    #mainDashboard #personalWorkspacePageView #pwTransferFilterSelect {
+      background-color: var(--pw401-bg);
+      border-color: var(--pw401-border);
+      color: var(--pw401-ink);
+    }
+
+    #mainDashboard #personalWorkspacePageView #pwTransferFilterSelect:not(:disabled):hover {
+      background-color: var(--pw401-hover-bg);
+      border-color: var(--pw401-hover-border);
+    }
+
+    #mainDashboard #personalWorkspacePageView [data-pw-part="transfer-filter-wrap"][data-active="true"] > #pwTransferFilterSelect {
+      background-color: var(--pw401-active-bg);
+      border-color: var(--pw401-active-border);
+      color: var(--pw401-active-ink);
+      font-weight: 700;
+    }
+
+    #mainDashboard #personalWorkspacePageView [data-pw-part="transfer-filter-wrap"][data-active="true"] > #pwTransferFilterSelect:not(:disabled):hover {
+      background-color: var(--pw401-active-bg);
+      border-color: var(--pw401-active-border);
+      filter: brightness(0.985);
+    }
+
+    #mainDashboard #personalWorkspacePageView :is(#pwMonthFilterSelect, #pwTransferFilterSelect):focus {
+      outline: none;
+      border-color: var(--pw401-focus-border);
+      box-shadow: 0 0 0 2px var(--pw401-ring);
+    }
+
+    #mainDashboard #personalWorkspacePageView :is(#pwMonthFilterSelect, #pwTransferFilterSelect):focus-visible {
+      outline: 2px solid var(--pw401-focus-border);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 2px var(--pw401-ring);
+    }
+
+    #mainDashboard #personalWorkspacePageView :is(#pwMonthFilterSelect, #pwTransferFilterSelect) option {
+      background-color: #ffffff;
+      color: #1e293b;
+      font-weight: 500;
+    }
+
+    /* Desktop >= 1280px: 1 hàng nếu đủ rộng (1440px cho cả 3 & 4 tab; 1280px cho 3 tab), tự xuống 2 hàng nguyên cụm tools-group (không rớt lẻ tab thứ 4) */
+    @media (min-width: 1280px) {
+      #mainDashboard #personalWorkspacePageView [data-pw-part="filter-toolbar"] {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+      }
+
+      #mainDashboard #personalWorkspacePageView #pwTabBarGroup {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        flex: 0 0 auto;
+        width: auto;
+        min-width: 0;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"] {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        flex: 1 1 680px;
+        width: auto;
+        min-width: 0;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"] > [data-pw-part="view-toggle"] {
+        flex: 0 0 auto;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="month-filter-wrap"] {
+        flex: 0 0 auto;
+        width: 176px;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="transfer-filter-wrap"] {
+        flex: 0 0 auto;
+        width: 184px;
+        max-width: 210px;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="search-wrap"] {
+        flex: 1 1 168px;
+        min-width: 152px;
+        max-width: 248px;
+        width: auto;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="search-wrap"] > #pwSearchInput {
+        box-sizing: border-box;
+        height: 34px;
+        font-size: 12px;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="search-wrap"] > i:first-of-type {
+        top: 50%;
+        transform: translateY(-50%);
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="search-wrap"] > #pwSearchClearBtn {
+        top: 50%;
+        transform: translateY(-50%);
+      }
+    }
+
+    @media (min-width: 1280px) and (max-width: 1439px) {
+      #mainDashboard #personalWorkspacePageView #pwTabBarGroup > button.pw-tab-btn {
+        padding-inline: 10px;
+        gap: 5px;
+      }
+
+      #mainDashboard #personalWorkspacePageView #pwTabBarGroup > button.pw-tab-btn > [id^="pwTabCount_"] {
+        padding-inline: 6px;
+      }
+    }
+
+    /* Đưa cụm [Tháng] [Báo cáo] [Tìm kiếm] về sát phải khi tools-group nằm ở hàng riêng (1280px 4 tab) */
+    @media (min-width: 1024px) and (max-width: 1279px) {
+      #mainDashboard #personalWorkspacePageView [data-pw-part="filter-toolbar"] {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+
+      #mainDashboard #personalWorkspacePageView #pwTabBarGroup {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        width: 100%;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"] {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-width: 0;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="month-filter-wrap"] {
+        flex: 0 0 auto;
+        width: 176px;
+        margin-left: auto;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="transfer-filter-wrap"] {
+        flex: 0 0 auto;
+        width: 184px;
+        max-width: 210px;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="search-wrap"] {
+        flex: 1 1 180px;
+        min-width: 160px;
+        max-width: 290px;
+        width: auto;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="search-wrap"] > #pwSearchInput {
+        box-sizing: border-box;
+        height: 34px;
+        font-size: 12px;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="search-wrap"] > i:first-of-type,
+      #mainDashboard #personalWorkspacePageView [data-pw-part="search-wrap"] > #pwSearchClearBtn {
+        top: 50%;
+        transform: translateY(-50%);
+      }
+    }
+
+    /* Tablet hẹp 768px - 1023px */
+    @media (min-width: 768px) and (max-width: 1023px) {
+      #mainDashboard #personalWorkspacePageView [data-pw-part="filter-toolbar"] {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+
+      #mainDashboard #personalWorkspacePageView #pwTabBarGroup {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        width: 100%;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"] {
+        display: grid;
+        grid-template-columns: max-content 32px 32px minmax(136px, 160px) minmax(136px, 160px) minmax(150px, 1fr);
+        gap: 6px;
+        align-items: center;
+        width: 100%;
+        min-width: 0;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"]:has(> [data-pw-part="transfer-filter-wrap"].hidden) {
+        grid-template-columns: max-content 32px 32px minmax(150px, 180px) minmax(180px, 1fr);
+      }
+
+      #mainDashboard #personalWorkspacePageView :is([data-pw-part="month-filter-wrap"], [data-pw-part="transfer-filter-wrap"]) > i:first-of-type {
+        display: none;
+      }
+
+      #mainDashboard #personalWorkspacePageView :is(#pwMonthFilterSelect, #pwTransferFilterSelect) {
+        padding-left: 10px;
+        padding-right: 22px;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="search-wrap"] {
+        width: 100%;
+        min-width: 0;
+        flex-basis: auto;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="search-wrap"] > #pwSearchInput {
+        box-sizing: border-box;
+        height: 34px;
+        font-size: 12px;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="search-wrap"] > i:first-of-type,
+      #mainDashboard #personalWorkspacePageView [data-pw-part="search-wrap"] > #pwSearchClearBtn {
+        top: 50%;
+        transform: translateY(-50%);
+      }
+    }
+
+    /* Mobile < 768px: lưới 3 hàng cân đối, Tháng và Báo cáo nằm cạnh nhau trên hàng 2 */
+    @media (max-width: 767px) {
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"] {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) repeat(4, 44px) minmax(0, 1fr);
+        grid-template-rows: 44px 44px 44px;
+        column-gap: 6px;
+        row-gap: 6px;
+        align-items: center;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"] > [data-pw-part="view-toggle"] {
+        grid-column: 2 / 4;
+        grid-row: 1;
+        justify-self: center;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2px;
+        border-radius: 11px;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"] > [data-pw-part="view-toggle"] > button {
+        width: 41px;
+        min-width: 41px;
+        height: 40px;
+        min-height: 40px;
+        padding: 0;
+        border-radius: 9px;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"] > #pwFilterBtn_important {
+        grid-column: 4 / 5;
+        grid-row: 1;
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+        min-height: 44px;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"] > #pwFilterBtn_due {
+        grid-column: 5 / 6;
+        grid-row: 1;
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+        min-height: 44px;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"] > [data-pw-part="month-filter-wrap"] {
+        grid-column: 1 / 4;
+        grid-row: 2;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"] > [data-pw-part="transfer-filter-wrap"] {
+        grid-column: 4 / -1;
+        grid-row: 2;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"]:has(> [data-pw-part="transfer-filter-wrap"].hidden) > [data-pw-part="month-filter-wrap"] {
+        grid-column: 1 / -1;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"] > [data-pw-part="search-wrap"] {
+        grid-column: 1 / -1;
+        grid-row: 3;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      #mainDashboard #personalWorkspacePageView :is([data-pw-part="month-filter-wrap"], [data-pw-part="transfer-filter-wrap"]) > i:first-of-type {
+        display: none;
+      }
+
+      #mainDashboard #personalWorkspacePageView :is([data-pw-part="month-filter-wrap"], [data-pw-part="transfer-filter-wrap"]) > i:last-of-type {
+        right: 8px;
+        font-size: 12px;
+      }
+
+      #mainDashboard #personalWorkspacePageView :is(#pwMonthFilterSelect, #pwTransferFilterSelect) {
+        height: 44px;
+        min-height: 44px;
+        padding: 0 22px 0 9px;
+        border-radius: 11px;
+        font-size: 16px !important;
+        line-height: 1.3;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+      }
+
+      #mainDashboard #personalWorkspacePageView [data-pw-part="search-wrap"] > #pwSearchInput {
+        height: 44px;
+        min-height: 44px;
+        font-size: 16px !important;
+      }
+    }
+
+    @media (max-width: 359px) {
+      #mainDashboard #personalWorkspacePageView [data-pw-part="tools-group"] {
+        column-gap: 4px;
+      }
+
+      #mainDashboard #personalWorkspacePageView :is(#pwMonthFilterSelect, #pwTransferFilterSelect) {
+        padding-left: 7px;
+        padding-right: 19px;
+      }
+
+      #mainDashboard #personalWorkspacePageView :is([data-pw-part="month-filter-wrap"], [data-pw-part="transfer-filter-wrap"]) > i:last-of-type {
+        right: 6px;
+      }
+    }
+  </style>
+  <style id="dvkh-inbox-cons-filter-v402">
+    /* v402: Bộ lọc "Đã tổng hợp báo cáo" (gồm Nháp + Báo cáo) & "Chưa tổng hợp" trong Hộp thư Quản lý */
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar > div:first-child {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar > div:first-child > .ib-cons {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] .ib-cons-main {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px;
+      background: var(--ui-table-head);
+      border: 1px solid var(--ib-line);
+      border-radius: var(--ui-radius-control);
+      min-width: 0;
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] .ib-cons-detail {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding-inline-start: 10px;
+      border-inline-start: 1px solid var(--ui-control-line);
+      min-width: 0;
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] .ib-cons-detail-label {
+      font-size: var(--ui-fs-meta);
+      font-weight: 500;
+      color: var(--ib-sub);
+      white-space: nowrap;
+      user-select: none;
+      margin-inline-end: 2px;
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar .ib-cons button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 32px;
+      height: auto;
+      padding: 4px 10px;
+      border-radius: var(--ui-radius-segment);
+      border: 1px solid transparent;
+      font-size: var(--ui-fs-meta);
+      line-height: 1.35;
+      white-space: nowrap;
+      color: var(--ui-secondary);
+      background: transparent;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar .ib-cons-main button {
+      font-weight: 600;
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar .ib-cons-detail button {
+      font-weight: 500;
+      padding: 4px 8px;
+      color: var(--ib-sub);
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar [id^="rpBoxCountCons_"] {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      min-width: 20px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: var(--ui-fs-meta);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.35;
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar #rpBoxCountCons_unconsolidated {
+      color: #854D0E;
+      background: #FEF3C7;
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar #rpBoxCountCons_consolidated {
+      color: #09684C;
+      background: #DBF5EF;
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar #rpBoxCountCons_draft {
+      color: #49469F;
+      background: #EEF0FF;
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar #rpBoxCountCons_sent {
+      color: #09684C;
+      background: #E6F7F2;
+    }
+
+    @media (hover: hover) {
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar .ib-cons button:hover {
+        background: rgba(255, 255, 255, 0.72);
+        color: var(--ui-ink);
+      }
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar .ib-cons button[aria-pressed="true"] {
+      background: var(--ui-surface);
+      color: #09684C;
+      font-weight: 600;
+      border-color: #9DD1C0;
+      box-shadow: 0 1px 3px rgba(12, 46, 43, 0.08);
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar #rpBoxFilterCons_unconsolidated[aria-pressed="true"] {
+      color: #854D0E;
+      border-color: #E8C574;
+      box-shadow: 0 1px 3px rgba(133, 77, 14, 0.08);
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar #rpBoxFilterCons_draft[aria-pressed="true"] {
+      color: #49469F;
+      border-color: #B8BCF2;
+      box-shadow: 0 1px 3px rgba(73, 70, 159, 0.08);
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar .ib-cons button:focus-visible {
+      outline: 2px solid var(--ui-focus);
+      outline-offset: 1px;
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxSelectionSurface {
+      flex: 0 0 auto;
+    }
+
+    /* Laptop nhỏ & Tablet */
+    @media (max-width: 1239px) {
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxSelectionSurface {
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxQuickSelectWrap:not(.hidden) {
+        margin-inline-start: auto;
+      }
+    }
+
+    /* Thiết bị cảm ứng */
+    @media (max-width: 1023px), (pointer: coarse) {
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar .ib-cons button,
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxSelectionSurface label,
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxBtnSelectUnconsolidated {
+        min-height: 44px;
+        height: auto;
+      }
+    }
+
+    /* Mobile < 768px */
+    @media (max-width: 767px) {
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar > div:first-child > .ib-cons {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+        width: 100%;
+        flex: 1 1 100%;
+      }
+
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] .ib-cons-detail {
+        padding-inline-start: 0;
+        border-inline-start: 0;
+      }
+
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxQuickSelectWrap:not(.hidden) {
+        flex-basis: 100%;
+        margin-inline-start: 0;
+      }
+
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxBtnSelectUnconsolidated {
+        width: 100%;
+        justify-content: center;
+      }
+    }
+
+    /* Điện thoại nhỏ (bố cục 2 + 1 + 2, không có ô lẻ) */
+    @media (max-width: 540px) {
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] .ib-cons-main {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+      }
+
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxFilterCons_consolidated {
+        grid-column: 1 / -1;
+      }
+
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] .ib-cons-detail {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+        align-items: center;
+        gap: 4px;
+        width: 100%;
+      }
+    }
+
+    @media (max-width: 359px) {
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar .ib-cons button {
+        white-space: normal;
+        text-align: center;
+        padding: 6px 6px;
+        gap: 4px;
+      }
+    }
+
+    /* Empty state */
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxReportsList .ib-cons-hint {
+      color: var(--ib-sub);
+      font-size: var(--ui-fs-meta);
+    }
+
+    #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxReportsList .ib-cons-reset {
+      min-height: 40px;
+    }
+
+    /* Windows High Contrast */
+    @media (forced-colors: active) {
+      #leadershipReportsBoxDialog[data-inbox-view="tasks"] #rpBoxMultiSelectBar .ib-cons button[aria-pressed="true"] {
+        border: 2px solid Highlight;
+      }
+    }
+  </style>
 </head>
 
 <body class="bg-slate-100/60 text-slate-800 min-h-screen flex flex-col antialiased select-none custom-scroll">
@@ -14056,7 +14779,7 @@
         </div>
 
         <!-- BỘ LỌC THEO TRẠNG THÁI, GIAO VIỆC VÀ TÌM KIẾM -->
-        <div
+        <div data-pw-part="filter-toolbar"
           class="px-3 sm:px-6 py-2 border-b border-slate-200 flex flex-col xl:flex-row xl:items-center justify-between gap-2 flex-shrink-0 bg-white">
           <!-- Nhóm Tab lọc chính (Không lặp lại 4 thẻ danh mục lớn ở trên) -->
           <div id="pwTabBarGroup"
@@ -14150,6 +14873,21 @@
                 <option value="ALL">Tất cả các tháng</option>
               </select>
               <i class="fa-solid fa-chevron-down absolute right-2.5 text-[10px] text-slate-400 pointer-events-none"></i>
+            </div>
+
+            <!-- Bộ lọc trạng thái gửi báo cáo / chuyển hộp thư -->
+            <div data-pw-part="transfer-filter-wrap" data-active="false"
+              class="relative flex items-center flex-1 sm:flex-initial min-w-[156px] shrink-0">
+              <label for="pwTransferFilterSelect" class="sr-only">Lọc công việc theo trạng thái gửi báo cáo</label>
+              <i aria-hidden="true" class="fa-solid fa-paper-plane absolute left-2.5 text-sky-600 text-xs pointer-events-none"></i>
+              <select id="pwTransferFilterSelect" onchange="onPersonalWorkspaceTransferFilterChange(this.value)"
+                class="w-full sm:w-auto pl-7 pr-6 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white text-xs font-bold text-slate-700 focus:border-sky-500 focus:outline-none transition shadow-2xs cursor-pointer appearance-none"
+                title="Lọc công việc theo trạng thái gửi báo cáo">
+                <option value="ALL">Báo cáo · Tất cả</option>
+                <option value="unsent">Chưa gửi</option>
+                <option value="reported">Đã gửi báo cáo</option>
+              </select>
+              <i aria-hidden="true" class="fa-solid fa-chevron-down absolute right-2.5 text-[10px] text-slate-400 pointer-events-none"></i>
             </div>
 
             <!-- Ô tìm kiếm từ khóa -->
@@ -18064,50 +18802,47 @@
       <div id="rpBoxMultiSelectBar"
         class="px-4 sm:px-6 py-2 bg-slate-50/75 border-b border-slate-200/80 text-xs flex-shrink-0">
         <div class="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <!-- Nhóm lọc trạng thái tổng hợp trong segmented pill container -->
-          <div class="flex min-w-0 items-center gap-2 flex-1">
-            <span class="shrink-0 text-[11px] font-bold text-slate-500 inline-flex items-center gap-1 select-none">
-              <i class="fa-solid fa-filter text-[10px] text-slate-400" aria-hidden="true"></i>
-              <span>Tổng hợp</span>
-            </span>
-            <div data-rp-part="consolidation-track" class="min-w-0 overflow-x-auto">
-              <div role="group" aria-label="Lọc theo trạng thái tổng hợp"
-                class="inline-flex w-max items-center gap-0.5 rounded-xl bg-slate-200/65 p-1 border border-slate-200/80">
-                <button type="button" id="rpBoxFilterCons_all" onclick="setRpBoxConsolidationFilter('all')"
-                  aria-pressed="true"
-                  class="inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold transition cursor-pointer bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/90"
-                  title="Hiển thị mọi trạng thái tổng hợp">
-                  <span>Mọi trạng thái</span>
-                </button>
-                <button type="button" id="rpBoxFilterCons_unconsolidated"
-                  onclick="setRpBoxConsolidationFilter('unconsolidated')" aria-pressed="false"
-                  class="inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition cursor-pointer text-slate-600 hover:bg-white/60 hover:text-slate-900"
-                  title="Chỉ hiển thị các đầu việc chưa tổng hợp (Bấm lần nữa để bỏ lọc)">
-                  <i class="fa-regular fa-clock text-[10px] text-amber-500" aria-hidden="true"></i>
-                  <span>Chưa tổng hợp</span>
-                  <span id="rpBoxCountCons_unconsolidated"
-                    class="px-1.5 py-0.5 rounded-md text-[10px] font-bold font-num tabular-nums bg-amber-100/90 text-amber-800">0</span>
-                </button>
-                <button type="button" id="rpBoxFilterCons_draft" onclick="setRpBoxConsolidationFilter('draft')"
-                  aria-pressed="false"
-                  class="inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition cursor-pointer text-slate-600 hover:bg-white/60 hover:text-slate-900"
-                  title="Chỉ hiển thị các đầu việc đã tạo nháp (Bấm lần nữa để bỏ lọc)">
-                  <i class="fa-solid fa-file-pen text-[10px] text-indigo-500" aria-hidden="true"></i>
-                  <span>Đã tạo nháp</span>
-                  <span id="rpBoxCountCons_draft"
-                    class="px-1.5 py-0.5 rounded-md text-[10px] font-bold font-num tabular-nums bg-indigo-100/75 text-indigo-700">0</span>
-                </button>
-                <button type="button" id="rpBoxFilterCons_sent" onclick="setRpBoxConsolidationFilter('sent')"
-                  aria-pressed="false"
-                  class="inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition cursor-pointer text-slate-600 hover:bg-white/60 hover:text-slate-900"
-                  title="Chỉ hiển thị các đầu việc đã tạo báo cáo (Bấm lần nữa để bỏ lọc)">
-                  <i class="fa-solid fa-file-circle-check text-[10px] text-emerald-600" aria-hidden="true"></i>
-                  <span>Đã tạo báo cáo</span>
-                  <span id="rpBoxCountCons_sent"
-                    class="px-1.5 py-0.5 rounded-md text-[10px] font-bold font-num tabular-nums bg-emerald-100/75 text-emerald-700">0</span>
-                </button>
-              </div>
+          <!-- Nhóm lọc trạng thái tổng hợp: 3 trạng thái chính + 2 thành phần chi tiết -->
+          <div class="ib-cons" data-rp-part="consolidation-track"
+            role="group" aria-label="Lọc đầu việc theo trạng thái tổng hợp">
+            <div class="ib-cons-main">
+              <button type="button" id="rpBoxFilterCons_all" onclick="setRpBoxConsolidationFilter('all')"
+                aria-pressed="true"
+                title="Hiển thị mọi trạng thái tổng hợp">
+                <span>Mọi trạng thái</span>
+              </button>
+              <button type="button" id="rpBoxFilterCons_unconsolidated"
+                onclick="setRpBoxConsolidationFilter('unconsolidated')" aria-pressed="false"
+                title="Chỉ hiển thị các đầu việc chưa tổng hợp (Bấm lần nữa để bỏ lọc)">
+                <span>Chưa tổng hợp</span>
+                <span id="rpBoxCountCons_unconsolidated">0</span>
+              </button>
+              <button type="button" id="rpBoxFilterCons_consolidated"
+                onclick="setRpBoxConsolidationFilter('consolidated')" aria-pressed="false"
+                aria-describedby="rpBoxConsHelp"
+                title="Chỉ hiển thị các đầu việc đã tổng hợp báo cáo, gồm cả đã tạo nháp và đã tạo báo cáo (Bấm lần nữa để bỏ lọc)">
+                <span>Đã tổng hợp báo cáo</span>
+                <span id="rpBoxCountCons_consolidated">0</span>
+              </button>
             </div>
+
+            <div class="ib-cons-detail">
+              <span class="ib-cons-detail-label">Gồm</span>
+              <button type="button" id="rpBoxFilterCons_draft" onclick="setRpBoxConsolidationFilter('draft')"
+                aria-pressed="false"
+                title="Chỉ hiển thị các đầu việc đã tạo nháp (thuộc nhóm Đã tổng hợp báo cáo)">
+                <span>Đã tạo nháp</span>
+                <span id="rpBoxCountCons_draft">0</span>
+              </button>
+              <button type="button" id="rpBoxFilterCons_sent" onclick="setRpBoxConsolidationFilter('sent')"
+                aria-pressed="false"
+                title="Chỉ hiển thị các đầu việc đã tạo báo cáo chính thức (thuộc nhóm Đã tổng hợp báo cáo)">
+                <span>Đã tạo báo cáo</span>
+                <span id="rpBoxCountCons_sent">0</span>
+              </button>
+            </div>
+
+            <span id="rpBoxConsHelp" hidden>Gồm cả đầu việc đã tạo nháp và đầu việc đã tạo báo cáo.</span>
           </div>
 
           <!-- Cụm chọn đầu việc: đặt gọn bên phải, chỉ tô nhấn emerald nhẹ khi đã tích >= 1 việc -->
@@ -53002,6 +53737,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
       pwFilterImportantOnly = false;
       pwFilterDueOrOverdue = false;
+      if (typeof pwFilterTransfer !== 'undefined') pwFilterTransfer = 'ALL';
       pwSearchKeyword = '';
       const searchInput = document.getElementById('pwSearchInput');
       if (searchInput) searchInput.value = '';
@@ -53213,6 +53949,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (typeof closePersonalTaskReminderModal === 'function') closePersonalTaskReminderModal();
       if (typeof openPersonalWorkspacePage === 'function') openPersonalWorkspacePage();
       if (typeof pwFilterMonth !== 'undefined') pwFilterMonth = 'ALL';
+      if (typeof pwFilterTransfer !== 'undefined') pwFilterTransfer = 'ALL';
       if (typeof setPersonalSummaryCardFilter === 'function') {
         setPersonalSummaryCardFilter('assigned_to_me', { targetTab: 'all' });
       } else if (typeof switchPersonalWorkspaceTab === 'function') {
@@ -53691,6 +54428,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       closePersonalTaskReminderModal();
       openPersonalWorkspacePage();
       if (typeof pwFilterMonth !== 'undefined') pwFilterMonth = 'ALL';
+      if (typeof pwFilterTransfer !== 'undefined') pwFilterTransfer = 'ALL';
       if (kind === 'due' && typeof filterPersonalWorkspaceDueToday === 'function') {
         filterPersonalWorkspaceDueToday();
       } else if (kind === 'important' && typeof viewPendingImportantTasks === 'function') {
@@ -55808,6 +56546,204 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     // ================= BỘ LỌC THEO THÁNG CHO SỔ TAY CÔNG VIỆC & HỘP THƯ BÁO CÁO =================
     let pwFilterMonth = 'ALL';
+    let pwFilterTransfer = 'ALL'; // 'ALL' | 'unsent' | 'reported' | 'inbox'
+    let _pwLastTransferFilterCounts = { ALL: 0, unsent: 0, reported: 0, inbox: 0 };
+
+    function getPersonalTaskTransferFilterCategory(it, user = currentUser) {
+      if (!it) return 'unsent';
+      if (it.isReported || it.reportedAt) return 'reported';
+      const isMgrOrAbove = !!(user && typeof isUserReportManagerOrLeadership === 'function' && isUserReportManagerOrLeadership(user));
+      if (isMgrOrAbove && (it.copiedToInboxAt || it.sentToInboxAt)) return 'inbox';
+      return 'unsent';
+    }
+
+    function getPersonalTaskTransferFilterMeta(filterVal) {
+      const key = String(filterVal || 'ALL');
+      if (key === 'reported') {
+        return {
+          label: 'Đã gửi báo cáo',
+          shortLabel: 'Đã gửi',
+          icon: 'fa-solid fa-paper-plane',
+          pillClass: 'bg-blue-50 text-blue-800 border-blue-200',
+          iconClass: 'text-blue-600',
+          tooltip: 'Đang lọc: Công việc đã gửi báo cáo lên cấp quản lý / Ban Giám Đốc',
+          emptyTitle: 'Không có công việc đã gửi báo cáo',
+          emptyDetail: 'chưa có công việc nào đã gửi báo cáo'
+        };
+      }
+      if (key === 'inbox') {
+        return {
+          label: 'Đã chuyển hộp thư',
+          shortLabel: 'Hộp thư',
+          icon: 'fa-solid fa-inbox',
+          pillClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+          iconClass: 'text-indigo-600',
+          tooltip: 'Đang lọc: Đã chuyển vào hộp thư, chưa gửi báo cáo',
+          emptyTitle: 'Không có công việc đang chờ trong hộp thư',
+          emptyDetail: 'chưa có công việc nào đã chuyển vào hộp thư mà chưa gửi báo cáo'
+        };
+      }
+      if (key === 'unsent') {
+        return {
+          label: 'Chưa gửi',
+          shortLabel: 'Chưa gửi',
+          icon: 'fa-regular fa-clock',
+          pillClass: 'bg-slate-100 text-slate-800 border-slate-300',
+          iconClass: 'text-slate-600',
+          tooltip: 'Đang lọc: Công việc chưa gửi báo cáo và chưa chuyển hộp thư',
+          emptyTitle: 'Không có công việc chưa gửi',
+          emptyDetail: 'tất cả công việc đều đã chuyển hộp thư hoặc đã gửi báo cáo'
+        };
+      }
+      return {
+        label: 'Báo cáo · Tất cả',
+        shortLabel: 'Báo cáo',
+        icon: 'fa-solid fa-paper-plane',
+        pillClass: 'bg-slate-100 text-slate-700 border-slate-200',
+        iconClass: 'text-slate-500',
+        tooltip: 'Lọc công việc theo trạng thái gửi báo cáo',
+        emptyTitle: '',
+        emptyDetail: ''
+      };
+    }
+
+    function normalizePersonalWorkspaceTransferFilter(user = currentUser, isOutgoing = (typeof pwCurrentTab !== 'undefined' && pwCurrentTab === 'assigned_by_me')) {
+      if (isOutgoing) return 'ALL';
+      const val = String(typeof pwFilterTransfer !== 'undefined' ? pwFilterTransfer : 'ALL');
+      if (val !== 'ALL' && val !== 'unsent' && val !== 'reported' && val !== 'inbox') return 'ALL';
+      if (val === 'inbox') {
+        const isMgrOrAbove = !!(user && typeof isUserReportManagerOrLeadership === 'function' && isUserReportManagerOrLeadership(user));
+        if (!isMgrOrAbove) return 'ALL';
+      }
+      return val;
+    }
+
+    function syncPersonalWorkspaceTransferFilterOptionLabels(countsInput) {
+      const sel = document.getElementById('pwTransferFilterSelect');
+      if (!sel) return;
+      const isMgrOrAbove = !!(currentUser && typeof isUserReportManagerOrLeadership === 'function' && isUserReportManagerOrLeadership(currentUser));
+      const counts = countsInput || _pwLastTransferFilterCounts || { ALL: 0, unsent: 0, reported: 0, inbox: 0 };
+      const isCompact = !!(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 767px)').matches);
+      const defs = [
+        { value: 'ALL', text: (isCompact ? 'Báo cáo' : 'Báo cáo · Tất cả') + ' (' + (counts.ALL || 0) + ')', title: 'Hiển thị tất cả trạng thái gửi báo cáo' },
+        { value: 'unsent', text: 'Chưa gửi (' + (counts.unsent || 0) + ')', title: 'Chỉ hiện công việc chưa gửi báo cáo' },
+        { value: 'reported', text: (isCompact ? 'Đã gửi' : 'Đã gửi báo cáo') + ' (' + (counts.reported || 0) + ')', title: 'Chỉ hiện công việc đã gửi báo cáo' }
+      ];
+      if (isMgrOrAbove) {
+        defs.push({ value: 'inbox', text: (isCompact ? 'Hộp thư' : 'Đã chuyển hộp thư') + ' (' + (counts.inbox || 0) + ')', title: 'Đã chuyển vào hộp thư, chưa gửi báo cáo' });
+      }
+      const existingByVal = new Map();
+      Array.from(sel.options).forEach(opt => {
+        existingByVal.set(opt.value, opt);
+      });
+      const wantedVals = new Set(defs.map(d => d.value));
+      Array.from(sel.options).forEach(opt => {
+        if (!wantedVals.has(opt.value)) {
+          sel.removeChild(opt);
+        }
+      });
+      defs.forEach((def, idx) => {
+        let opt = existingByVal.get(def.value);
+        if (!opt) {
+          opt = document.createElement('option');
+          opt.value = def.value;
+        }
+        if (opt.textContent !== def.text) opt.textContent = def.text;
+        opt.title = def.title;
+        if (sel.options[idx] !== opt) {
+          sel.insertBefore(opt, sel.options[idx] || null);
+        }
+      });
+      sel.value = pwFilterTransfer || 'ALL';
+    }
+
+    function populatePersonalWorkspaceTransferFilter(tabItems, options = {}) {
+      const wrap = document.querySelector('#personalWorkspacePageView [data-pw-part="transfer-filter-wrap"]');
+      const sel = document.getElementById('pwTransferFilterSelect');
+      const isOutgoingTab = !!(options && options.isOutgoingTab);
+      if (isOutgoingTab) {
+        pwFilterTransfer = 'ALL';
+        _pwLastTransferFilterCounts = { ALL: 0, unsent: 0, reported: 0, inbox: 0 };
+        if (wrap) {
+          wrap.classList.add('hidden');
+          wrap.setAttribute('data-active', 'false');
+        }
+        if (sel) {
+          sel.value = 'ALL';
+          sel.setAttribute('aria-hidden', 'true');
+        }
+        return _pwLastTransferFilterCounts;
+      }
+      if (wrap) wrap.classList.remove('hidden');
+      if (sel) sel.removeAttribute('aria-hidden');
+
+      pwFilterTransfer = normalizePersonalWorkspaceTransferFilter(currentUser, false);
+      const list = Array.isArray(tabItems) ? tabItems : [];
+      const counts = { ALL: list.length, unsent: 0, reported: 0, inbox: 0 };
+      list.forEach(it => {
+        const cat = getPersonalTaskTransferFilterCategory(it, currentUser);
+        if (Object.prototype.hasOwnProperty.call(counts, cat)) {
+          counts[cat]++;
+        } else {
+          counts.unsent++;
+        }
+      });
+      _pwLastTransferFilterCounts = counts;
+      if (sel) {
+        syncPersonalWorkspaceTransferFilterOptionLabels(counts);
+        sel.value = pwFilterTransfer;
+        const activeMeta = getPersonalTaskTransferFilterMeta(pwFilterTransfer);
+        sel.title = activeMeta.tooltip;
+      }
+      if (wrap) {
+        wrap.setAttribute('data-active', pwFilterTransfer !== 'ALL' ? 'true' : 'false');
+      }
+      return counts;
+    }
+
+    function onPersonalWorkspaceTransferFilterChange(val) {
+      pwFilterTransfer = val || 'ALL';
+      pwFilterTransfer = normalizePersonalWorkspaceTransferFilter(currentUser, typeof pwCurrentTab !== 'undefined' && pwCurrentTab === 'assigned_by_me');
+      renderPersonalWorkspaceUI();
+    }
+
+    function clearPersonalWorkspaceTransferFilter() {
+      pwFilterTransfer = 'ALL';
+      renderPersonalWorkspaceUI();
+    }
+
+    function doesPersonalItemMatchVisibleScope(it, user = currentUser) {
+      if (!it) return false;
+      if (typeof isDelegatedTaskCancelled === 'function' && isDelegatedTaskCancelled(it)) return false;
+      if (typeof pwCurrentTab !== 'undefined' && pwCurrentTab === 'assigned_by_me') return false;
+      if (typeof pwFilterMonth !== 'undefined' && pwFilterMonth && pwFilterMonth !== 'ALL' && !doesPersonalItemMatchMonthFilter(it, pwFilterMonth)) return false;
+      const activeCard = (typeof pwSelectedSummaryCard !== 'undefined' && pwSelectedSummaryCard) ? String(pwSelectedSummaryCard) : '';
+      if (typeof doesPersonalItemMatchSummaryCard === 'function' && !doesPersonalItemMatchSummaryCard(it, activeCard)) return false;
+      if (typeof pwCurrentTab !== 'undefined' && pwCurrentTab === 'pending' && isPersonalTaskFinished(it)) return false;
+      if (typeof pwCurrentTab !== 'undefined' && pwCurrentTab === 'completed' && !isPersonalTaskFinished(it)) return false;
+      const activeTransfer = normalizePersonalWorkspaceTransferFilter(user, false);
+      if (activeTransfer !== 'ALL' && getPersonalTaskTransferFilterCategory(it, user) !== activeTransfer) return false;
+      if (typeof pwFilterImportantOnly !== 'undefined' && pwFilterImportantOnly && activeCard !== 'important' && !it.isImportant) return false;
+      if (typeof pwFilterDueOrOverdue !== 'undefined' && pwFilterDueOrOverdue) {
+        const matchDue = (typeof doesPersonalItemMatchDueFilter === 'function')
+          ? doesPersonalItemMatchDueFilter(it)
+          : (it.type === 'plan' && !isPersonalTaskFinished(it) && (() => {
+            const t = calculatePlanTimelineStatus(it);
+            return t.code === 'overdue' || t.code === 'duetoday' || t.isDueSoon;
+          })());
+        if (!matchDue) return false;
+      }
+      const kw = (typeof pwSearchKeyword !== 'undefined' && pwSearchKeyword) ? String(pwSearchKeyword).trim().toLowerCase() : '';
+      if (kw) {
+        const title = (it.title || '').toLowerCase();
+        const content = (it.content || '').toLowerCase();
+        const workNote = (it.workDoneNote || it.delegation?.assigneeWorkNote || '').toLowerCase();
+        const assignerName = (it.delegation?.assigner?.fullName || it.delegation?.assigner?.username || '').toLowerCase();
+        const assigneeName = (it.userFullname || it.username || '').toLowerCase();
+        if (!title.includes(kw) && !content.includes(kw) && !workNote.includes(kw) && !assignerName.includes(kw) && !assigneeName.includes(kw)) return false;
+      }
+      return true;
+    }
     let rpBoxFilterMonth = 'ALL';
 
     function parseMonthYearFromAnyDate(str) {
@@ -56578,6 +57514,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         pwFilterImportantPendingOnly = false;
       }
       pwFilterDueOrOverdue = false;
+      if (typeof pwFilterTransfer !== 'undefined') {
+        pwFilterTransfer = 'ALL';
+      }
       pwSearchKeyword = '';
       const searchInput = document.getElementById('pwSearchInput');
       if (searchInput) searchInput.value = '';
@@ -56788,7 +57727,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const curTab = (typeof pwCurrentTab !== 'undefined') ? String(pwCurrentTab || 'all') : 'all';
       const hasCard = PW_SUMMARY_CARDS.includes(selectedCard);
       const isAssignmentTab = (curTab === 'assigned_by_me');
-      const hasRefinements = !!(pwFilterImportantOnly || pwFilterDueOrOverdue || pwSearchKeyword);
+      const activeTransferFilter = (typeof normalizePersonalWorkspaceTransferFilter === 'function')
+        ? normalizePersonalWorkspaceTransferFilter(currentUser, isAssignmentTab)
+        : 'ALL';
+      const hasRefinements = !!(pwFilterImportantOnly || pwFilterDueOrOverdue || pwSearchKeyword || activeTransferFilter !== 'ALL');
       const hasAnyNonDefault = hasCard || curTab !== 'all' || hasRefinements;
 
       const tabCount = typeof meta.tabItemsCount === 'number' ? meta.tabItemsCount : 0;
@@ -56818,6 +57760,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (typeof pwFilterMonth !== 'undefined' && pwFilterMonth && pwFilterMonth !== 'ALL') {
           const monthPillLabel = (typeof formatMonthFilterLabel === 'function') ? formatMonthFilterLabel(pwFilterMonth) : String(pwFilterMonth);
           parts.push(`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[10.5px] font-bold"><i class="fa-regular fa-calendar text-[9px] text-slate-500"></i>${escapeHtml(monthPillLabel)}</span>`);
+        }
+        if (activeTransferFilter !== 'ALL' && typeof getPersonalTaskTransferFilterMeta === 'function') {
+          const tfMeta = getPersonalTaskTransferFilterMeta(activeTransferFilter);
+          parts.push(`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10.5px] font-bold ${tfMeta.pillClass}"><i class="${tfMeta.icon} ${tfMeta.iconClass} text-[9px]"></i>${escapeHtml(tfMeta.label)}</span>`);
         }
         if (pwFilterImportantOnly && selectedCard !== 'important') {
           parts.push('<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[10.5px] font-bold"><i class="fa-solid fa-star text-amber-500 text-[9px]"></i>Quan trọng</span>');
@@ -56924,6 +57870,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (normalized === 'assigned_by_me') {
         if (typeof pwSelectedSummaryCard !== 'undefined') {
           pwSelectedSummaryCard = '';
+        }
+        if (typeof pwFilterTransfer !== 'undefined') {
+          pwFilterTransfer = 'ALL';
         }
         pwCurrentTab = normalized;
         updatePersonalWorkspaceTabButtonsUI(pwCurrentTab);
@@ -57066,10 +58015,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             selectAllCb.checked = (visibleCheckedCount === visibleCbs.length);
             selectAllCb.indeterminate = (visibleCheckedCount > 0 && visibleCheckedCount < visibleCbs.length);
           } else {
-            const allSelected = selectableItems.length > 0 && selectedCount === selectableItems.length;
-            selectAllCb.disabled = (selectableItems.length === 0);
-            selectAllCb.checked = allSelected;
-            selectAllCb.indeterminate = (selectedCount > 0 && selectedCount < selectableItems.length);
+            const scopedSelectable = (typeof doesPersonalItemMatchVisibleScope === 'function')
+              ? selectableItems.filter(it => doesPersonalItemMatchVisibleScope(it, currentUser))
+              : [];
+            const scopedSelectedCount = scopedSelectable.filter(it => !!it.selectedForReport).length;
+            selectAllCb.disabled = (scopedSelectable.length === 0);
+            selectAllCb.checked = (scopedSelectable.length > 0 && scopedSelectedCount === scopedSelectable.length);
+            selectAllCb.indeterminate = (scopedSelectedCount > 0 && scopedSelectedCount < scopedSelectable.length);
           }
         }
 
@@ -57537,8 +58489,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       }
 
-      // Bước 3: Áp dụng bộ lọc phụ (⭐ quan trọng, 🕒 đến/quá hạn, tìm kiếm)
+      // Cập nhật dropdown bộ lọc trạng thái gửi báo cáo theo tập tabItems (trước bộ lọc phụ)
+      populatePersonalWorkspaceTransferFilter(tabItems, { isOutgoingTab });
+
+      // Bước 3: Áp dụng bộ lọc phụ (trạng thái gửi báo cáo, ⭐ quan trọng, 🕒 đến/quá hạn, tìm kiếm)
       let items = tabItems.slice();
+      if (!isOutgoingTab && pwFilterTransfer && pwFilterTransfer !== 'ALL') {
+        items = items.filter(it => getPersonalTaskTransferFilterCategory(it, currentUser) === pwFilterTransfer);
+      }
       if (pwFilterImportantOnly && activeSummaryCard !== 'important') {
         items = items.filter(it => !!it.isImportant);
       }
@@ -57639,6 +58597,32 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               <span>Xóa tìm kiếm</span>
             </button>
             ${activeSummaryCard ? resetActionBtn : ''}
+          </div>
+        </div>
+      `;
+          return;
+        }
+
+        // 1B. Bộ lọc trạng thái gửi báo cáo loại hết các dòng vốn có ở tabItems
+        if (!isOutgoingTab && pwFilterTransfer && pwFilterTransfer !== 'ALL' && tabItems.length > 0) {
+          const tfMeta = getPersonalTaskTransferFilterMeta(pwFilterTransfer);
+          const scopeDesc = cardLabel ? ` trong nhóm “${cardLabel}”` : '';
+          const hasOtherQuick = !!(pwFilterImportantOnly || pwFilterDueOrOverdue);
+          container.innerHTML = `
+        <div class="py-16 text-center max-w-md mx-auto space-y-3">
+          <div class="w-14 h-14 rounded-2xl bg-sky-50 text-sky-600 border border-sky-200 flex items-center justify-center text-xl mx-auto shadow-2xs">
+            <i class="${tfMeta.icon}"></i>
+          </div>
+          <div class="space-y-1">
+            <h4 class="font-bold text-slate-800 text-sm">${escapeHtml(tfMeta.emptyTitle)}${scopeDesc}</h4>
+            <p class="text-xs text-slate-500">Có ${tabItems.length} công việc trong phạm vi hiện tại nhưng ${escapeHtml(tfMeta.emptyDetail)}${hasOtherQuick ? ' (kèm bộ lọc nhanh đang bật)' : ''}.</p>
+          </div>
+          <div class="pt-1 flex items-center justify-center gap-2 flex-wrap">
+            <button type="button" onclick="clearPersonalWorkspaceTransferFilter()" class="px-3.5 py-2 bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-300 font-bold text-xs rounded-xl shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
+              <i class="fa-solid fa-paper-plane text-xs"></i>
+              <span>Bỏ lọc báo cáo</span>
+            </button>
+            ${hasOtherQuick ? `<button type="button" onclick="clearPersonalWorkspaceRefinementFilters(); updatePersonalWorkspaceFilterButtonsUI(); renderPersonalWorkspaceUI();" class="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs rounded-xl shadow-2xs transition flex items-center gap-1.5 cursor-pointer"><i class="fa-solid fa-sliders text-xs"></i><span>Bỏ mọi lọc phụ</span></button>` : resetActionBtn}
           </div>
         </div>
       `;
@@ -58527,37 +59511,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const data = getPersonalWorkspaceData(currentUser);
       syncReportTransferStatusForPersonalTasks(data.items, currentUser);
 
-      const activeCard = (typeof pwSelectedSummaryCard !== 'undefined' && pwSelectedSummaryCard) ? String(pwSelectedSummaryCard) : '';
-      const kw = (typeof pwSearchKeyword !== 'undefined' && pwSearchKeyword) ? String(pwSearchKeyword).trim().toLowerCase() : '';
-      const isCancelledFn = (it) => (typeof isDelegatedTaskCancelled === 'function' && isDelegatedTaskCancelled(it));
-      const matchSummaryFn = (it) => (typeof doesPersonalItemMatchSummaryCard === 'function')
-        ? doesPersonalItemMatchSummaryCard(it, activeCard)
-        : true;
-      const matchDueFn = (it) => (typeof doesPersonalItemMatchDueFilter === 'function')
-        ? doesPersonalItemMatchDueFilter(it)
-        : (it.type === 'plan' && !isPersonalTaskFinished(it) && (() => {
-          const t = calculatePlanTimelineStatus(it);
-          return t.code === 'overdue' || t.code === 'duetoday' || t.isDueSoon;
-        })());
-      const matchesVisibleScope = (it) => {
-        if (!it || isCancelledFn(it)) return false;
-        if (pwCurrentTab === 'assigned_by_me') return false;
-        if (pwFilterMonth && pwFilterMonth !== 'ALL' && !doesPersonalItemMatchMonthFilter(it, pwFilterMonth)) return false;
-        if (!matchSummaryFn(it)) return false;
-        if (pwCurrentTab === 'pending' && isPersonalTaskFinished(it)) return false;
-        if (pwCurrentTab === 'completed' && !isPersonalTaskFinished(it)) return false;
-        if (pwFilterImportantOnly && activeCard !== 'important' && !it.isImportant) return false;
-        if (pwFilterDueOrOverdue && !matchDueFn(it)) return false;
-        if (kw) {
-          const title = (it.title || '').toLowerCase();
-          const content = (it.content || '').toLowerCase();
-          const workNote = (it.workDoneNote || it.delegation?.assigneeWorkNote || '').toLowerCase();
-          const assignerName = (it.delegation?.assigner?.fullName || it.delegation?.assigner?.username || '').toLowerCase();
-          const assigneeName = (it.userFullname || it.username || '').toLowerCase();
-          if (!title.includes(kw) && !content.includes(kw) && !workNote.includes(kw) && !assignerName.includes(kw) && !assigneeName.includes(kw)) return false;
-        }
-        return true;
-      };
+      const matchesVisibleScope = (it) => doesPersonalItemMatchVisibleScope(it, currentUser);
 
       const nowIso = new Date().toISOString();
       const changedOrdinaryItems = [];
@@ -59632,6 +60586,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               const dueMatch = (typeof doesPersonalItemMatchDueFilter === 'function' && res.item) ? doesPersonalItemMatchDueFilter(res.item) : false;
               if (!dueMatch) pwFilterDueOrOverdue = false;
             }
+            if (typeof pwFilterTransfer !== 'undefined' && pwFilterTransfer !== 'ALL') {
+              pwFilterTransfer = 'ALL';
+            }
             if (typeof updateSummaryCardsActiveState === 'function') updateSummaryCardsActiveState('');
             updatePersonalWorkspaceTabButtonsUI('assigned_by_me');
             if (typeof updatePersonalWorkspaceFilterButtonsUI === 'function') updatePersonalWorkspaceFilterButtonsUI();
@@ -59939,6 +60896,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (typeof pwFilterDueOrOverdue !== 'undefined' && pwFilterDueOrOverdue) {
           const dueMatch = (typeof doesPersonalItemMatchDueFilter === 'function') ? doesPersonalItemMatchDueFilter(newItem) : false;
           if (!dueMatch) pwFilterDueOrOverdue = false;
+        }
+        if (typeof pwFilterTransfer !== 'undefined' && pwFilterTransfer !== 'ALL') {
+          const transferMatch = (typeof getPersonalTaskTransferFilterCategory === 'function')
+            ? getPersonalTaskTransferFilterCategory(newItem, currentUser) === pwFilterTransfer
+            : false;
+          if (!transferMatch) pwFilterTransfer = 'ALL';
         }
         if (typeof updatePersonalWorkspaceTabButtonsUI === 'function') updatePersonalWorkspaceTabButtonsUI(pwCurrentTab);
         if (typeof updatePersonalWorkspaceFilterButtonsUI === 'function') updatePersonalWorkspaceFilterButtonsUI();
@@ -60903,7 +61866,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     // ================= HỘP THƯ TIẾP NHẬN BÁO CÁO & PHÊ DUYỆT THEO PHÂN CẤP (GIAO DIỆN DÒNG CÔNG VIỆC NHƯ SỔ TAY, 4 TAB CHUẨN) =================
     let rpBoxActiveTab = 'all'; // 'all', 'adhoc', 'plan', 'proposal', 'feedback'
-    let rpBoxConsolidationFilter = 'all'; // 'all', 'unconsolidated', 'draft', 'sent'
+    let rpBoxConsolidationFilter = 'all'; // 'all', 'unconsolidated', 'consolidated', 'draft', 'sent'
     let rpBoxSourceReportFilter = ''; // ID lượt gửi đang được mở để xem các đầu việc bên trong
     let rpBoxSelectedTaskKeys = new Set();
 
@@ -62293,6 +63256,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const list = Array.isArray(entries) ? entries : [];
       if (!isUserReportManagerOrLeadership(currentUser) || !filterMode || filterMode === 'all') return list;
       if (filterMode === 'unconsolidated') return list.filter(e => !e.isConsolidated);
+      if (filterMode === 'consolidated') return list.filter(e => !!e.isConsolidated);
       if (filterMode === 'draft') return list.filter(e => e.isConsolidated && e.consolidatedMode === 'draft');
       if (filterMode === 'sent') return list.filter(e => e.isConsolidated && e.consolidatedMode !== 'draft');
       return list;
@@ -62646,36 +63610,32 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       // 3. Cập nhật bộ đếm & lọc theo trạng thái tổng hợp (dành cho Quản lý trở lên)
+      const baseCount = filteredEntries.length;
       const activeConsFilter = (isManagerOrAbove && typeof rpBoxConsolidationFilter !== 'undefined' && rpBoxConsolidationFilter) ? rpBoxConsolidationFilter : 'all';
       if (isManagerOrAbove) {
         const countUncons = filteredEntries.filter(e => !e.isConsolidated).length;
         const countDraft = filteredEntries.filter(e => e.isConsolidated && e.consolidatedMode === 'draft').length;
         const countSent = filteredEntries.filter(e => e.isConsolidated && e.consolidatedMode !== 'draft').length;
-        const elUncons = document.getElementById('rpBoxCountCons_unconsolidated');
-        const elDraft = document.getElementById('rpBoxCountCons_draft');
-        const elSent = document.getElementById('rpBoxCountCons_sent');
-        if (elUncons) elUncons.innerText = countUncons;
-        if (elDraft) elDraft.innerText = countDraft;
-        if (elSent) elSent.innerText = countSent;
-        const consBase = 'inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[11px] transition cursor-pointer';
-        const consIdle = consBase + ' font-semibold text-slate-600 hover:bg-white/60 hover:text-slate-900';
-        const consBtnConfigs = {
-          all: { active: consBase + ' font-bold bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/90', inactive: consIdle },
-          unconsolidated: { active: consBase + ' font-bold bg-white text-amber-800 shadow-sm ring-1 ring-amber-200/90', inactive: consIdle },
-          draft: { active: consBase + ' font-bold bg-white text-indigo-800 shadow-sm ring-1 ring-indigo-200/90', inactive: consIdle },
-          sent: { active: consBase + ' font-bold bg-white text-emerald-800 shadow-sm ring-1 ring-emerald-200/90', inactive: consIdle }
+        const countConsolidated = countDraft + countSent;
+        const countsMap = {
+          unconsolidated: countUncons,
+          consolidated: countConsolidated,
+          draft: countDraft,
+          sent: countSent
         };
-        ['all', 'unconsolidated', 'draft', 'sent'].forEach(mode => {
+        Object.keys(countsMap).forEach(mode => {
+          const badge = document.getElementById('rpBoxCountCons_' + mode);
+          if (badge) badge.innerText = countsMap[mode];
+        });
+        ['all', 'unconsolidated', 'consolidated', 'draft', 'sent'].forEach(mode => {
           const btn = document.getElementById('rpBoxFilterCons_' + mode);
-          const isActive = activeConsFilter === mode;
-          if (btn) {
-            btn.className = isActive ? consBtnConfigs[mode].active : consBtnConfigs[mode].inactive;
-            if (typeof btn.setAttribute === 'function') btn.setAttribute('aria-pressed', String(isActive));
+          if (btn && typeof btn.setAttribute === 'function') {
+            btn.setAttribute('aria-pressed', String(activeConsFilter === mode));
           }
         });
-        if (activeConsFilter === 'unconsolidated') filteredEntries = filteredEntries.filter(e => !e.isConsolidated);
-        else if (activeConsFilter === 'draft') filteredEntries = filteredEntries.filter(e => e.isConsolidated && e.consolidatedMode === 'draft');
-        else if (activeConsFilter === 'sent') filteredEntries = filteredEntries.filter(e => e.isConsolidated && e.consolidatedMode !== 'draft');
+        if (activeConsFilter !== 'all') {
+          filteredEntries = applyRpBoxConsolidationFilter(filteredEntries, activeConsFilter);
+        }
       }
 
       // 4. Sắp xếp đồng nhất với Sổ tay: Việc chưa xong lên trước, Kế hoạch -> Phát sinh -> Đề xuất -> Ý kiến
@@ -62734,16 +63694,35 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             '</div>';
           return;
         }
-        const emptyConsTitle = activeConsFilter === 'unconsolidated' ? 'Tất cả đầu việc trong mục này đều đã được tổng hợp' : (activeConsFilter === 'draft' ? 'Chưa có đầu việc nào đang ở trạng thái Đã tạo nháp' : (activeConsFilter === 'sent' ? 'Chưa có đầu việc nào ở trạng thái Đã tạo báo cáo' : 'Chưa có đầu việc nào trong danh mục này'));
-        const emptyConsHint = activeConsFilter !== 'all' ? 'Bấm "Mọi trạng thái" trên thanh lọc tổng hợp để xem lại toàn bộ đầu việc.' : 'Các đầu việc được gửi báo cáo hoặc chuyển vào hộp thư sẽ hiển thị tại đây.';
+        const showConsReset = baseCount > 0 && activeConsFilter !== 'all';
+        const emptyConsTitle = baseCount === 0
+          ? (keyword ? 'Không có đầu việc phù hợp' : 'Chưa có đầu việc nào trong danh mục này')
+          : (activeConsFilter === 'unconsolidated'
+            ? 'Tất cả đầu việc trong mục này đều đã được tổng hợp'
+            : (activeConsFilter === 'consolidated'
+              ? 'Chưa có đầu việc nào được tổng hợp'
+              : (activeConsFilter === 'draft'
+                ? 'Chưa có đầu việc nào đang ở trạng thái Đã tạo nháp'
+                : (activeConsFilter === 'sent'
+                  ? 'Chưa có đầu việc nào ở trạng thái Đã tạo báo cáo'
+                  : 'Chưa có đầu việc nào trong danh mục này'))));
+        const emptyConsHint = baseCount === 0
+          ? (keyword ? 'Thử đổi từ khóa tìm kiếm hoặc chọn thẻ khác.' : 'Các đầu việc được gửi báo cáo hoặc chuyển vào hộp thư sẽ hiển thị tại đây.')
+          : (activeConsFilter === 'consolidated'
+            ? 'Đầu việc sẽ xuất hiện tại đây sau khi được đưa vào bản nháp hoặc tạo báo cáo.'
+            : (activeConsFilter === 'unconsolidated'
+              ? 'Chọn "Mọi trạng thái" để xem lại toàn bộ đầu việc.'
+              : (activeConsFilter !== 'all'
+                ? 'Bấm "Mọi trạng thái" trên thanh lọc tổng hợp để xem lại toàn bộ đầu việc.'
+                : 'Các đầu việc được gửi báo cáo hoặc chuyển vào hộp thư sẽ hiển thị tại đây.')));
         container.innerHTML = '<div class="py-16 text-center max-w-sm mx-auto space-y-3 bg-white rounded-2xl border border-dashed border-slate-200/90">' +
           '<div class="w-14 h-14 rounded-2xl bg-slate-50 text-slate-400 border border-slate-200/80 flex items-center justify-center text-2xl mx-auto shadow-2xs">' +
           '<i class="fa-solid fa-inbox"></i>' +
           '</div>' +
           '<div class="space-y-1">' +
           '<p class="text-sm font-black text-slate-700">' + emptyConsTitle + '</p>' +
-          '<p class="text-xs text-slate-400">' + emptyConsHint + '</p>' +
-          (activeConsFilter !== 'all' ? '<button type="button" onclick="setRpBoxConsolidationFilter(\'all\')" class="mt-2 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition cursor-pointer">Xem tất cả đầu việc</button>' : '') +
+          '<p class="ib-cons-hint text-xs text-slate-400">' + emptyConsHint + '</p>' +
+          (showConsReset ? '<button type="button" onclick="setRpBoxConsolidationFilter(\'all\')" class="ib-cons-reset mt-2 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition cursor-pointer">Xem mọi trạng thái</button>' : '') +
           '</div>' +
           '</div>';
         return;
@@ -68972,6 +69951,9 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
 
       function applyMobilePresentation() {
         const mobile = mq.matches;
+        if (typeof syncPersonalWorkspaceTransferFilterOptionLabels === 'function') {
+          syncPersonalWorkspaceTransferFilterOptionLabels();
+        }
 
         for (const [el, short, original] of labels) {
           el.textContent = mobile ? short : original;
