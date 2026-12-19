@@ -1,5 +1,5 @@
 // Service Worker for Báo Cáo Ban DVKH - Nhựa Tiền Phong PWA
-const CACHE_NAME = 'baocao-dvkh-pwa-v410';
+const CACHE_NAME = 'baocao-dvkh-pwa-v411';
 const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v366';
 const NOEL_AUDIO_CACHE = 'baocao-dvkh-noel-audio-v1';
 const NOEL_ASSET_PREFIX = '/assets/noel-window/v284/';
@@ -28,6 +28,7 @@ const STATIC_ASSETS = [
   './assets/plates/water-ribbon-left.png',
   './assets/plates/water-caustic-right.png',
   './assets/plates/brand-logo.png',
+  './assets/plates/profile-pipes-v411.webp',
   './assets/snbm_theme_preview.png',
   './assets/fonts/be-vietnam-pro-vietnamese-400.woff2',
   './assets/fonts/be-vietnam-pro-latin-400.woff2',
