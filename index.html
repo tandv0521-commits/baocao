@@ -194,8 +194,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v405')) {
-                sessionStorage.setItem('ops_sw_reloaded_v405', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v406')) {
+                sessionStorage.setItem('ops_sw_reloaded_v406', '1');
                 window.location.reload();
                 return;
               }
@@ -8860,7 +8860,7 @@
         margin-block: 0;
         padding-block: 12px;
       }
-      #pwEditPanel .pwe-settings > div:not(.pwe-dates):not(.hidden) {
+      #pwEditPanel .pwe-settings > div:not(.pwe-date-group):not(.hidden) {
         display: grid;
         grid-template-columns: minmax(0,1fr);
         border-top: 1px solid var(--ui-line);
@@ -13264,6 +13264,113 @@
           outline: 2px solid Highlight !important;
           outline-offset: 2px;
         }
+      }
+    }
+  </style>
+  <style id="dvkh-plan-date-constraint-v406">
+    /* v406: Plan due-date constraint inline alert & invalid focus styling */
+    #personalItemEditModal #pwEditPanel .pwe-date-group {
+      display: block;
+      min-width: 0;
+      width: 100%;
+    }
+    #personalItemEditModal #pwEditPanel #pwEditDateFeedback {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #FFF1F2;
+      border: 1px solid #FECDD3;
+      color: #9F1239;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      box-sizing: border-box;
+      width: 100%;
+      max-width: 100%;
+    }
+    #personalItemEditModal #pwEditPanel #pwEditDateFeedback.hidden {
+      display: none !important;
+    }
+    #personalItemEditModal #pwEditPanel #pwEditDueDateError {
+      margin: 0;
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.45;
+      color: #9F1239;
+      overflow-wrap: break-word;
+    }
+    #personalItemEditModal #pwEditPanel #pwEditDueDateError .pwe-date-err-icon {
+      width: 16px;
+      height: 16px;
+      flex: 0 0 16px;
+      margin-top: 2px;
+      color: #BE123C;
+    }
+    #personalItemEditModal #pwEditPanel #pwEditUseStartDate {
+      appearance: none;
+      -webkit-appearance: none;
+      background: transparent;
+      border: 0;
+      padding: 2px 0;
+      margin: 0 0 0 22px;
+      min-height: 28px;
+      display: inline-flex;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.35;
+      color: #9F1239;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+    #personalItemEditModal #pwEditPanel #pwEditUseStartDate:hover {
+      color: #881337;
+    }
+    #personalItemEditModal #pwEditPanel #pwEditUseStartDate:focus-visible {
+      outline: 2px solid #BE123C;
+      outline-offset: 2px;
+    }
+    #personalItemEditModal #pwEditPanel #pwEditUseStartDate.hidden {
+      display: none !important;
+    }
+    @media (max-width: 639px), (pointer: coarse) {
+      #personalItemEditModal #pwEditPanel #pwEditUseStartDate {
+        min-height: 44px;
+        padding: 6px 4px;
+        margin-left: 18px;
+      }
+    }
+    @media (max-width: 639px) {
+      #personalItemEditModal #pwEditPanel .pwe-dates > div:focus-within {
+        overflow: visible;
+      }
+    }
+    @media (forced-colors: none) {
+      #personalItemEditModal #pwEditPanel #pwEditDueDate:enabled:read-write[aria-invalid="true"] {
+        --fp-line: #BE123C !important;
+      }
+      #personalItemEditModal #pwEditPanel #pwEditDueDate:enabled:read-write[aria-invalid="true"]:focus {
+        --fp-ring: 0 0 0 3px rgba(190, 18, 60, 0.12) !important;
+      }
+    }
+    @media (forced-colors: active) {
+      #personalItemEditModal #pwEditPanel #pwEditDateFeedback {
+        background: Canvas;
+        color: CanvasText;
+        border: 1px solid CanvasText;
+      }
+      #personalItemEditModal #pwEditPanel #pwEditDueDateError,
+      #personalItemEditModal #pwEditPanel #pwEditDueDateError .pwe-date-err-icon {
+        color: CanvasText;
+      }
+      #personalItemEditModal #pwEditPanel #pwEditUseStartDate {
+        color: LinkText;
       }
     }
   </style>
@@ -18397,14 +18504,20 @@
           </div>
 
           <div class="pwe-settings">
-            <div class="pwe-dates">
-              <div>
-                <label for="pwEditDate" id="pwEditDateLabel" data-pw-part="edit-date-label">Ngày phát sinh</label>
-                <input type="date" id="pwEditDate" lang="vi">
+            <div class="pwe-date-group">
+              <div class="pwe-dates">
+                <div>
+                  <label for="pwEditDate" id="pwEditDateLabel" data-pw-part="edit-date-label">Ngày phát sinh</label>
+                  <input type="date" id="pwEditDate" lang="vi" oninput="syncPwPlanDateConstraint()" onchange="syncPwPlanDateConstraint()">
+                </div>
+                <div id="pwEditDueDateContainer" class="hidden">
+                  <label for="pwEditDueDate" data-pw-part="edit-date-label">Hạn hoàn thành</label>
+                  <input type="date" id="pwEditDueDate" lang="vi" oninput="syncPwPlanDateConstraint()" onchange="syncPwPlanDateConstraint()">
+                </div>
               </div>
-              <div id="pwEditDueDateContainer" class="hidden">
-                <label for="pwEditDueDate" data-pw-part="edit-date-label">Hạn hoàn thành</label>
-                <input type="date" id="pwEditDueDate" lang="vi">
+              <div id="pwEditDateFeedback" class="hidden">
+                <p id="pwEditDueDateError" role="alert" aria-atomic="true"></p>
+                <button type="button" id="pwEditUseStartDate" onclick="applyStartDateToPwEditDueDate()">Dùng ngày bắt đầu</button>
               </div>
             </div>
 
@@ -52700,6 +52813,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const nextType = (fieldDelta.type === 'plan') ? 'plan' : 'adhoc';
         const nextTitle = String(fieldDelta.title || '').trim();
         if (!nextTitle) throw new Error('Vui lòng nhập tiêu đề công việc.');
+        const dateCheck = validatePersonalPlanDates(nextType, fieldDelta.date, fieldDelta.dueDate, { strict: true });
+        if (!dateCheck.ok) {
+          const dateErr = new Error(dateCheck.toastMessage || dateCheck.message);
+          dateErr.reason = dateCheck.reason || 'invalid_date_range';
+          throw dateErr;
+        }
         patch.type = nextType;
         patch.title = nextTitle;
         patch.content = String(fieldDelta.content || '').trim();
@@ -52799,6 +52918,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const title = String(payload?.title || '').trim();
       if (!title) {
         return { ok: false, error: 'Vui lòng nhập tiêu đề công việc!' };
+      }
+      const dateCheck = validatePersonalPlanDates(taskType, payload?.date, payload?.dueDate, { strict: true });
+      if (!dateCheck.ok) {
+        return { ok: false, reason: dateCheck.reason || 'invalid_date_range', error: dateCheck.toastMessage || dateCheck.message };
       }
 
       const owner = currentUser;
@@ -52927,7 +53050,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         try {
           built = buildDelegatedDomainPatchAndMeta(baseItem, domain, fieldDelta, currentUser, nextToken);
         } catch (permErr) {
-          return { ok: false, reason: 'forbidden', error: permErr.message };
+          return { ok: false, reason: permErr.reason || 'forbidden', error: permErr.message };
         }
 
         if (!opts.skipQueueOnNetworkError) {
@@ -58201,6 +58324,232 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return d;
     }
 
+    // ================= RÀNG BUỘC NGÀY HẠN HOÀN THÀNH KẾ HOẠCH (v406) =================
+    let _pwEditModalInitializing = false;
+
+    function parseStrictIsoDate(raw) {
+      if (raw === null || raw === undefined) return null;
+      const trimmed = String(raw).trim();
+      if (!trimmed) return null;
+      const datePart = trimmed.split('T')[0];
+      let yyyy = 0, mm = 0, dd = 0;
+      let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
+      if (m) {
+        yyyy = Number(m[1]);
+        mm = Number(m[2]);
+        dd = Number(m[3]);
+      } else {
+        m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(datePart);
+        if (!m) return null;
+        dd = Number(m[1]);
+        mm = Number(m[2]);
+        yyyy = Number(m[3]);
+      }
+      if (!Number.isInteger(yyyy) || !Number.isInteger(mm) || !Number.isInteger(dd)) return null;
+      if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+      const check = new Date(0); check.setUTCFullYear(yyyy, mm - 1, dd);
+      if (check.getUTCFullYear() !== yyyy || check.getUTCMonth() !== (mm - 1) || check.getUTCDate() !== dd) {
+        return null;
+      }
+      const iso = String(yyyy).padStart(4, '0') + '-' + String(mm).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
+      return { iso, year: yyyy, isCompleteYear: yyyy >= 1900 };
+    }
+
+    function validatePersonalPlanDates(type, dateVal, dueDateVal, options = {}) {
+      if (type !== 'plan') return { ok: true };
+      const strict = !!options.strict;
+      if (options.dueBadInput) {
+        if (!strict) return { ok: true, pending: true };
+        return {
+          ok: false,
+          reason: 'invalid_date_format',
+          startIso: '',
+          dueIso: '',
+          message: 'Hạn hoàn thành chưa hợp lệ. Vui lòng nhập đúng ngày/tháng/năm.',
+          toastMessage: 'Hạn hoàn thành chưa hợp lệ. Vui lòng kiểm tra lại.'
+        };
+      }
+      const rawStart = (dateVal === null || dateVal === undefined) ? '' : String(dateVal).trim();
+      const rawDue = (dueDateVal === null || dueDateVal === undefined) ? '' : String(dueDateVal).trim();
+      if (!rawStart && !rawDue) return { ok: true };
+
+      const parsedStart = rawStart ? parseStrictIsoDate(rawStart) : null;
+      const parsedDue = rawDue ? parseStrictIsoDate(rawDue) : null;
+
+      if (rawStart && (!parsedStart || !parsedStart.isCompleteYear)) {
+        if (!strict) return { ok: true, pending: true };
+        return {
+          ok: false,
+          reason: 'invalid_date_format',
+          startIso: '',
+          dueIso: '',
+          message: 'Ngày bắt đầu chưa hợp lệ. Vui lòng nhập đúng ngày/tháng/năm (từ năm 1900).',
+          toastMessage: 'Ngày bắt đầu chưa hợp lệ. Vui lòng kiểm tra lại.'
+        };
+      }
+      if (rawDue && (!parsedDue || !parsedDue.isCompleteYear)) {
+        if (!strict) return { ok: true, pending: true };
+        return {
+          ok: false,
+          reason: 'invalid_date_format',
+          startIso: (parsedStart && parsedStart.isCompleteYear) ? parsedStart.iso : '',
+          dueIso: '',
+          message: 'Hạn hoàn thành chưa hợp lệ. Vui lòng nhập đúng ngày/tháng/năm (từ năm 1900).',
+          toastMessage: 'Hạn hoàn thành chưa hợp lệ. Vui lòng kiểm tra lại.'
+        };
+      }
+      if (!parsedStart || !parsedDue) return { ok: true };
+
+      if (parsedDue.iso < parsedStart.iso) {
+        const vnStart = (typeof formatVNDate === 'function') ? formatVNDate(parsedStart.iso) : parsedStart.iso;
+        return {
+          ok: false,
+          reason: 'invalid_date_range',
+          startIso: parsedStart.iso,
+          dueIso: parsedDue.iso,
+          message: 'Hạn hoàn thành phải trùng hoặc sau ngày bắt đầu (' + vnStart + ').',
+          toastMessage: 'Vui lòng chọn hạn hoàn thành từ ' + vnStart + ' trở đi.'
+        };
+      }
+      return { ok: true, startIso: parsedStart.iso, dueIso: parsedDue.iso };
+    }
+
+    function clearPwPlanDateConstraintUI(clearMin = true) {
+      const feedback = document.getElementById('pwEditDateFeedback');
+      const errEl = document.getElementById('pwEditDueDateError');
+      const useBtn = document.getElementById('pwEditUseStartDate');
+      const dueInput = document.getElementById('pwEditDueDate');
+      if (feedback) feedback.classList.add('hidden');
+      if (errEl) {
+        errEl.textContent = '';
+        if (errEl.dataset) errEl.dataset.lastMsg = '';
+      }
+      if (useBtn) useBtn.classList.remove('hidden');
+      if (dueInput) {
+        dueInput.removeAttribute('aria-invalid');
+        dueInput.removeAttribute('aria-describedby');
+        if (typeof dueInput.setCustomValidity === 'function') dueInput.setCustomValidity('');
+        if (clearMin) dueInput.removeAttribute('min');
+      }
+    }
+
+    function _getActivePwModalItemType() {
+      const typeRadios = document.getElementsByName('pwItemTypeRadio');
+      for (const r of typeRadios) {
+        if (r && r.checked) return r.value;
+      }
+      return 'adhoc';
+    }
+
+    function syncPwPlanDateConstraint(options = {}) {
+      if (_pwEditModalInitializing && !options.force) return { ok: true, skipped: true };
+      const type = options.type || _getActivePwModalItemType();
+      const dateInput = document.getElementById('pwEditDate');
+      const dueInput = document.getElementById('pwEditDueDate');
+      if (!dueInput || type !== 'plan') {
+        clearPwPlanDateConstraintUI(true);
+        return { ok: true };
+      }
+      const mode = (typeof _pwEditCurrentMode !== 'undefined') ? _pwEditCurrentMode : '';
+      if (dueInput.disabled || dueInput.readOnly || mode === 'delegated_incoming' || mode === 'delegated_readonly') {
+        clearPwPlanDateConstraintUI(false);
+        return { ok: true, readonly: true };
+      }
+
+      const rawStart = dateInput ? String(dateInput.value || '').trim() : '';
+      const parsedStart = rawStart ? parseStrictIsoDate(rawStart) : null;
+      if (parsedStart && parsedStart.isCompleteYear) {
+        dueInput.min = parsedStart.iso;
+      } else {
+        dueInput.removeAttribute('min');
+      }
+
+      const res = validatePersonalPlanDates('plan', rawStart, dueInput.value, {
+        strict: !!options.strict,
+        dueBadInput: !!(dueInput.validity && dueInput.validity.badInput)
+      });
+
+      const feedback = document.getElementById('pwEditDateFeedback');
+      const errEl = document.getElementById('pwEditDueDateError');
+      const useBtn = document.getElementById('pwEditUseStartDate');
+
+      if (!res.ok) {
+        dueInput.setAttribute('aria-invalid', 'true');
+        dueInput.setAttribute('aria-describedby', 'pwEditDueDateError');
+        if (typeof dueInput.setCustomValidity === 'function') dueInput.setCustomValidity(res.message);
+        if (feedback) feedback.classList.remove('hidden');
+        if (useBtn) useBtn.classList.toggle('hidden', !res.startIso);
+        if (errEl) {
+          const prevMsg = errEl.dataset ? errEl.dataset.lastMsg : '';
+          if (prevMsg !== res.message) {
+            errEl.textContent = '';
+            if (typeof document.createElementNS === 'function' && typeof document.createElement === 'function') {
+              const svgNS = 'http://www.w3.org/2000/svg';
+              const svg = document.createElementNS(svgNS, 'svg');
+              svg.setAttribute('class', 'pwe-date-err-icon');
+              svg.setAttribute('viewBox', '0 0 24 24');
+              svg.setAttribute('fill', 'none');
+              svg.setAttribute('stroke', 'currentColor');
+              svg.setAttribute('stroke-width', '2');
+              svg.setAttribute('stroke-linecap', 'round');
+              svg.setAttribute('stroke-linejoin', 'round');
+              svg.setAttribute('aria-hidden', 'true');
+              const circle = document.createElementNS(svgNS, 'circle');
+              circle.setAttribute('cx', '12');
+              circle.setAttribute('cy', '12');
+              circle.setAttribute('r', '9');
+              const line = document.createElementNS(svgNS, 'path');
+              line.setAttribute('d', 'M12 8v4m0 4h.01');
+              svg.appendChild(circle);
+              svg.appendChild(line);
+              const span = document.createElement('span');
+              span.textContent = res.message;
+              errEl.appendChild(svg);
+              errEl.appendChild(span);
+            } else {
+              errEl.textContent = res.message;
+            }
+            if (errEl.dataset) errEl.dataset.lastMsg = res.message;
+          }
+        }
+        return res;
+      }
+
+      clearPwPlanDateConstraintUI(false);
+      return res;
+    }
+
+    function applyStartDateToPwEditDueDate() {
+      const dateInput = document.getElementById('pwEditDate');
+      const dueInput = document.getElementById('pwEditDueDate');
+      if (!dateInput || !dueInput) return;
+      const parsedStart = parseStrictIsoDate(dateInput.value);
+      if (!parsedStart || !parsedStart.isCompleteYear) return;
+      dueInput.value = parsedStart.iso;
+      syncPwPlanDateConstraint({ force: true });
+      if (typeof dueInput.focus === 'function') dueInput.focus();
+    }
+
+    function guardPwPlanDateSave(type, dateVal, dueDateVal) {
+      const dueInput = document.getElementById('pwEditDueDate');
+      const res = validatePersonalPlanDates(type, dateVal, dueDateVal, {
+        strict: true,
+        dueBadInput: !!(dueInput && dueInput.validity && dueInput.validity.badInput)
+      });
+      if (!res.ok) {
+        syncPwPlanDateConstraint({ type, strict: true, force: true });
+        if (typeof showToast === 'function') showToast(res.toastMessage || res.message, true);
+        if (dueInput && !dueInput.disabled && !dueInput.readOnly) {
+          if (typeof dueInput.focus === 'function') dueInput.focus();
+          const dateGroup = dueInput.closest ? (dueInput.closest('.pwe-date-group') || dueInput) : dueInput;
+          if (dateGroup && typeof dateGroup.scrollIntoView === 'function') {
+            dateGroup.scrollIntoView({ block: 'nearest' });
+          }
+        }
+      }
+      return res;
+    }
+
     // ================= RENDER TOÀN BỘ GIAO DIỆN SỔ TAY CÔNG VIỆC =================
     // Hàm sắp xếp công việc:
     // 1. Việc chưa hoàn thành luôn ưu tiên lên trước; việc đã xong hoàn thành BẮT BUỘC ĐẨY VỀ CUỐI CÙNG
@@ -60296,6 +60645,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const todayStr = `${yyyy}-${mm}-${dd}`;
 
       // Reset trạng thái khóa/ẩn mặc định trước khi áp dụng chế độ tương ứng
+      _pwEditModalInitializing = true;
+      if (typeof clearPwPlanDateConstraintUI === 'function') clearPwPlanDateConstraintUI(true);
+      try {
       _pwModalDelegationBaseline = null;
       const adhocPendingLblReset = document.getElementById('pwStatusAdhocPendingLabelText');
       if (adhocPendingLblReset) adhocPendingLblReset.innerText = 'Chưa làm';
@@ -60563,6 +60915,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         onPersonalItemTypeChange(safeDefault);
       }
 
+      } finally {
+        _pwEditModalInitializing = false;
+      }
+      if (typeof syncPwPlanDateConstraint === 'function') syncPwPlanDateConstraint({ force: true });
       updatePwEditCharCount();
       const editorBody = document.querySelector('#personalItemEditModal .pwe-body');
       if (editorBody) editorBody.scrollTop = 0;
@@ -60576,6 +60932,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function closePersonalItemEditModal() {
       _pwEditSession++;
       _pwModalDelegationBaseline = null;
+      _pwEditModalInitializing = false;
+      if (typeof clearPwPlanDateConstraintUI === 'function') clearPwPlanDateConstraintUI(true);
       if (typeof closePersonalAssigneeSuggestions === 'function') closePersonalAssigneeSuggestions();
       const modal = document.getElementById('personalItemEditModal');
       if (modal) modal.classList.add('hidden');
@@ -60604,6 +60962,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (title) title.placeholder = type === 'adhoc' ? 'Nhập tên công việc ngắn gọn' : 'Nhập ' + field.toLowerCase();
       if (dateLabel) dateLabel.textContent = date;
       dueBox?.classList.toggle('hidden', type !== 'plan');
+      if (!_pwEditModalInitializing && typeof syncPwPlanDateConstraint === 'function') {
+        syncPwPlanDateConstraint({ type });
+      }
       for (const [, , , id] of Object.values(labels)) {
         document.getElementById(id)?.classList.toggle('hidden', id !== status);
       }
@@ -60708,6 +61069,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (saveBtn) saveBtn.disabled = true;
       try {
         if (!itemId) {
+          if (typeof guardPwPlanDateSave === 'function') {
+            const dateGuard = guardPwPlanDateSave(params.selectedType, params.dateVal, params.dueDateVal);
+            if (!dateGuard.ok) return dateGuard;
+          }
           const recipientUserId = document.getElementById('pwEditAssigneeSelect')?.value || '';
           if (!recipientUserId) {
             showToast('Vui lòng chọn nhân sự nhận việc!', true);
@@ -60868,6 +61233,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             showToast('Bạn không có quyền chỉnh sửa công việc này.', true);
             return { ok: false };
           }
+          if (typeof guardPwPlanDateSave === 'function') {
+            const dateGuard = guardPwPlanDateSave(params.selectedType === 'plan' ? 'plan' : 'adhoc', params.dateVal, params.dueDateVal);
+            if (!dateGuard.ok) return dateGuard;
+          }
           const res = await updateAssignmentCore(existing.id, {
             type: params.selectedType === 'plan' ? 'plan' : 'adhoc',
             title: params.title,
@@ -60927,6 +61296,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           showToast("Vui lòng nhập tiêu đề hoặc tên công việc!", true);
           return;
         }
+        if (typeof guardPwPlanDateSave === 'function') {
+          const dateGuard = guardPwPlanDateSave(selectedType, dateVal, dueDateVal);
+          if (!dateGuard.ok) return;
+        }
         return _handleDelegatedModalSave('', null, {
           selectedType,
           title: rawTitle,
@@ -60965,6 +61338,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!title) {
         showToast("Vui lòng nhập tiêu đề hoặc tên công việc!", true);
         return;
+      }
+      if (typeof guardPwPlanDateSave === 'function') {
+        const dateGuard = guardPwPlanDateSave(selectedType, dateVal, dueDateVal);
+        if (!dateGuard.ok) return;
       }
 
       let statusVal = 'pending';
