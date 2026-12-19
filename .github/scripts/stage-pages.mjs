@@ -69,6 +69,7 @@ const ASSETS_ALLOWLIST = [
   // Default 365-day theme (Sac Nuoc Ban Mai) plates & preview
   'assets/tailwind.generated.css',
   'assets/plates/brand-logo.png',
+  'assets/plates/profile-pipes-v411.webp',
   'assets/plates/water-caustic-right.png',
   'assets/plates/water-ribbon-left.png',
   'assets/snbm_theme_preview.png',
