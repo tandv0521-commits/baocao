@@ -65,6 +65,7 @@ const ASSETS_ALLOWLIST = [
   'assets/tet-interior/v1/tet-interior.css',
   'assets/tet-interior/v1/tet-interior.js',
   'assets/tet-interior/v1/tet-wish-card-pa3c.webp',
+  'assets/tet-interior/v1/login-m-v413.webp',
 
   // Default 365-day theme (Sac Nuoc Ban Mai) plates & preview
   'assets/tailwind.generated.css',
@@ -103,6 +104,7 @@ const TET_REQUIRED_DYNAMIC_ASSETS = [
   'assets/tet-interior/v1/tet-interior.css',
   'assets/tet-interior/v1/tet-interior.js',
   'assets/tet-interior/v1/tet-wish-card-pa3c.webp',
+  'assets/tet-interior/v1/login-m-v413.webp',
   'assets/noel-window/v284/font/cormorant-garamond-600-latin.woff2',
   'assets/noel-window/v284/font/cormorant-garamond-600-vietnamese.woff2',
 ];
