@@ -48,8 +48,24 @@
     } catch (e) { }
   </script>
   <script>
-    // NẠP TỨC THÌ CHỦ ĐIỂM GIÁNG SINH TỪ T=0MS (CHỈ KHI ĐÃ CHỌN noel-advent & CHƯA AUTO-LOGIN)
-    // Giữ 0 KiB overhead trên giao diện mặc định 365 ngày Sắc Nước Ban Mai & Tết 2027.
+    // v417 · Bắt đầu tải ảnh khi đã biết chủ đề, trước các script chặn phân tích HTML.
+    let tetLoginArtReady;
+    function preloadTetLoginArt() {
+      if (typeof Image === 'undefined' || !Image.prototype.decode) return;
+      if (!tetLoginArtReady) {
+        tetLoginArtReady = Promise.allSettled([
+          'login-m-v413.webp', 'login-silk-v415.webp', 'login-fan-v415.webp'
+        ].map(file => {
+          const image = new Image();
+          image.fetchPriority = 'high';
+          image.src = 'assets/tet-interior/v1/' + file;
+          return image.decode();
+        }));
+      }
+      return tetLoginArtReady;
+    }
+
+    // Chỉ chuẩn bị giao diện đang dùng, bỏ qua màn đăng nhập khi đang khôi phục phiên.
     (function () {
       try {
         var raw = localStorage.getItem('ops_system_login_theme_v1');
@@ -61,6 +77,7 @@
         }
         var headEl = document.head || document.getElementsByTagName('head')[0];
         if (themeId === 'tet-2027-c') {
+          if (!document.documentElement.classList.contains('app-auto-login-pending')) preloadTetLoginArt();
           if (headEl) {
             document.documentElement.setAttribute('data-interior-theme', 'tet-2027-c');
             if (!document.getElementById('tetInteriorCss')) {
@@ -194,8 +211,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v416')) {
-                sessionStorage.setItem('ops_sw_reloaded_v416', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v423')) {
+                sessionStorage.setItem('ops_sw_reloaded_v423', '1');
                 window.location.reload();
                 return;
               }
@@ -3489,6 +3506,12 @@
       --m-silk: url('assets/tet-interior/v1/login-silk-v415.webp');
       --m-picture: url('assets/tet-interior/v1/login-fan-v415.webp');
     }
+    /* v421 · Khi xem trước, trang báo cáo vẫn nằm dưới màn đăng nhập.
+       Khóa cuộn trang nền để thanh cuộn của nó không chiếm mép phải. */
+    html:not(.app-auto-login-pending):has(> body > #loginScreen[data-login-theme="tet-2027-c"]:not(.hidden)) {
+      overflow: hidden !important;
+      scrollbar-gutter: auto;
+    }
     #loginScreen[data-login-theme="tet-2027-c"] {
       --m-art: url('assets/tet-interior/v1/login-m-v413.webp');
       --m-cream: #fff5d9;
@@ -3556,7 +3579,27 @@
       align-items: center;
       align-content: safe center;
       overflow: hidden auto !important;
+      overflow-anchor: none;
       overscroll-behavior: contain;
+    }
+    /* Màn hình thấp vẫn cuộn được trong biểu mẫu. Giữ thanh cuộn ở chế độ tương phản cao. */
+    @media (forced-colors: none) {
+      #loginScreen[data-login-theme="tet-2027-c"] #loginScreenCanvas {
+        scrollbar-width: none;
+      }
+      #loginScreen[data-login-theme="tet-2027-c"] #loginScreenCanvas::-webkit-scrollbar {
+        display: none;
+      }
+    }
+    /* Giữ bố cục lưới trong khi trình duyệt dựng khung, chỉ đổi độ trong suốt. */
+    #loginScreen[data-login-theme="tet-2027-c"][data-tet-loading] #loginScreenCanvas {
+      visibility: hidden;
+      opacity: 0;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      #loginScreen[data-login-theme="tet-2027-c"]:not([data-tet-loading]) #loginScreenCanvas {
+        transition: opacity 140ms ease-out;
+      }
     }
     #loginScreen[data-login-theme="tet-2027-c"] #loginScreenCanvas #loginHeroCol {
       position: relative;
@@ -3659,8 +3702,26 @@
       width: 91.166667%;
       z-index: -2;
       pointer-events: none;
-      background: var(--m-art) 95.288889% 36.907731% / 305.667276% 174.259259% no-repeat;
+      /* Ảnh M có sẵn hoa và chữ. Phủ kín lòng khung trước khi làm mờ mép nền ngọc,
+         chỉ để lộ 18 đơn vị viền vàng mỗi bên trên bề rộng gốc 547. */
+      background:
+        linear-gradient(#023b23 14%, #022e19 45%, #012712 80%)
+          center / calc(100% - 36 * var(--m-u)) 100% no-repeat,
+        var(--m-art) 95.288889% 36.907731% / 305.667276% 174.259259% no-repeat;
       filter: drop-shadow(0 6px 11px #37030069);
+    }
+    /* v422 · Tâm huy hiệu ở (274, 91) trên mẫu M. Giữ nguyên vòng kim loại
+       và cho mặt đỏ của biểu tượng mới hòa vào mép trong của vòng. */
+    #loginScreen[data-login-theme="tet-2027-c"] .tet-m-goat {
+      position: absolute;
+      z-index: 1;
+      left: calc(230 * var(--m-u));
+      top: calc(-99 * var(--m-u));
+      width: calc(88 * var(--m-u));
+      height: calc(84 * var(--m-u));
+      border-radius: 50%;
+      background: linear-gradient(167deg, #da321f, #ae110b 32%, #870505 57%, #560102 96%);
+      mask-image: radial-gradient(ellipse closest-side, black 91%, transparent 100%);
     }
     #loginScreen[data-login-theme="tet-2027-c"] .tet-m-frame::before,
     #loginScreen[data-login-theme="tet-2027-c"] .tet-m-frame::after {
@@ -3740,17 +3801,22 @@
       font-weight: 800;
       letter-spacing: -.045em;
       line-height: calc(75 * var(--m-u));
-      margin: calc(11 * var(--m-u)) 0 calc(9 * var(--m-u));
+      width: fit-content;
+      margin: calc(11 * var(--m-u)) auto calc(9 * var(--m-u));
     }
+    /* v419 · Dùng đúng hoa cạnh tiêu đề trên mẫu M (1524, 205), cùng ảnh với hai góc dưới. */
     #loginScreen[data-login-theme="tet-2027-c"] .tet-form-title::after {
       content: "";
       position: absolute;
-      width: 16%;
-      aspect-ratio: 71 / 56;
-      right: -6.5%;
-      top: 12%;
-      background: var(--m-art) 95.377889% 23.050847% / 2354.929577% auto no-repeat;
-      mask-image: radial-gradient(ellipse closest-side, black 70%, transparent 100%);
+      pointer-events: none;
+      left: calc(100% + 6 * var(--m-u));
+      top: calc(13 * var(--m-u));
+      width: calc(75 * var(--m-u));
+      height: calc(55 * var(--m-u));
+      background: var(--m-art) calc(-1524 * var(--m-u)) calc(-205 * var(--m-u))
+        / calc(1672 * var(--m-u)) auto no-repeat;
+      filter: url("#tetMBlossom") drop-shadow(0 var(--m-u) calc(1.4 * var(--m-u)) #00241755);
+      mask-image: linear-gradient(90deg, transparent, black 7%, black 96%, transparent);
     }
     #loginScreen[data-login-theme="tet-2027-c"] #loginPeriodPill {
       display: flex;
@@ -14019,6 +14085,9 @@
           }
           var ls = document.getElementById('loginScreen');
           if (ls) ls.setAttribute('data-login-theme', id);
+          if (ls && id === 'tet-2027-c' && !document.documentElement.classList.contains('app-auto-login-pending')) {
+            ls.setAttribute('data-tet-loading', '');
+          }
         } catch (e) { }
       })();
     </script>
@@ -14031,8 +14100,8 @@
 
       <!-- ================= GIAO DIỆN MẶC ĐỊNH 365 NGÀY: SẮC NƯỚC BAN MAI ================= -->
       <div id="snbmStage" aria-hidden="true">
-        <img id="snbmPlateLeft" src="assets/plates/water-ribbon-left.png" fetchpriority="high" decoding="async" alt="" />
-        <img id="snbmPlateRight" src="assets/plates/water-caustic-right.png" fetchpriority="high" decoding="async"
+        <img id="snbmPlateLeft" loading="lazy" src="assets/plates/water-ribbon-left.png" fetchpriority="high" decoding="async" alt="" />
+        <img id="snbmPlateRight" loading="lazy" src="assets/plates/water-caustic-right.png" fetchpriority="high" decoding="async"
           alt="" />
       </div>
 
@@ -14064,6 +14133,13 @@
       <!-- Lọc nền lụa khỏi chữ vàng và họa tiết của ảnh M, giữ nguyên logo gốc. -->
       <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
         <defs>
+          <!-- Chỉ đổi độ trong suốt của nền xanh, giữ màu hồng của cánh và sắc vàng của lá. -->
+          <filter id="tetMBlossom" color-interpolation-filters="sRGB">
+            <feColorMatrix type="matrix" values="1 0 0 0 0
+                                                0 1 0 0 0
+                                                0 0 1 0 0
+                                                5 -0.4 0 1 -1.56" />
+          </filter>
           <filter id="tetMGoldInk" color-interpolation-filters="sRGB">
             <feColorMatrix type="matrix" values="1 0 0 0 0
                                                 0 1 0 0 0
@@ -14091,7 +14167,26 @@
         <div
           class="login-glass-card w-full max-w-[396px] mx-auto my-auto p-5 lg:p-6 relative z-10 box-border transition-all duration-300 max-h-[96vh] overflow-y-auto custom-scroll">
 
-          <span class="tet-m-frame" aria-hidden="true"></span>
+          <span class="tet-m-frame" aria-hidden="true">
+            <svg class="tet-m-goat" viewBox="0 0 88 84" focusable="false">
+              <defs>
+                <linearGradient id="tetGoatGold" gradientUnits="userSpaceOnUse" x1="44" y1="28" x2="44" y2="58.5">
+                  <stop stop-color="#e4a438"/>
+                  <stop offset=".24" stop-color="#f5c45d"/>
+                  <stop offset=".48" stop-color="#e8a01c"/>
+                  <stop offset="1" stop-color="#f6b52b"/>
+                </linearGradient>
+              </defs>
+              <!-- Hai sừng đối xứng qua trục x = 44 và nét chữ V của biểu tượng Đinh Mùi. -->
+              <path id="tetGoatHorn" fill="url(#tetGoatGold)" d="M11 42
+                C12.6 33.9 19.3 28 27.1 28C34.6 28 40.9 33.5 42.4 41.4
+                L37.6 41.7C36 36.2 31.6 32.6 26 32.6C20.7 32.6 15.9 35.6 13.4 40.3
+                Q17.5 39.1 21 40.7L21.9 42.5Q16.4 42.1 11 42Z"/>
+              <use href="#tetGoatHorn" transform="translate(88 0) scale(-1 1)"/>
+              <path fill="url(#tetGoatGold)" d="M36.8 47.2L41 47.2L44 55.1L47 47.2L51.2 47.2
+                Q47.6 49.7 44.9 58.5L43.1 58.5Q40.4 49.7 36.8 47.2Z"/>
+            </svg>
+          </span>
           <!-- TIÊU ĐỀ FORM ĐĂNG NHẬP -->
           <div class="noel-form-head text-left mb-3">
             <div class="dn-form-head-left">
@@ -14278,6 +14373,49 @@
       </footer>
 
     </div> <!-- /#loginScreenCanvas -->
+    <script>
+      // Đã có đủ nhãn, ô nhập và nút. Không chờ tải bảng báo cáo hay phản hồi máy chủ.
+      function prepareTetLoginForm(initial) {
+        const screen = document.getElementById('loginScreen');
+        if (screen.getAttribute('data-login-theme') !== 'tet-2027-c') return;
+        const username = document.getElementById('loginUsernameInput');
+        if (initial) {
+          username.removeAttribute('autofocus');
+          if (!screen.hasAttribute('data-tet-loading')) return;
+        } else {
+          // Máy chưa có cấu hình lưu sẵn có thể nhận chủ đề lần đầu từ máy chủ.
+          // Giữ nguyên ô nhập đang dùng và không chạy lại hiệu ứng nếu đã tải ảnh.
+          if (tetLoginArtReady || screen.classList.contains('hidden') ||
+              document.documentElement.classList.contains('app-auto-login-pending') ||
+              screen.contains(document.activeElement)) return;
+          screen.setAttribute('data-tet-loading', '');
+        }
+
+        function reveal() {
+          clearTimeout(deadline);
+          if (!screen.hasAttribute('data-tet-loading')) return;
+          screen.removeAttribute('data-tet-loading');
+          if (!initial || screen.getAttribute('data-login-theme') !== 'tet-2027-c' ||
+              screen.hasAttribute('data-tet-preview') || screen.classList.contains('hidden') ||
+              document.documentElement.classList.contains('app-auto-login-pending')) return;
+          if (document.activeElement === document.body && window.matchMedia &&
+              window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+            username.focus({ preventScroll: true });
+          }
+        }
+
+        // Ảnh/phông chậm hoặc lỗi không được giữ người dùng ở màn hình chờ.
+        const deadline = setTimeout(reveal, 850);
+        const vn = new Date(Date.now() + 7 * 3600000);
+        document.getElementById('loginPeriodPill').textContent =
+          'Kỳ ' + String(vn.getUTCMonth() + 1).padStart(2, '0') + '/' + vn.getUTCFullYear();
+        const fonts = document.fonts && document.fonts.load
+          ? [400, 500, 600, 800].map(weight => document.fonts.load(weight + ' 16px "Be Vietnam Pro"', 'Đăng nhập'))
+          : [];
+        Promise.allSettled([preloadTetLoginArt(), ...fonts]).then(reveal);
+      }
+      prepareTetLoginForm(true);
+    </script>
   </div>
 
   <!-- THANH ĐIỀU KHIỂN NỔI KHI ADMIN XEM TRƯỚC MÀN HÌNH ĐĂNG NHẬP -->
@@ -21285,7 +21423,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         var w = window.innerWidth;
         var h = window.innerHeight;
         var activeTheme = ls.getAttribute('data-login-theme') || '';
-        if (activeTheme === 'noel-advent' || activeTheme === 'sac-nuoc-ban-mai' || w < 768) {
+        if (activeTheme === 'tet-2027-c' || activeTheme === 'noel-advent' || activeTheme === 'sac-nuoc-ban-mai' || w < 768) {
           if (canvas.style.getPropertyValue('--login-scale')) canvas.style.removeProperty('--login-scale');
           if (canvas.style.getPropertyValue('--login-canvas-h')) canvas.style.removeProperty('--login-canvas-h');
           var rootSt = document.documentElement.style;
@@ -22986,6 +23124,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return false;
     }
 
+    // Đồng bộ phiên bản kể cả khi máy chủ chỉ xác nhận lại chủ đề Tết đang hiển thị.
+    function acceptLoginThemeRecord(rec, persist) {
+      const sameTet = rec.themeId === 'tet-2027-c' && _confirmedLoginThemeState.themeId === rec.themeId;
+      _confirmedLoginThemeState = Object.assign({}, rec, { verifiedFromCloud: true });
+      if (persist) writeCachedLoginThemeState(_confirmedLoginThemeState);
+      if (!sameTet && !_loginThemePreviewState.active) applyLoginThemeUI(rec.themeId);
+    }
+
     function setSlotText(root, slot, value) {
       if (!root || typeof root.querySelectorAll !== 'function') return;
       root.querySelectorAll(`[data-tet-slot="${slot}"]`).forEach(el => {
@@ -23002,7 +23148,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       const ls = doc.getElementById('loginScreen');
       if (ls) {
-        ls.setAttribute('data-login-theme', id);
+        if (ls.getAttribute('data-login-theme') !== id) {
+          ls.removeAttribute('data-tet-loading');
+          ls.setAttribute('data-login-theme', id);
+          if (id === 'tet-2027-c' && typeof prepareTetLoginForm === 'function' && doc === document) {
+            prepareTetLoginForm(false);
+          }
+        }
         const bg = doc.getElementById('loginBgImage');
         if (bg) bg.style.backgroundImage = 'none';
         if (preset.noelStage) {
@@ -23149,11 +23301,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         return null;
       }
       if (rec && shouldAcceptIncomingThemeState(rec, _confirmedLoginThemeState)) {
-        _confirmedLoginThemeState = Object.assign({}, rec, { verifiedFromCloud: true });
-        writeCachedLoginThemeState(_confirmedLoginThemeState);
-        if (!_loginThemePreviewState.active) {
-          applyLoginThemeUI(_confirmedLoginThemeState.themeId);
-        }
+        acceptLoginThemeRecord(rec, true);
         return _confirmedLoginThemeState;
       }
       return null;
@@ -23214,9 +23362,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             if (!row) return;
             const rec = parseSystemLoginThemeRecord(row.content, row.title);
             if (rec && shouldAcceptIncomingThemeState(rec, _confirmedLoginThemeState)) {
-              _confirmedLoginThemeState = Object.assign({}, rec, { verifiedFromCloud: true });
-              writeCachedLoginThemeState(_confirmedLoginThemeState);
-              if (!_loginThemePreviewState.active) applyLoginThemeUI(_confirmedLoginThemeState.themeId);
+              acceptLoginThemeRecord(rec, true);
             }
           })
           .subscribe();
@@ -23404,8 +23550,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (ev && ev.key === LOGIN_THEME_STORAGE_KEY && ev.newValue) {
           const rec = parseSystemLoginThemeRecord(ev.newValue);
           if (rec && shouldAcceptIncomingThemeState(rec, _confirmedLoginThemeState)) {
-            _confirmedLoginThemeState = Object.assign({}, rec, { verifiedFromCloud: true });
-            if (!_loginThemePreviewState.active) applyLoginThemeUI(_confirmedLoginThemeState.themeId);
+            acceptLoginThemeRecord(rec, false);
           }
         }
       });
