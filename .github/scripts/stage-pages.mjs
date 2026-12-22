@@ -73,6 +73,7 @@ const ASSETS_ALLOWLIST = [
   'assets/tailwind.generated.css',
   'assets/plates/brand-logo.png',
   'assets/plates/profile-pipes-v411.webp',
+  'assets/plates/studio-b21a-v425.webp',
   'assets/plates/water-caustic-right.png',
   'assets/plates/water-ribbon-left.png',
   'assets/snbm_theme_preview.png',
