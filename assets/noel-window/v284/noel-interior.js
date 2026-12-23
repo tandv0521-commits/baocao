@@ -1403,7 +1403,7 @@
 
   function isActiveSnowSurfaceVisible() {
     if (!isMounted() || doc.hidden) return false;
-    if (doc.body && doc.body.classList.contains('modal-open')) return false;
+    if (win._dvkhModalScrollLocked || (doc.body && doc.body.classList.contains('modal-open'))) return false;
     if (!cachedLoginScreen || !cachedLoginScreen.isConnected) {
       cachedLoginScreen = doc.getElementById('loginScreen');
     }
@@ -1444,7 +1444,29 @@
     scheduleSnowScrollResume();
   }
 
-  const SNOW_MIN_FRAME_MS = 22;
+  // v433: Tam nghi tuyet 260ms ngay khi nguoi dung bam nut/phim de uu tien CPU cho phan hoi UI
+  let snowInteractionResumeTimer = 0;
+  function clearSnowInteractionResumeTimer() {
+    if (snowInteractionResumeTimer) {
+      win.clearTimeout(snowInteractionResumeTimer);
+      snowInteractionResumeTimer = 0;
+    }
+  }
+  function handleSnowInteractionPause() {
+    if (!snowEnabled || doc.hidden) return;
+    clearSnowInteractionResumeTimer();
+    if (!snowScrollPaused) {
+      snowScrollPaused = true;
+      stopSnowLoop();
+    }
+    snowInteractionResumeTimer = win.setTimeout(() => {
+      snowInteractionResumeTimer = 0;
+      snowScrollPaused = false;
+      syncSnowLoop();
+    }, 260);
+  }
+
+  const SNOW_MIN_FRAME_MS = 33;
   function tickSnow(nowMs) {
     snowRaf = 0;
     if (!snowEnabled || snowScrollPaused || isReducedMotionActive() || !isActiveSnowSurfaceVisible() || snowCtxFailed) {
@@ -1525,6 +1547,8 @@
     }
     win.addEventListener('scroll', onDocumentScroll, { capture: true, passive: true });
     win.addEventListener('wheel', handleSnowScrollPause, { capture: true, passive: true });
+    doc.addEventListener('pointerdown', handleSnowInteractionPause, { capture: true, passive: true });
+    doc.addEventListener('keydown', handleSnowInteractionPause, { capture: true, passive: true });
     win.addEventListener('resize', onViewportResize, { passive: true });
     doc.addEventListener('visibilitychange', onVisibilityChange);
     if (!snowSurfaceObserver && typeof win.MutationObserver === 'function') {
@@ -1540,6 +1564,7 @@
 
   function unbindSnowLifecycle() {
     clearSnowScrollResumeTimer();
+    clearSnowInteractionResumeTimer();
     snowScrollPaused = false;
     snowSurfaceObserver?.disconnect();
     snowSurfaceObserver = null;
@@ -1548,6 +1573,8 @@
     snowLifecycleBound = false;
     win.removeEventListener('scroll', onDocumentScroll, { capture: true });
     win.removeEventListener('wheel', handleSnowScrollPause, { capture: true });
+    doc.removeEventListener('pointerdown', handleSnowInteractionPause, { capture: true });
+    doc.removeEventListener('keydown', handleSnowInteractionPause, { capture: true });
     win.removeEventListener('resize', onViewportResize);
     doc.removeEventListener('visibilitychange', onVisibilityChange);
     if (reducedMotionMql && reducedMotionListener) {
@@ -1827,10 +1854,12 @@
           contentMutationRaf = 0;
           if (!isMounted()) return;
           refreshNotebookActiveCache();
-          mountNotebookSnowRidges();
-          scheduleNotebookClipMeasure();
+          if (cachedOnNotebook) {
+            mountNotebookSnowRidges();
+            scheduleNotebookClipMeasure();
+            refreshEmptyState();
+          }
           refreshTitleMarks();
-          refreshEmptyState();
           syncSnowLoop();
         });
       };
@@ -1930,6 +1959,7 @@
     applyMobileEntryStaticMode,
     resetMobileEntryStaticState,
     isMobileOrTabletDevice,
+    syncSnowLoop,
     getSnowStats
   };
 })(typeof window !== 'undefined' ? window : null, typeof document !== 'undefined' ? document : null);
