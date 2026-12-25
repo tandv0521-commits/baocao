@@ -1,5 +1,5 @@
 // Service Worker for Báo Cáo Ban DVKH - Nhựa Tiền Phong PWA
-const CACHE_NAME = 'baocao-dvkh-pwa-v433';
+const CACHE_NAME = 'baocao-dvkh-pwa-v434';
 const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v366';
 const NOEL_AUDIO_CACHE = 'baocao-dvkh-noel-audio-v1';
 const NOEL_ASSET_PREFIX = '/assets/noel-window/v284/';
@@ -270,6 +270,10 @@ self.addEventListener('fetch', (event) => {
   }
 
   const requestUrl = new URL(event.request.url);
+  // v434: Khong can thiep request cross-origin (CDN co SRI/CORS, Google Fonts, tra cuu IP)
+  if (requestUrl.origin !== self.location.origin) {
+    return;
+  }
   if (requestUrl.origin === self.location.origin && requestUrl.pathname.includes(NOEL_AUDIO_PREFIX)) {
     event.respondWith(handleThemeAudioRequest(event, event.request, NOEL_AUDIO_CACHE));
     return;
