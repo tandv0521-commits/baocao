@@ -213,8 +213,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v434')) {
-                sessionStorage.setItem('ops_sw_reloaded_v434', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v435')) {
+                sessionStorage.setItem('ops_sw_reloaded_v435', '1');
                 window.location.reload();
                 return;
               }
@@ -1627,7 +1627,7 @@
       cursor: pointer;
     }
 
-    /* 7 KÝ HIỆU CHẤM NGÀY NGHỈ (P, Ô, CT, VR, HT, H, L): FONT CHỮ NHỎ HƠN & KHÔNG IN ĐẬM */
+    /* 6 KÝ HIỆU CHẤM NGÀY NGHỈ (P, CT, VR, HT, H, L): FONT CHỮ NHỎ HƠN & KHÔNG IN ĐẬM */
     .matrix-leave-badge,
     .matrix-input-cell.matrix-leave-badge,
     .person-merged-leave-cell input,
@@ -16804,9 +16804,6 @@
                 data-tooltip="Nghỉ phép năm / Phép chế độ" data-tooltip-pos="top"><b class="font-black">P</b>
                 Phép</span>
               <span
-                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-purple-50 text-purple-800 border border-purple-300 text-[10px] font-black shadow-2xs cursor-help"
-                data-tooltip="Nghỉ ốm đau / Đi khám bệnh" data-tooltip-pos="top"><b class="font-black">Ô</b> Ốm</span>
-              <span
                 class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-300 text-[10px] font-black shadow-2xs cursor-help"
                 data-tooltip="Đi công tác / Đào tạo bên ngoài" data-tooltip-pos="top"><b class="font-black">CT</b> Công
                 tác</span>
@@ -17783,11 +17780,6 @@
                 data-tooltip="Nghỉ phép năm/chế độ" data-tooltip-pos="top"><b
                   class="font-black text-amber-700">P</b><span>Phép</span><i
                   class="fa-solid fa-check text-[9px] hidden text-emerald-700 ml-0.5"></i></button>
-              <button type="button" data-reason-code="Ô" onclick="setQuickReason('Ô', 'Nghỉ ốm')"
-                class="reason-quick-btn px-2 py-0.5 bg-purple-100 hover:bg-purple-200 text-purple-900 border border-purple-300 rounded text-xs font-bold transition shadow-2xs cursor-pointer flex items-center gap-1"
-                data-tooltip="Nghỉ ốm đau/khám bệnh" data-tooltip-pos="top"><b
-                  class="font-black text-purple-700">Ô</b><span>Ốm</span><i
-                  class="fa-solid fa-check text-[9px] hidden text-purple-700 ml-0.5"></i></button>
               <button type="button" data-reason-code="CT" onclick="setQuickReason('CT', 'Đi công tác')"
                 class="reason-quick-btn px-2 py-0.5 bg-sky-100 hover:bg-sky-200 text-sky-900 border border-sky-300 rounded text-xs font-bold transition shadow-2xs cursor-pointer flex items-center gap-1"
                 data-tooltip="Đi công tác/đào tạo" data-tooltip-pos="top"><b
@@ -28240,17 +28232,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         badgeClass: 'bg-amber-50 text-amber-800 border-amber-300',
         isLeave: true
       },
-      'Ô': {
-        code: 'Ô',
-        altCodes: ['O'],
-        title: 'Nghỉ ốm',
-        desc: 'Nghỉ ốm đau / Đi khám bệnh',
-        bg: '#faf5ff',        // purple-50
-        text: '#6b21a8',      // purple-800
-        border: '#d8b4fe',    // purple-300
-        badgeClass: 'bg-purple-50 text-purple-800 border-purple-300',
-        isLeave: true
-      },
       'CT': {
         code: 'CT',
         title: 'Công tác',
@@ -28396,7 +28377,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const sNorm = removeAccents(s).toLowerCase();
 
       let result = null;
-      // 1. Khớp mã quy chuẩn chính xác (bao gồm bí danh: F->P, O->Ô, D->Đ)
+      // 1. Khớp mã quy chuẩn chính xác (bao gồm bí danh: F->P, D->Đ)
       if (exactCode && STANDARDIZED_SYMBOLS[exactCode]) {
         const meta = STANDARDIZED_SYMBOLS[exactCode];
         result = { ...meta, raw: s, tooltip: `${meta.code} • ${meta.desc || meta.title}` };
@@ -28405,9 +28386,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       // 2. Nhận diện thông minh chữ tiếng Việt / cụm từ
       else if (sNorm.includes('phep') || /^(nghi\s*phep|xin\s*phep)/.test(sNorm)) {
         result = { ...STANDARDIZED_SYMBOLS['P'], raw: s, tooltip: `[P] Nghỉ phép: ${s}` };
-      }
-      else if (sNorm.includes('om') || sNorm.includes('kham') || sNorm.includes('vien') || /^(nghi\s*om|benh|dau)/.test(sNorm)) {
-        result = { ...STANDARDIZED_SYMBOLS['Ô'], raw: s, tooltip: `[Ô] Nghỉ ốm: ${s}` };
       }
       else if (sNorm.includes('cong tac') || sNorm.includes('ctac') || /^(di\s*ct|ct\b)/.test(sNorm)) {
         result = { ...STANDARDIZED_SYMBOLS['CT'], raw: s, tooltip: `[CT] Đi công tác: ${s}` };
@@ -28434,7 +28412,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     /**
-     * KIỂM TRA GIÁ TRỊ CÓ PHẢI LÀ KÝ HIỆU NGÀY NGHỈ THEO QUY CHUẨN (HT, P/F, Ô/O, CT, VR, H, L...)
+     * KIỂM TRA GIÁ TRỊ CÓ PHẢI LÀ KÝ HIỆU NGÀY NGHỈ THEO QUY CHUẨN (HT, P/F, CT, VR, H, L...)
      * Các ngày nghỉ mặc định không có công việc phát sinh nên hiển thị trống trong Biểu đồ Nhịp độ
      */
     function isLeaveSymbolValue(val) {
@@ -28448,7 +28426,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (symInfo && symInfo.isLeave) return true;
       }
 
-      // 2. Khớp mã quy chuẩn trực tiếp (viết hoa / thường, bao gồm F->P, O->Ô)
+      // 2. Khớp mã quy chuẩn trực tiếp (viết hoa / thường, bao gồm F->P)
       const exactCode = getExactStandardSymbolCode(s);
       if (exactCode && STANDARDIZED_SYMBOLS[exactCode] && STANDARDIZED_SYMBOLS[exactCode].isLeave) {
         return true;
@@ -28457,7 +28435,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       // 3. Khớp tiếng Việt không dấu
       if (typeof removeAccents === 'function') {
         const sNorm = removeAccents(s).toLowerCase();
-        if (sNorm.includes('phep') || sNorm.includes('nghi om') || sNorm.includes('kham') ||
+        if (sNorm.includes('phep') ||
           sNorm.includes('cong tac') || sNorm.includes('ctac') || sNorm.includes('viec rieng') ||
           sNorm.includes('hang tuan') || sNorm.includes('nghi tuan') || sNorm.includes('nghi ca') ||
           sNorm.includes('tap huan') || sNorm.includes('dao tao') || sNorm.includes('nghi le') || sNorm.includes('tet')) {
@@ -33628,7 +33606,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           } else if (resolved.kind === 'symbol' && resolved.symInfo) {
             const symInfo = resolved.symInfo;
             if (symInfo.isLeave) {
-              // Bỏ qua tất cả ngày nghỉ (P/F, Ô, CT, VR, HT, H, L) khỏi tổng số lượng công việc
+              // Bỏ qua tất cả ngày nghỉ (P/F, CT, VR, HT, H, L) khỏi tổng số lượng công việc
               continue;
             }
             if (symInfo.code === 'X') { symbolCounts['X']++; totalSymbols++; }
@@ -39638,9 +39616,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const nowMs = Date.now();
       _lastKnownReportUpdatedAt = Math.max(_lastKnownReportUpdatedAt || 0, nowMs);
 
-      // TRƯỜNG HỢP 1: ĐIỀN KÝ HIỆU NGÀY NGHỈ (7 KÝ HIỆU: P/F, Ô, CT, VR, HT, H, L)
+      // TRƯỜNG HỢP 1: ĐIỀN KÝ HIỆU NGÀY NGHỈ (6 KÝ HIỆU: P/F, CT, VR, HT, H, L)
       // V314: Chặn lưu ký hiệu nghỉ lẻ trên 1 dòng khi cùng ngày đã có số liệu công việc thường (!isWarehousePersonalVehicleCountTask)
-      // để tránh người dùng gõ nhầm phím chữ 'O' thay cho số '0' làm lẫn ký hiệu nghỉ + số liệu hoặc ghi đè số đã nộp.
+      // để tránh người dùng gõ nhầm ký hiệu nghỉ làm lẫn ký hiệu nghỉ + số liệu hoặc ghi đè số đã nộp.
       if (symInfo && symInfo.isLeave && staffGrp && staffGrp.tasks.length > 1) {
         const conflictingSiblings = findConflictingRegularWorkSiblings(staffGrp, dayNum, taskId);
         if (conflictingSiblings.length > 0) {
@@ -43460,7 +43438,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
               const strVal = String(raw).trim();
               if (strVal !== '-' && strVal !== '·' && strVal !== '0') {
-                // BỎ QUA NGÀY NGHỈ THEO QUY CHUẨN (HT, P, Ô, O, CT, VR, H, L...): Nghỉ mặc định không có việc phát sinh
+                // BỎ QUA NGÀY NGHỈ THEO QUY CHUẨN (HT, P, CT, VR, H, L...): Nghỉ mặc định không có việc phát sinh
                 if (!isLeaveSymbolValue(strVal)) {
                   totalLoggedTaskDays++;
                   deptAggregation[dName].loggedTaskDays++;
@@ -46457,8 +46435,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
                   if (sym && sym.isLeave) {
                     let sColor = 'FFB45309';
                     let sBg = 'FFFFFBEB';
-                    if (sym.code === 'Ô') { sColor = 'FF7E22CE'; sBg = 'FFFAF5FF'; }
-                    else if (sym.code === 'CT') { sColor = 'FF0369A1'; sBg = 'FFF0F9FF'; }
+                    if (sym.code === 'CT') { sColor = 'FF0369A1'; sBg = 'FFF0F9FF'; }
                     else if (sym.code === 'VR') { sColor = 'FF334155'; sBg = 'FFF1F5F9'; }
                     else if (sym.code === 'HT') { sColor = 'FF0F766E'; sBg = 'FFF0FDFA'; }
                     else if (sym.code === 'H') { sColor = 'FF4338CA'; sBg = 'FFEEF2FF'; }
@@ -46506,7 +46483,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
               ws.mergeCells(staffStartRow, 1, staffEndRow, 1);
               ws.mergeCells(staffStartRow, 2, staffEndRow, 2);
 
-              // ================= GỘP CÁC Ô HÀNG DỌC CỦA NGÀY NGHỈ (7 KÝ HIỆU) VÀ CHỈ THỂ HIỆN 1 KÝ HIỆU TRONG EXCEL =================
+              // ================= GỘP CÁC Ô HÀNG DỌC CỦA NGÀY NGHỈ (6 KÝ HIỆU) VÀ CHỈ THỂ HIỆN 1 KÝ HIỆU TRONG EXCEL =================
               dayCols.forEach((dc, dayIdx) => {
                 const staffLeaveSym = getGroupMergedLeaveSymbol(grp, dc.colIndex);
 
@@ -46516,8 +46493,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
                   let leaveBgArgb = 'FFFFFBEB';   // amber-50 (P)
                   let leaveTextArgb = 'FFB45309'; // amber-700
-                  if (staffLeaveSym.code === 'Ô') { leaveBgArgb = 'FFFAF5FF'; leaveTextArgb = 'FF7E22CE'; }
-                  else if (staffLeaveSym.code === 'CT') { leaveBgArgb = 'FFF0F9FF'; leaveTextArgb = 'FF0369A1'; }
+                  if (staffLeaveSym.code === 'CT') { leaveBgArgb = 'FFF0F9FF'; leaveTextArgb = 'FF0369A1'; }
                   else if (staffLeaveSym.code === 'VR') { leaveBgArgb = 'FFF1F5F9'; leaveTextArgb = 'FF334155'; }
                   else if (staffLeaveSym.code === 'HT') { leaveBgArgb = 'FFF0FDFA'; leaveTextArgb = 'FF0F766E'; }
                   else if (staffLeaveSym.code === 'H') { leaveBgArgb = 'FFEEF2FF'; leaveTextArgb = 'FF4338CA'; }
@@ -46602,11 +46578,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
         }
 
-        // ================= GHI CHÚ NỘI DUNG 7 KÝ HIỆU NGÀY NGHỈ Ở CUỐI FILE EXCEL =================
+        // ================= GHI CHÚ NỘI DUNG 6 KÝ HIỆU NGÀY NGHỈ Ở CUỐI FILE EXCEL =================
         const blankRow = ws.addRow([]);
         blankRow.height = 14;
 
-        const legendTitleRow = ws.addRow(['', 'GHI CHÚ QUY CHUẨN 7 KÝ HIỆU NGÀY NGHỈ & BÁO CÁO CÔNG VIỆC:']);
+        const legendTitleRow = ws.addRow(['', 'GHI CHÚ QUY CHUẨN 6 KÝ HIỆU NGÀY NGHỈ & BÁO CÁO CÔNG VIỆC:']);
         legendTitleRow.height = 22;
         legendTitleRow.getCell(2).font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF065F46' } };
 
@@ -46624,7 +46600,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
         const leaveLegendItems = [
           { code: 'P', name: 'Nghỉ phép', desc: 'Nghỉ phép năm / Phép chế độ theo quy định', bg: 'FFFFFBEB', text: 'FFB45309' },
-          { code: 'Ô', name: 'Nghỉ ốm', desc: 'Nghỉ ốm đau / Đi khám chữa bệnh có giấy tờ chứng từ', bg: 'FFFAF5FF', text: 'FF7E22CE' },
           { code: 'CT', name: 'Công tác', desc: 'Đi công tác / Tham gia hội thảo / Đào tạo bên ngoài theo điều động', bg: 'FFF0F9FF', text: 'FF0369A1' },
           { code: 'VR', name: 'Việc riêng', desc: 'Nghỉ việc riêng có phép theo đơn xin phép được duyệt', bg: 'FFF1F5F9', text: 'FF334155' },
           { code: 'HT', name: 'Nghỉ tuần', desc: 'Nghỉ hàng tuần theo lịch phân ca / ngày nghỉ quy định', bg: 'FFF0FDFA', text: 'FF0F766E' },
@@ -48307,7 +48282,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           });
       }
 
-      // ĐỒNG BỘ 7 KÝ HIỆU NGÀY NGHỈ (P/F, Ô, CT, VR, HT, H, L):
+      // ĐỒNG BỘ 6 KÝ HIỆU NGÀY NGHỈ (P/F, CT, VR, HT, H, L):
       // V314: Kiểm tra xung đột trước khi gộp — không cho phép cùng 1 ngày vừa có số liệu công việc thường vừa có ký hiệu nghỉ,
       // và không cho phép 2 mã ký hiệu nghỉ mới khác nhau trong cùng ngày; vẫn giữ nguyên ngoại lệ v306 cho dòng xe phát hàng tổ kho.
       let activeDataForModal = (typeof _pickPeriodMatchedMatrixObj === 'function')
