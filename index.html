@@ -213,8 +213,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v438')) {
-                sessionStorage.setItem('ops_sw_reloaded_v438', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v439')) {
+                sessionStorage.setItem('ops_sw_reloaded_v439', '1');
                 window.location.reload();
                 return;
               }
@@ -15266,6 +15266,43 @@
       color: #184F8C;
     }
 
+    /* v439: Phien ban ung dung tai dong "Ung dung v439" trong menu Chuc nang (chuan Impeccable Operate) */
+    :is(html, body) #mainAppHeader #headerActionsDropdownWrapper #headerActionsMenu #btnMenuInstallApp .hm-app-label {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      min-width: 0;
+      white-space: nowrap;
+    }
+
+    :is(html, body) #mainAppHeader #headerActionsDropdownWrapper #headerActionsMenu #menuInstallAppVersion {
+      flex-shrink: 0;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      letter-spacing: 0.015em;
+      color: #3D6361;
+    }
+
+    :is(html, body)[data-interior-theme="noel-advent"] #mainAppHeader #headerActionsDropdownWrapper #headerActionsMenu #menuInstallAppVersion {
+      color: #426282;
+    }
+
+    :is(html, body)[data-interior-theme="tet-2027-c"] #mainAppHeader #headerActionsDropdownWrapper #headerActionsMenu #menuInstallAppVersion {
+      color: #7A4A3E;
+    }
+
+    :is(html, body) #mainAppHeader #headerActionsDropdownWrapper #headerActionsMenu #btnMenuInstallApp:not([aria-disabled="true"]):is(:hover, :focus-visible) #menuInstallAppVersion {
+      color: var(--mf-row-hover-ink);
+    }
+
+    #menuInstallAppVersion:empty {
+      display: none;
+    }
+
     /* ---- Hang cuoi: .hm-footer (Doi mat khau + Dang xuat kinh hong suong) ---- */
     :is(html, body) #mainAppHeader #headerActionsDropdownWrapper #headerActionsMenu .hm-footer {
       gap: 6px;
@@ -16816,40 +16853,62 @@
       font-weight: 600 !important;
     }
 
-    /* --- 3. v438: Mobile & Tablet Full-Height Bottom-Pinned Sheet (bỏ 100dvh/100vh để bám sát mép đáy vật lý trên iOS Standalone PWA & iPad) --- */
+    /* --- 3. v439: Bottom-Anchored 4-Row Grid + Dual Viewport Probe (Codex gpt-6.3-astra — khắc phục dải hở ~59pt trên iOS Standalone PWA) --- */
+    #dvkhViewportTop,
+    #dvkhViewportBottom {
+      position: fixed;
+      left: 0;
+      width: 1px;
+      height: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    #dvkhViewportTop {
+      top: 0;
+      bottom: auto;
+    }
+    #dvkhViewportBottom {
+      top: auto;
+      bottom: 0;
+    }
+    @media (display-mode: standalone), (display-mode: fullscreen) {
+      html {
+        min-height: 100vh;
+      }
+    }
+
     @media (max-width: 1024px) {
       #dayEntryModal.fixed.inset-0 {
         position: fixed !important;
-        top: 0 !important;
+        inset: auto 0 var(--dvkh-lift, 0px) 0 !important;
+        top: auto !important;
         right: 0 !important;
-        bottom: 0 !important;
+        bottom: var(--dvkh-lift, 0px) !important;
         left: 0 !important;
-        inset: 0 !important;
-        width: auto !important;
-        height: auto !important;
+        width: 100% !important;
+        height: var(--dvkh-height, 100vh) !important;
         min-height: 0 !important;
         max-height: none !important;
         padding: 0 !important;
         margin: 0 !important;
         z-index: 60 !important;
+        overflow: hidden !important;
         align-items: stretch !important;
         justify-content: stretch !important;
         background: #f5fbfa !important;
         -webkit-backdrop-filter: none !important;
         backdrop-filter: none !important;
+        transform: none !important;
       }
       #dayEntryModal.fixed.inset-0:not(#loginScreen) > div.bg-white.dvkh-modal-shell {
-        position: absolute !important;
-        top: 0 !important;
-        right: 0 !important;
-        bottom: 0 !important;
-        left: 0 !important;
-        inset: 0 !important;
-        display: flex !important;
-        flex-direction: column !important;
-        width: auto !important;
+        position: relative !important;
+        inset: auto !important;
+        display: grid !important;
+        grid-template-rows: auto auto minmax(0, 1fr) auto !important;
+        grid-template-columns: minmax(0, 1fr) !important;
+        width: 100% !important;
         max-width: none !important;
-        height: auto !important;
+        height: 100% !important;
         min-height: 0 !important;
         max-height: none !important;
         margin: 0 !important;
@@ -16867,28 +16926,27 @@
         display: none !important;
       }
       #dayEntryModal .dvkh-modal-head {
-        flex: 0 0 auto !important;
         padding-top: calc(10px + env(safe-area-inset-top, 0px)) !important;
         padding-bottom: 10px !important;
-        padding-left: 16px !important;
-        padding-right: 16px !important;
-      }
-      #dayEntryModal .dvkh-modal-toolbar {
-        flex: 0 0 auto !important;
+        padding-left: max(14px, env(safe-area-inset-left, 0px)) !important;
+        padding-right: max(14px, env(safe-area-inset-right, 0px)) !important;
       }
       #dayEntryModal #dayEntryModalScrollBody {
-        flex: 1 1 0% !important;
         min-height: 0 !important;
+        height: auto !important;
+        max-height: none !important;
         overflow-y: auto !important;
+        overscroll-behavior-y: contain !important;
+        scroll-padding-block: 16px !important;
         -webkit-overflow-scrolling: touch !important;
       }
       #dayEntryModal .dvkh-modal-foot {
-        flex: 0 0 auto !important;
-        margin: auto 0 0 0 !important;
+        position: static !important;
+        margin: 0 !important;
         background: #ffffff !important;
         border-top: 1px solid #d7e7e3 !important;
         box-shadow: 0 -4px 16px -8px rgba(12, 46, 43, 0.08) !important;
-        padding: 10px 14px max(10px, env(safe-area-inset-bottom, 0px)) !important;
+        padding: 10px max(14px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)) !important;
       }
       #dayEntryModal .dvkh-modal-foot .dvkh-kbd-hint {
         display: none !important;
@@ -16912,38 +16970,37 @@
       }
     }
 
-    html.mobile-tablet-client #dayEntryModal.fixed.inset-0 {
+    :is(html.mobile-tablet-client #dayEntryModal.fixed.inset-0, #dayEntryModal.fixed.inset-0[data-fullscreen="true"]) {
       position: fixed !important;
-      top: 0 !important;
+      inset: auto 0 var(--dvkh-lift, 0px) 0 !important;
+      top: auto !important;
       right: 0 !important;
-      bottom: 0 !important;
+      bottom: var(--dvkh-lift, 0px) !important;
       left: 0 !important;
-      inset: 0 !important;
-      width: auto !important;
-      height: auto !important;
+      width: 100% !important;
+      height: var(--dvkh-height, 100vh) !important;
       min-height: 0 !important;
       max-height: none !important;
       padding: 0 !important;
       margin: 0 !important;
       z-index: 60 !important;
+      overflow: hidden !important;
       align-items: stretch !important;
       justify-content: stretch !important;
       background: #f5fbfa !important;
       -webkit-backdrop-filter: none !important;
       backdrop-filter: none !important;
+      transform: none !important;
     }
-    html.mobile-tablet-client #dayEntryModal.fixed.inset-0:not(#loginScreen) > div.bg-white.dvkh-modal-shell {
-      position: absolute !important;
-      top: 0 !important;
-      right: 0 !important;
-      bottom: 0 !important;
-      left: 0 !important;
-      inset: 0 !important;
-      display: flex !important;
-      flex-direction: column !important;
-      width: auto !important;
+    :is(html.mobile-tablet-client #dayEntryModal.fixed.inset-0, #dayEntryModal.fixed.inset-0[data-fullscreen="true"]):not(#loginScreen) > div.bg-white.dvkh-modal-shell {
+      position: relative !important;
+      inset: auto !important;
+      display: grid !important;
+      grid-template-rows: auto auto minmax(0, 1fr) auto !important;
+      grid-template-columns: minmax(0, 1fr) !important;
+      width: 100% !important;
       max-width: none !important;
-      height: auto !important;
+      height: 100% !important;
       min-height: 0 !important;
       max-height: none !important;
       margin: 0 !important;
@@ -16956,60 +17013,62 @@
       transform: none !important;
       box-sizing: border-box !important;
     }
-    html.mobile-tablet-client #dayEntryModal.fixed.inset-0:not(#loginScreen) > div.bg-white.dvkh-modal-shell::before {
+    :is(html.mobile-tablet-client #dayEntryModal.fixed.inset-0, #dayEntryModal.fixed.inset-0[data-fullscreen="true"]):not(#loginScreen) > div.bg-white.dvkh-modal-shell::before {
       content: none !important;
       display: none !important;
     }
-    html.mobile-tablet-client #dayEntryModal .dvkh-modal-head {
-      flex: 0 0 auto !important;
+    :is(html.mobile-tablet-client #dayEntryModal, #dayEntryModal[data-fullscreen="true"]) .dvkh-modal-head {
       padding-top: calc(10px + env(safe-area-inset-top, 0px)) !important;
       padding-bottom: 10px !important;
-      padding-left: 16px !important;
-      padding-right: 16px !important;
+      padding-left: max(14px, env(safe-area-inset-left, 0px)) !important;
+      padding-right: max(14px, env(safe-area-inset-right, 0px)) !important;
     }
-    html.mobile-tablet-client #dayEntryModal .dvkh-modal-toolbar {
-      flex: 0 0 auto !important;
-    }
-    html.mobile-tablet-client #dayEntryModal #dayEntryModalScrollBody {
-      flex: 1 1 0% !important;
+    :is(html.mobile-tablet-client #dayEntryModal, #dayEntryModal[data-fullscreen="true"]) #dayEntryModalScrollBody {
       min-height: 0 !important;
+      height: auto !important;
+      max-height: none !important;
       overflow-y: auto !important;
+      overscroll-behavior-y: contain !important;
+      scroll-padding-block: 16px !important;
       -webkit-overflow-scrolling: touch !important;
     }
-    html.mobile-tablet-client #dayEntryModal .dvkh-modal-foot {
-      flex: 0 0 auto !important;
-      margin: auto 0 0 0 !important;
+    :is(html.mobile-tablet-client #dayEntryModal, #dayEntryModal[data-fullscreen="true"]) .dvkh-modal-foot {
+      position: static !important;
+      margin: 0 !important;
       background: #ffffff !important;
       border-top: 1px solid #d7e7e3 !important;
       box-shadow: 0 -4px 16px -8px rgba(12, 46, 43, 0.08) !important;
-      padding: 10px 14px max(10px, env(safe-area-inset-bottom, 0px)) !important;
+      padding: 10px max(14px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)) !important;
     }
-    html.mobile-tablet-client #dayEntryModal .dvkh-modal-foot .dvkh-kbd-hint {
+    :is(html.mobile-tablet-client #dayEntryModal, #dayEntryModal[data-fullscreen="true"]) .dvkh-modal-foot .dvkh-kbd-hint {
       display: none !important;
     }
-    html.mobile-tablet-client #dayEntryModal .dvkh-modal-foot > div {
+    :is(html.mobile-tablet-client #dayEntryModal, #dayEntryModal[data-fullscreen="true"]) .dvkh-modal-foot > div {
       display: flex !important;
       width: 100% !important;
       gap: 10px !important;
       justify-content: stretch !important;
     }
-    html.mobile-tablet-client #dayEntryModal .dvkh-btn-close {
+    :is(html.mobile-tablet-client #dayEntryModal, #dayEntryModal[data-fullscreen="true"]) .dvkh-btn-close {
       flex: 0 0 30% !important;
       min-width: 88px !important;
       min-height: 46px !important;
       font-size: 13px !important;
     }
-    html.mobile-tablet-client #dayEntryModal #btnSubmitDayReport {
+    :is(html.mobile-tablet-client #dayEntryModal, #dayEntryModal[data-fullscreen="true"]) #btnSubmitDayReport {
       flex: 1 1 70% !important;
       min-height: 46px !important;
       font-size: 13px !important;
+    }
+    #dayEntryModal[data-fullscreen="true"][data-keyboard="true"] .dvkh-modal-foot {
+      padding-bottom: 10px !important;
     }
 
     /* Tinh chỉnh riêng cho Điện thoại (< 768px) — giữ nguyên tỷ lệ chữ & chống zoom iOS */
     @media (max-width: 767px) {
       #dayEntryModal .dvkh-modal-head {
-        padding-left: 14px !important;
-        padding-right: 14px !important;
+        padding-left: max(14px, env(safe-area-inset-left, 0px)) !important;
+        padding-right: max(14px, env(safe-area-inset-right, 0px)) !important;
       }
       #dayEntryModal .dvkh-modal-title {
         font-size: 15.5px !important;
@@ -17071,7 +17130,7 @@
     /* Tinh chỉnh riêng cho Máy tính bảng (>= 640px & <= 1024px, hoặc mobile-tablet-client >= 640px) */
     @media (min-width: 640px) and (max-width: 1024px) {
       #dayEntryModal .dvkh-modal-head {
-        padding: calc(12px + env(safe-area-inset-top, 0px)) 20px 12px !important;
+        padding: calc(12px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) 12px max(20px, env(safe-area-inset-left, 0px)) !important;
       }
       #dayEntryModal .dvkh-modal-toolbar {
         padding: 10px 20px !important;
@@ -17080,7 +17139,7 @@
         padding: 14px 20px 18px !important;
       }
       #dayEntryModal .dvkh-modal-foot {
-        padding: 12px 20px max(12px, env(safe-area-inset-bottom, 0px)) !important;
+        padding: 12px max(20px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)) !important;
       }
       #dayEntryModal .dvkh-modal-foot > div {
         max-width: 720px !important;
@@ -17099,29 +17158,29 @@
       }
     }
     @media (min-width: 640px) {
-      html.mobile-tablet-client #dayEntryModal .dvkh-modal-head {
-        padding: calc(12px + env(safe-area-inset-top, 0px)) 20px 12px !important;
+      :is(html.mobile-tablet-client #dayEntryModal, #dayEntryModal[data-fullscreen="true"]) .dvkh-modal-head {
+        padding: calc(12px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) 12px max(20px, env(safe-area-inset-left, 0px)) !important;
       }
-      html.mobile-tablet-client #dayEntryModal .dvkh-modal-toolbar {
+      :is(html.mobile-tablet-client #dayEntryModal, #dayEntryModal[data-fullscreen="true"]) .dvkh-modal-toolbar {
         padding: 10px 20px !important;
       }
-      html.mobile-tablet-client #dayEntryModal #dayEntryModalScrollBody {
+      :is(html.mobile-tablet-client #dayEntryModal, #dayEntryModal[data-fullscreen="true"]) #dayEntryModalScrollBody {
         padding: 14px 20px 18px !important;
       }
-      html.mobile-tablet-client #dayEntryModal .dvkh-modal-foot {
-        padding: 12px 20px max(12px, env(safe-area-inset-bottom, 0px)) !important;
+      :is(html.mobile-tablet-client #dayEntryModal, #dayEntryModal[data-fullscreen="true"]) .dvkh-modal-foot {
+        padding: 12px max(20px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)) !important;
       }
-      html.mobile-tablet-client #dayEntryModal .dvkh-modal-foot > div {
+      :is(html.mobile-tablet-client #dayEntryModal, #dayEntryModal[data-fullscreen="true"]) .dvkh-modal-foot > div {
         max-width: 720px !important;
         margin: 0 auto !important;
         gap: 12px !important;
       }
-      html.mobile-tablet-client #dayEntryModal .dvkh-btn-close {
+      :is(html.mobile-tablet-client #dayEntryModal, #dayEntryModal[data-fullscreen="true"]) .dvkh-btn-close {
         flex: 0 0 180px !important;
         min-height: 46px !important;
         font-size: 13.5px !important;
       }
-      html.mobile-tablet-client #dayEntryModal #btnSubmitDayReport {
+      :is(html.mobile-tablet-client #dayEntryModal, #dayEntryModal[data-fullscreen="true"]) #btnSubmitDayReport {
         flex: 1 1 auto !important;
         min-height: 46px !important;
         font-size: 13.5px !important;
@@ -17831,7 +17890,10 @@
                   <svg id="menuInstallAppIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM8 21h8M12 18v3M8 11l3 3 5-6"/></svg>
                   <svg class="hm-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4"/></svg>
                 </span>
-                <span id="menuInstallAppTitle">Ứng dụng</span>
+                <span class="hm-app-label">
+                  <span id="menuInstallAppTitle">Ứng dụng</span>
+                  <span id="menuInstallAppVersion" class="hm-app-version">v439</span>
+                </span>
                 <span id="menuInstallAppDesc" hidden>Thêm vào màn hình chính</span>
                 <span id="menuInstallAppBadge" class="hm-badge">Cài đặt</span>
               </button>
@@ -19044,6 +19106,10 @@
     </div>
   </div>
 
+
+  <!-- v439: Hai điểm đo viewport độc lập cho iOS Standalone PWA (black-translucent + viewport-fit=cover) -->
+  <div id="dvkhViewportTop" aria-hidden="true"></div>
+  <div id="dvkhViewportBottom" aria-hidden="true"></div>
 
   <!-- ================= MODAL ĐIỀN BÁO CÁO CÔNG VIỆC (v436 — MẪU A: LỊCH TUẦN TINH GỌN) ================= -->
   <div id="dayEntryModal"
@@ -24272,7 +24338,163 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           try { window.NoelInteriorTheme.syncSnowLoop(); } catch (e) { }
         }
       }
+      if (typeof window !== 'undefined' && window.dayEntryViewport && typeof window.dayEntryViewport.sync === 'function') {
+        try { window.dayEntryViewport.sync(); } catch (e) { }
+      }
     }
+
+    // v439: Điều phối chiều cao & neo đáy thực tế cho #dayEntryModal trên iOS Standalone PWA, Safari, Android & iPad
+    const dayEntryViewport = (() => {
+      let active = false;
+      let frame = 0;
+      let timer = 0;
+
+      function getEls() {
+        return {
+          modal: document.getElementById('dayEntryModal'),
+          top: document.getElementById('dvkhViewportTop'),
+          bottom: document.getElementById('dvkhViewportBottom')
+        };
+      }
+
+      function update() {
+        const { modal, top, bottom } = getEls();
+        if (!modal || !active) return;
+
+        const fullscreen = window.innerWidth <= 1024 ||
+          document.documentElement.classList.contains('mobile-tablet-client') ||
+          (typeof isMobileOrTabletClient === 'function' && isMobileOrTabletClient());
+
+        if (fullscreen) {
+          modal.setAttribute('data-fullscreen', 'true');
+        } else {
+          modal.removeAttribute('data-fullscreen');
+          modal.removeAttribute('data-keyboard');
+          modal.style.removeProperty('--dvkh-height');
+          modal.style.removeProperty('--dvkh-lift');
+          return;
+        }
+
+        const yTop = top ? top.getBoundingClientRect().top : 0;
+        const yBottom = bottom ? bottom.getBoundingClientRect().bottom : (window.innerHeight || 0);
+        let fullHeight = Math.max(window.innerHeight || 0, yBottom - yTop);
+
+        // Bù chênh lệch black-translucent trên iOS Standalone PWA thật khi full width (tránh iPad Split View)
+        const isStandalone = Boolean(window.navigator && window.navigator.standalone === true);
+        const scr = window.screen;
+        if (isStandalone && scr && scr.width && scr.height) {
+          const isPortrait = (window.innerWidth || 0) <= (window.innerHeight || 0);
+          const screenW = isPortrait ? Math.min(scr.width, scr.height) : Math.max(scr.width, scr.height);
+          const screenH = isPortrait ? Math.max(scr.width, scr.height) : Math.min(scr.width, scr.height);
+          if (Math.abs((window.innerWidth || 0) - screenW) <= 4) {
+            const deficit = screenH - fullHeight;
+            if (deficit > 0 && deficit <= 80) {
+              fullHeight = screenH;
+            }
+          }
+        }
+
+        const vv = window.visualViewport;
+        const activeEl = document.activeElement;
+        const editing = Boolean(
+          activeEl &&
+          modal.contains(activeEl) &&
+          typeof activeEl.matches === 'function' &&
+          activeEl.matches('input, textarea, [contenteditable="true"]')
+        );
+        const keyboard = Boolean(
+          vv &&
+          editing &&
+          Math.abs((vv.scale || 1) - 1) < 0.01 &&
+          (fullHeight - vv.height) > 100
+        );
+
+        if (keyboard) {
+          const visibleTop = Math.max(yTop, vv.offsetTop || 0);
+          const visibleBottom = Math.min(yTop + fullHeight, (vv.offsetTop || 0) + vv.height);
+          const h = Math.max(0, Math.round(visibleBottom - visibleTop));
+          const lift = Math.max(0, Math.round((yTop + fullHeight) - visibleBottom));
+          modal.style.setProperty('--dvkh-height', `${h}px`);
+          modal.style.setProperty('--dvkh-lift', `${lift}px`);
+          modal.setAttribute('data-keyboard', 'true');
+        } else {
+          modal.style.setProperty('--dvkh-height', `${Math.round(fullHeight)}px`);
+          modal.style.setProperty('--dvkh-lift', '0px');
+          modal.removeAttribute('data-keyboard');
+        }
+      }
+
+      function schedule() {
+        if (typeof requestAnimationFrame === 'function') {
+          if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(update);
+        } else {
+          update();
+        }
+      }
+
+      function settle() {
+        schedule();
+        clearTimeout(timer);
+        timer = setTimeout(schedule, 350);
+      }
+
+      function open() {
+        const { modal } = getEls();
+        if (!modal) return;
+        if (active) {
+          update();
+          return;
+        }
+        active = true;
+        update();
+        window.addEventListener('resize', settle);
+        window.addEventListener('orientationchange', settle);
+        if (window.visualViewport) {
+          window.visualViewport.addEventListener('resize', schedule);
+          window.visualViewport.addEventListener('scroll', schedule);
+        }
+        modal.addEventListener('focusin', settle);
+        modal.addEventListener('focusout', settle);
+        settle();
+      }
+
+      function close() {
+        const { modal } = getEls();
+        if (active) {
+          active = false;
+          if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+          clearTimeout(timer);
+          window.removeEventListener('resize', settle);
+          window.removeEventListener('orientationchange', settle);
+          if (window.visualViewport) {
+            window.visualViewport.removeEventListener('resize', schedule);
+            window.visualViewport.removeEventListener('scroll', schedule);
+          }
+          if (modal) {
+            modal.removeEventListener('focusin', settle);
+            modal.removeEventListener('focusout', settle);
+          }
+        }
+        if (modal) {
+          modal.removeAttribute('data-fullscreen');
+          modal.removeAttribute('data-keyboard');
+          modal.style.removeProperty('--dvkh-height');
+          modal.style.removeProperty('--dvkh-lift');
+        }
+      }
+
+      function sync() {
+        const { modal } = getEls();
+        if (!modal) return;
+        const isOpen = !modal.classList.contains('hidden') && modal.style.display !== 'none';
+        if (isOpen) open();
+        else close();
+      }
+
+      return { open, close, sync, update };
+    })();
+    if (typeof window !== 'undefined') window.dayEntryViewport = dayEntryViewport;
 
     function initModalScrollLockSystem() {
       // 1. Chỉ theo dõi trực tiếp các phần tử modal (.fixed.inset-0) thay vì quét toàn bộ cây DOM của bảng ma trận
@@ -49022,6 +49244,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const modal = document.getElementById('dayEntryModal');
       if (modal) {
         modal.classList.remove('hidden');
+        if (typeof dayEntryViewport !== 'undefined' && dayEntryViewport.open) dayEntryViewport.open();
         syncBodyScrollLock();
       }
 
@@ -49038,6 +49261,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const modal = document.getElementById('dayEntryModal');
       if (modal) {
         modal.classList.add('hidden');
+        if (typeof dayEntryViewport !== 'undefined' && dayEntryViewport.close) dayEntryViewport.close();
         syncBodyScrollLock();
       }
     }
@@ -75453,6 +75677,20 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       return themeId === 'tet-2027-c' ? 'Ứng dụng đã cài đặt' : 'Đang Chạy Trên Ứng Dụng (App)';
     }
 
+    const APP_VERSION = 'v439';
+    if (typeof window !== 'undefined') window.APP_VERSION = APP_VERSION;
+
+    function syncMenuAppVersion() {
+      const verEl = document.getElementById('menuInstallAppVersion');
+      if (verEl) verEl.textContent = APP_VERSION;
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', syncMenuAppVersion, { once: true });
+    } else {
+      syncMenuAppVersion();
+    }
+
     function updateInstallButtonState() {
       const btn = document.getElementById('btnInstallAppLogin');
       const title = document.getElementById('installBtnTitle');
@@ -75466,6 +75704,7 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       const menuDesc = document.getElementById('menuInstallAppDesc');
       const menuBadge = document.getElementById('menuInstallAppBadge');
       const menuIconBox = document.getElementById('menuInstallAppIconBox');
+      if (typeof syncMenuAppVersion === 'function') syncMenuAppVersion();
       if (menuDesc) menuDesc.textContent = installed ? 'Ứng dụng đã cài đặt trên máy' : 'Thêm vào màn hình chính';
       if (menuBadge) menuBadge.textContent = installed ? 'Đã cài' : 'Cài đặt';
       if (menuIconBox) menuIconBox.setAttribute('data-installed', String(!!installed));
@@ -75500,7 +75739,7 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       if (typeof _loginThemePreviewState !== 'undefined' && _loginThemePreviewState.active) return;
       if (isAppInstalledOrStandalone()) {
         if (typeof showToast === 'function') {
-          showToast('Ứng dụng Báo Cáo DVKH đang hoạt động ở chế độ App độc lập!', false);
+          showToast(`Ứng dụng Báo Cáo DVKH (${APP_VERSION}) đang hoạt động ở chế độ App độc lập!`, false);
         }
         return;
       }
