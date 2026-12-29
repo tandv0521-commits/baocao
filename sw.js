@@ -1,5 +1,5 @@
 // Service Worker for Báo Cáo Ban DVKH - Nhựa Tiền Phong PWA
-const CACHE_NAME = 'baocao-dvkh-pwa-v440';
+const CACHE_NAME = 'baocao-dvkh-pwa-v441';
 const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v366';
 const NOEL_AUDIO_CACHE = 'baocao-dvkh-noel-audio-v1';
 const NOEL_ASSET_PREFIX = '/assets/noel-window/v284/';
@@ -16,12 +16,12 @@ const STATIC_ASSETS = [
   './index.html',
   './manifest.json',
   './assets/tailwind.generated.css?v=314',
-  './favicon.png?v=151',
+  './favicon.png?v=441',
   './favicon.ico',
-  './favicon.ico?v=151',
-  './icon-192.png?v=151',
-  './icon-512.png?v=151',
-  './apple-touch-icon.png?v=151',
+  './favicon.ico?v=441',
+  './icon-192.png?v=441',
+  './icon-512.png?v=441',
+  './apple-touch-icon.png?v=441',
   './tienphong_logo2.png',
   './banner_thang11_trianculture.jpg',
   './banner_tet_2027.jpg',
@@ -43,14 +43,38 @@ const STATIC_ASSETS = [
   './assets/fonts/be-vietnam-pro-latin-800.woff2'
 ];
 
-const CRITICAL_SHELL_ASSETS = ['./', './index.html', './manifest.json', './assets/tailwind.generated.css?v=314'];
+const CRITICAL_SHELL_ASSETS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './assets/tailwind.generated.css?v=314',
+  './favicon.ico?v=441',
+  './favicon.png?v=441',
+  './icon-192.png?v=441',
+  './icon-512.png?v=441',
+  './apple-touch-icon.png?v=441'
+];
+
+const VERSIONED_ICON_FALLBACKS = new Map([
+  ['favicon.ico', './favicon.ico?v=441'],
+  ['favicon.png', './favicon.png?v=441'],
+  ['icon-192.png', './icon-192.png?v=441'],
+  ['icon-512.png', './icon-512.png?v=441'],
+  ['apple-touch-icon.png', './apple-touch-icon.png?v=441']
+]);
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     // Core HTML shell MUST precache cleanly; if it fails, abort install instead of replacing an older working cache.
     await Promise.all(
-      CRITICAL_SHELL_ASSETS.map((url) => cache.add(new Request(url, { cache: 'reload' })))
+      CRITICAL_SHELL_ASSETS.map(async (url) => {
+        const res = await fetch(new Request(url, { cache: 'reload' }));
+        if (!res || !res.ok) {
+          throw new Error(`Critical asset precache failed (${res ? res.status : 'NO_RESPONSE'}): ${url}`);
+        }
+        await cache.put(url, res);
+      })
     );
     const nonCritical = STATIC_ASSETS.filter((url) => !CRITICAL_SHELL_ASSETS.includes(url));
     await Promise.allSettled(
@@ -296,10 +320,19 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith((async () => {
     const fallbackMatch = async () => {
+      const activeCache = await caches.open(CACHE_NAME);
+      const activeExact = await activeCache.match(event.request);
+      if (activeExact) return activeExact;
       const exact = await caches.match(event.request);
       if (exact) return exact;
+      const iconFile = requestUrl.pathname.split('/').pop();
+      const mappedIconUrl = iconFile && VERSIONED_ICON_FALLBACKS.get(iconFile);
+      if (mappedIconUrl) {
+        const mappedMatch = (await activeCache.match(mappedIconUrl)) || (await caches.match(mappedIconUrl));
+        if (mappedMatch) return mappedMatch;
+      }
       if (event.request.mode === 'navigate') {
-        return (await caches.match('./index.html')) || (await caches.match('./'));
+        return (await activeCache.match('./index.html')) || (await activeCache.match('./')) || (await caches.match('./index.html')) || (await caches.match('./'));
       }
       return undefined;
     };
@@ -310,7 +343,7 @@ self.addEventListener('fetch', (event) => {
         const cached = await fallbackMatch();
         if (cached) return cached;
       }
-      if (response && response.status === 200 && response.type === 'basic') {
+      if (response && response.ok && response.status === 200 && response.type === 'basic') {
         const responseToCache = response.clone();
         event.waitUntil(caches.open(CACHE_NAME).then((cache) => {
           return cache.put(event.request, responseToCache);
