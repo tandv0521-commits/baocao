@@ -213,8 +213,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v444')) {
-                sessionStorage.setItem('ops_sw_reloaded_v444', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v445')) {
+                sessionStorage.setItem('ops_sw_reloaded_v445', '1');
                 window.location.reload();
                 return;
               }
@@ -18587,7 +18587,7 @@
                 </span>
                 <span class="hm-app-label">
                   <span id="menuInstallAppTitle">Ứng dụng</span>
-                  <span id="menuInstallAppVersion" class="hm-app-version">v444</span>
+                  <span id="menuInstallAppVersion" class="hm-app-version">v445</span>
                 </span>
                 <span id="menuInstallAppDesc" hidden>Thêm vào màn hình chính</span>
                 <span id="menuInstallAppBadge" class="hm-badge">Cài đặt</span>
@@ -46132,6 +46132,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     const FOLLOW_UP_SEVERE_DAYS_THRESHOLD = 7;
+    function compareFollowUpPriority(a, b) {
+      const missDiff = (Number(b?.unreportedDaysCount) || 0) - (Number(a?.unreportedDaysCount) || 0);
+      if (missDiff !== 0) return missDiff;
+      const streakDiff = (Number(b?.recentMissingStreakDays) || 0) - (Number(a?.recentMissingStreakDays) || 0);
+      if (streakDiff !== 0) return streakDiff;
+      const groupDiff = (b?.isGroup ? 1 : 0) - (a?.isGroup ? 1 : 0);
+      if (groupDiff !== 0) return groupDiff;
+      return String(a?.displayName || '').localeCompare(String(b?.displayName || ''), 'vi');
+    }
     const FOLLOW_UP_LEAVE_CODE_ORDER = ['P', 'CT', 'VR', 'HT', 'H', 'L'];
     let _followUpTodayLeaveExpanded = false;
     let _followUpZaloChunkState = { signature: '', nextIndex: 0 };
@@ -47715,19 +47724,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       });
 
-      pendingList.sort((a, b) => {
-        const aHasStreak = (a.recentMissingStreakDays || 0) >= 2 ? 1 : 0;
-        const bHasStreak = (b.recentMissingStreakDays || 0) >= 2 ? 1 : 0;
-        if (bHasStreak !== aHasStreak) return bHasStreak - aHasStreak;
-        if ((b.recentMissingStreakDays || 0) !== (a.recentMissingStreakDays || 0)) {
-          return (b.recentMissingStreakDays || 0) - (a.recentMissingStreakDays || 0);
-        }
-        if (b.unreportedDaysCount !== a.unreportedDaysCount) return b.unreportedDaysCount - a.unreportedDaysCount;
-        const aGroup = a.isGroup ? 1 : 0;
-        const bGroup = b.isGroup ? 1 : 0;
-        if (aGroup !== bGroup) return bGroup - aGroup;
-        return a.displayName.localeCompare(b.displayName, 'vi');
-      });
+      pendingList.sort(compareFollowUpPriority);
 
       completedList.sort((a, b) => {
         if (b.reportedDaysCount !== a.reportedDaysCount) return b.reportedDaysCount - a.reportedDaysCount;
@@ -48053,107 +48050,158 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
     }
 
-    function buildFollowUpZaloMessages(queue, meta = {}) {
-      const MAX_CHARS = 1500;
-      const list = Array.isArray(queue) ? queue : [];
+    function getFollowUpZaloIdleLabel(count) {
+      const n = Number(count) || 0;
+      return n > 0 ? ('Copy nhắc Zalo (' + n + ')') : 'Copy nhắc Zalo';
+    }
+
+    function buildFollowUpZaloMessageChunks(queue, meta = {}, options = {}) {
+      const MAX_CHARS = (Number(options?.maxChars) > 0) ? Number(options.maxChars) : 3500;
+      const list = Array.isArray(queue) ? queue.filter(Boolean) : [];
       if (!list.length) return [];
 
-      const monthStr = meta.monthStr || '';
-      const yearStr = meta.yearStr || '';
-      const targetDateLabel = meta.targetDateLabel || '';
-      const tabLabel = meta.tabLabel || 'Tất cả thiếu';
-      const scopeLabel = meta.scopeLabel || 'Toàn ban DVKH';
-      const todayLeave = meta.todayLeave || { total: 0, groups: [], entries: [] };
-      const todayDateLabel = meta.todayDateLabel || '';
+      const safeMeta = meta || {};
+      const sortedList = list.slice().sort(compareFollowUpPriority);
+      const totalCount = sortedList.length;
+      const monthStr = String(safeMeta.monthStr || '').trim();
+      const yearStr = String(safeMeta.yearStr || '').trim();
+      const targetDateLabel = String(safeMeta.targetDateLabel || '').trim();
+      const tabLabel = String(safeMeta.tabLabel || 'Tất cả thiếu').trim();
+      const scopeLabel = String(safeMeta.scopeLabel || 'Toàn ban DVKH').trim();
+      const todayLeave = safeMeta.todayLeave || { total: 0, groups: [], entries: [] };
+      const todayDateLabel = String(safeMeta.todayDateLabel || '').trim();
 
-      const baseHeader = [
-        'NHẮC BỔ SUNG BÁO CÁO NGÀY – T' + monthStr + '/' + yearStr,
-        scopeLabel + ' · ' + tabLabel + ' · ' + list.length + ' đơn vị' + (targetDateLabel ? ' (đến ' + targetDateLabel + ')' : '')
-      ];
+      const normEq = s => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi');
+      const titleLine = 'NHẮC BỔ SUNG BÁO CÁO NGÀY' + ((monthStr && yearStr) ? (' – THÁNG ' + monthStr + '/' + yearStr) : '');
 
-      const footerLines = ['Anh/chị vui lòng bổ sung báo cáo còn thiếu trong ngày. Trân trọng!'];
-      if (meta.isCurrentPeriod && todayLeave && todayLeave.total > 0) {
+      const finalFooterLines = [];
+      if (safeMeta.isCurrentPeriod && todayLeave && todayLeave.total > 0 && Array.isArray(todayLeave.groups) && todayLeave.groups.length > 0) {
         const leaveSummary = todayLeave.groups.map(g => {
-          const names = g.items.map(x => x.displayName).join(', ');
-          return g.items.length + ' ' + g.title + ' (' + g.code + '): ' + names;
+          const names = (g.items || []).map(x => x.displayName).join(', ');
+          return (g.items || []).length + ' ' + g.title + ' (' + g.code + '): ' + names;
         }).join(' | ');
-        footerLines.unshift('Lưu ý vắng hôm nay (' + todayDateLabel + '): ' + leaveSummary);
+        finalFooterLines.push('Lưu ý vắng hôm nay' + (todayDateLabel ? (' (' + todayDateLabel + ')') : '') + ': ' + leaveSummary);
+      }
+      finalFooterLines.push('Anh/chị vui lòng cập nhật bổ sung báo cáo trên hệ thống trong ngày hôm nay.');
+      finalFooterLines.push('');
+      finalFooterLines.push('Trân trọng!');
+      finalFooterLines.push('Ban Dịch vụ Khách hàng');
+
+      const itemLines = sortedList.map((item, idx) => {
+        const displayName = String(item.displayName || '').trim();
+        let deptTag = '';
+        if (item.isGroup) {
+          deptTag = 'Nhóm chung';
+        } else {
+          const d = String(item.subDeptName || item.department || '').trim();
+          if (d && normEq(d) !== normEq(displayName)) {
+            deptTag = d;
+          }
+        }
+        const detailArr = (item.unreportedDaysDetail && item.unreportedDaysDetail.length)
+          ? item.unreportedDaysDetail
+          : item.unreportedDaysList;
+        const ranges = formatFollowUpMissingRanges(detailArr, monthStr);
+        const missCount = Math.max(0, Number(item.unreportedDaysCount) || 0);
+        const streak = Math.max(0, Number(item.recentMissingStreakDays) || 0);
+        const segCount = Math.max(0, Number(item.missingSegmentCount) || 0);
+        const rangePart = ranges ? (' (' + ranges + ')') : '';
+        let patternNote = '';
+        if (streak >= 2 && streak === missCount) {
+          patternNote = ' — trễ liên tiếp';
+        } else if (streak >= 2 && streak < missCount) {
+          patternNote = ' — trong đó trễ ' + streak + ' ngày liên tiếp';
+        } else if (missCount >= 2 && (segCount >= 2 || streak === 0)) {
+          patternNote = ' — sót rải rác';
+        }
+        return (idx + 1) + '. ' + displayName
+          + (deptTag ? (' · ' + deptTag) : '')
+          + ' · Thiếu ' + missCount + ' ngày'
+          + rangePart
+          + patternNote;
+      });
+
+      const singleMeta = scopeLabel + ' · ' + tabLabel + ' · ' + totalCount + ' đơn vị' + (targetDateLabel ? (' (đến ' + targetDateLabel + ')') : '');
+      const singleText = [titleLine, singleMeta, '', ...itemLines, '', ...finalFooterLines].join('\n');
+      if (singleText.length <= MAX_CHARS) {
+        return [{
+          text: singleText,
+          startIdx: 1,
+          endIdx: totalCount,
+          count: totalCount,
+          totalCount,
+          partIndex: 1,
+          totalParts: 1
+        }];
       }
 
-      // Group items by department while preserving priority order of first occurrence
-      const deptOrder = [];
-      const deptBuckets = new Map();
-      list.forEach(item => {
-        const dName = item.isGroup ? (item.department || item.displayName || 'Khối kho/tổ') : (item.department || 'Ban DVKH');
-        if (!deptBuckets.has(dName)) {
-          deptOrder.push(dName);
-          deptBuckets.set(dName, []);
+      const formatPart = (sliceLines, startNum, endNum, partNo, totalParts, isLastPart) => {
+        const partMeta = scopeLabel + ' · ' + tabLabel + ' · Phần ' + partNo + '/' + totalParts
+          + ' (mục ' + startNum + '–' + endNum + '/' + totalCount
+          + (targetDateLabel ? (' · đến ' + targetDateLabel) : '') + ')';
+        const tailLines = isLastPart
+          ? finalFooterLines
+          : ['(Còn tiếp phần ' + (partNo + 1) + '/' + totalParts + ': mục ' + (endNum + 1) + '–' + totalCount + '/' + totalCount + ')'];
+        return [titleLine, partMeta, '', ...sliceLines, '', ...tailLines].join('\n');
+      };
+
+      // Fixed-point greedy packing: never drops an item, never emits a footer-only chunk
+      let assumedParts = 2;
+      let ranges = [];
+      for (let pass = 0; pass < 4; pass++) {
+        ranges = [];
+        let cursor = 0;
+        let partNo = 1;
+        while (cursor < totalCount) {
+          let bestEnd = -1;
+          for (let end = cursor; end < totalCount; end++) {
+            const isLastCandidate = (end === totalCount - 1);
+            const effectiveTotal = isLastCandidate ? Math.max(assumedParts, partNo) : Math.max(assumedParts, partNo + 1);
+            const candidateText = formatPart(
+              itemLines.slice(cursor, end + 1),
+              cursor + 1,
+              end + 1,
+              partNo,
+              effectiveTotal,
+              isLastCandidate
+            );
+            if (candidateText.length <= MAX_CHARS) {
+              bestEnd = end;
+            } else {
+              break;
+            }
+          }
+          if (bestEnd === -1) {
+            bestEnd = cursor;
+          }
+          ranges.push([cursor, bestEnd]);
+          cursor = bestEnd + 1;
+          partNo++;
         }
-        deptBuckets.get(dName).push(item);
-      });
-
-      const bodyLines = [];
-      let counter = 0;
-      deptOrder.forEach(dName => {
-        bodyLines.push('[' + dName + ']');
-        deptBuckets.get(dName).forEach(item => {
-          counter++;
-          const detailArr = (item.unreportedDaysDetail && item.unreportedDaysDetail.length)
-            ? item.unreportedDaysDetail
-            : item.unreportedDaysList;
-          const ranges = formatFollowUpMissingRanges(detailArr, monthStr);
-          const streak = item.recentMissingStreakDays || 0;
-          const tag = streak >= 2
-            ? ' [trễ ' + streak + 'n liên tiếp]'
-            : ((item.unreportedDaysCount >= 2 && (item.missingSegmentCount >= 2 || streak === 0)) ? ' [sót rải rác]' : '');
-          bodyLines.push(counter + '. ' + item.displayName + ' — ' + ranges + ' (' + item.unreportedDaysCount + ' ngày)' + tag);
-        });
-      });
-
-      const singleFull = baseHeader.concat([''], bodyLines, [''], footerLines).join('\n');
-      if (singleFull.length <= MAX_CHARS) return [singleFull];
-
-      // Split strictly on whole lines, never dropping any item
-      const headerReserve = baseHeader[0].length + 12 + baseHeader[1].length + 4;
-      const footerText = footerLines.join('\n');
-      const chunkBodies = [];
-      let cur = [];
-      let curLen = headerReserve;
-
-      bodyLines.forEach((line, idx) => {
-        const nextLine = bodyLines[idx + 1];
-        const addLen = line.length + 1;
-        const isLast = idx === bodyLines.length - 1;
-        const needsFooterSpace = isLast ? (footerText.length + 2) : 0;
-        const orphanDeptHeader = line.startsWith('[') && nextLine && (curLen + addLen + nextLine.length + 1 > MAX_CHARS);
-        if (cur.length > 0 && (curLen + addLen + needsFooterSpace > MAX_CHARS || orphanDeptHeader)) {
-          chunkBodies.push(cur);
-          cur = [];
-          curLen = headerReserve;
-        }
-        cur.push(line);
-        curLen += addLen;
-      });
-      if (cur.length > 0) chunkBodies.push(cur);
-
-      // Ensure footer fits in last chunk; otherwise place footer cleanly as extra tail
-      const totalCheck = chunkBodies.length;
-      const lastLen = headerReserve + chunkBodies[totalCheck - 1].join('\n').length + 2 + footerText.length;
-      const includeSeparateFooter = lastLen > MAX_CHARS;
-      const totalParts = chunkBodies.length + (includeSeparateFooter ? 1 : 0);
-
-      const finalChunks = chunkBodies.map((lines, i) => {
-        const partTag = ' (' + (i + 1) + '/' + totalParts + ')';
-        const parts = [baseHeader[0] + partTag, baseHeader[1], '', ...lines];
-        if (!includeSeparateFooter && i === chunkBodies.length - 1) {
-          parts.push('', ...footerLines);
-        }
-        return parts.join('\n');
-      });
-      if (includeSeparateFooter) {
-        finalChunks.push([baseHeader[0] + ' (' + totalParts + '/' + totalParts + ')', '', ...footerLines].join('\n'));
+        if (ranges.length === assumedParts) break;
+        assumedParts = ranges.length;
       }
-      return finalChunks;
+
+      const finalTotalParts = ranges.length;
+      return ranges.map(([s, e], i) => {
+        const partNo = i + 1;
+        const startNum = s + 1;
+        const endNum = e + 1;
+        const isLastPart = (partNo === finalTotalParts);
+        return {
+          text: formatPart(itemLines.slice(s, e + 1), startNum, endNum, partNo, finalTotalParts, isLastPart),
+          startIdx: startNum,
+          endIdx: endNum,
+          count: endNum - startNum + 1,
+          totalCount,
+          partIndex: partNo,
+          totalParts: finalTotalParts
+        };
+      });
+    }
+
+    function buildFollowUpZaloMessages(queue, meta = {}, options = {}) {
+      return buildFollowUpZaloMessageChunks(queue, meta, options).map(c => c.text);
     }
 
     function setFollowUpZaloButtonLabel(text, copied = false) {
@@ -48188,8 +48236,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         return;
       }
       const meta = _followUpDisplayedMeta || {};
-      const chunks = buildFollowUpZaloMessages(_followUpDisplayedQueue, meta);
-      if (!Array.isArray(chunks) || !chunks.length || !chunks.every(t => typeof isValidCopyText === 'function' ? isValidCopyText(t) : (typeof t === 'string' && t.trim().length > 0 && !/^(undefined|null)$/i.test(t.trim())))) {
+      const chunkObjs = buildFollowUpZaloMessageChunks(_followUpDisplayedQueue, meta);
+      if (!Array.isArray(chunkObjs) || !chunkObjs.length || !chunkObjs.every(c => c && (typeof isValidCopyText === 'function' ? isValidCopyText(c.text) : (typeof c.text === 'string' && c.text.trim().length > 0 && !/^(undefined|null)$/i.test(c.text.trim()))))) {
         if (typeof showToast === 'function') showToast('Không có nội dung hợp lệ để sao chép.', true);
         return;
       }
@@ -48197,38 +48245,41 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const signature = JSON.stringify([
         meta.monthStr || '',
         meta.yearStr || '',
+        meta.targetDateLabel || '',
         meta.scopeLabel || '',
         meta.tabLabel || '',
-        chunks
+        chunkObjs.map(c => c.text)
       ]);
 
       const st = _followUpZaloChunkState;
-      const idx = (st && st.signature === signature && Number.isInteger(st.nextIndex) && st.nextIndex >= 0 && st.nextIndex < chunks.length)
+      const idx = (st && st.signature === signature && Number.isInteger(st.nextIndex) && st.nextIndex >= 0 && st.nextIndex < chunkObjs.length)
         ? st.nextIndex
         : 0;
-      const total = chunks.length;
-      const textToCopy = chunks[idx];
+      const total = chunkObjs.length;
+      const chunkObj = chunkObjs[idx];
+      const totalUnits = chunkObj.totalCount;
       const isLast = idx >= total - 1;
+      const remainingUnits = totalUnits - chunkObj.endIdx;
       const toastMsg = total === 1
-        ? ('Đã copy nhắc Zalo (' + _followUpDisplayedQueue.length + ' đơn vị) — Ctrl+V để dán!')
+        ? ('Đã copy đủ ' + totalUnits + '/' + totalUnits + ' đơn vị — Ctrl+V để dán vào Zalo!')
         : (isLast
-          ? ('Đã copy phần cuối (' + (idx + 1) + '/' + total + ') — hoàn tất danh sách ' + _followUpDisplayedQueue.length + ' đơn vị!')
-          : ('Đã copy phần ' + (idx + 1) + '/' + total + ' — dán Zalo rồi bấm lại để copy phần tiếp theo!'));
+          ? ('Đã copy phần cuối ' + total + '/' + total + ' (mục ' + chunkObj.startIdx + '–' + chunkObj.endIdx + '/' + totalUnits + ') — hoàn tất đủ ' + totalUnits + '/' + totalUnits + ' đơn vị!')
+          : ('Đã copy phần ' + (idx + 1) + '/' + total + ' (mục ' + chunkObj.startIdx + '–' + chunkObj.endIdx + '/' + totalUnits + ') — dán Zalo rồi bấm "Copy phần ' + (idx + 2) + '/' + total + '" để lấy tiếp ' + remainingUnits + ' đơn vị!'));
 
       _followUpZaloCopyInFlight = true;
       try {
-        const ok = await copyTextToClipboard(textToCopy, toastMsg);
+        const ok = await copyTextToClipboard(chunkObj.text, toastMsg);
         if (ok === false) return;
         if (_followUpZaloFeedbackTimer) clearTimeout(_followUpZaloFeedbackTimer);
         if (total > 1 && !isLast) {
           _followUpZaloChunkState = { signature, nextIndex: idx + 1 };
-          setFollowUpZaloButtonLabel('Copy phần ' + (idx + 2) + '/' + total, true);
+          setFollowUpZaloButtonLabel('Copy phần ' + (idx + 2) + '/' + total + ' (còn ' + remainingUnits + ')', true);
         } else {
           _followUpZaloChunkState = { signature: '', nextIndex: 0 };
-          setFollowUpZaloButtonLabel('Đã copy', true);
+          setFollowUpZaloButtonLabel('Đã copy ' + totalUnits + '/' + totalUnits, true);
           _followUpZaloFeedbackTimer = setTimeout(() => {
-            setFollowUpZaloButtonLabel('Copy nhắc Zalo', false);
-          }, 2000);
+            setFollowUpZaloButtonLabel(getFollowUpZaloIdleLabel(totalUnits), false);
+          }, total > 1 ? 2500 : 2000);
         }
       } finally {
         _followUpZaloCopyInFlight = false;
@@ -48606,6 +48657,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         } else if (_currentFollowUpTab === 'mild') {
           targetPendingQueue = mildPendingList;
         }
+        targetPendingQueue = targetPendingQueue.slice().sort(compareFollowUpPriority);
 
         const monthStrZalo = (currentSelectedMonth < 10 ? '0' : '') + currentSelectedMonth;
         const scopeLabelZalo = _followUpSelectedDept ? ('Bộ phận: ' + _followUpSelectedDept) : ((currentSelectedDept && currentSelectedDept !== 'TẤT CẢ') ? ('Bộ phận: ' + currentSelectedDept) : 'Toàn ban DVKH');
@@ -48626,11 +48678,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (zaloBtn) {
           const showZaloBtn = isManagerOrAdmin && targetPendingQueue.length > 0;
           zaloBtn.classList.toggle('hidden', !showZaloBtn);
-          const nextSig = [monthStrZalo, currentSelectedYear, scopeLabelZalo, tabLabelZalo, targetPendingQueue.map(it => getFollowUpEntityKey(it) + ':' + it.unreportedDaysCount).join(',')].join('|');
+          const nextSig = [monthStrZalo, currentSelectedYear, targetDateLabel, scopeLabelZalo, tabLabelZalo, targetPendingQueue.map(it => getFollowUpEntityKey(it) + ':' + it.unreportedDaysCount + ':' + (it.recentMissingStreakDays || 0)).join(',')].join('|');
           if (_followUpZaloLastRenderSig !== nextSig) {
             _followUpZaloLastRenderSig = nextSig;
+            if (_followUpZaloFeedbackTimer) {
+              clearTimeout(_followUpZaloFeedbackTimer);
+              _followUpZaloFeedbackTimer = null;
+            }
             _followUpZaloChunkState = { signature: '', nextIndex: 0 };
-            setFollowUpZaloButtonLabel('Copy nhắc Zalo', false);
+            setFollowUpZaloButtonLabel(getFollowUpZaloIdleLabel(targetPendingQueue.length), false);
           }
         }
 
@@ -76916,7 +76972,7 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       return themeId === 'tet-2027-c' ? 'Ứng dụng đã cài đặt' : 'Đang Chạy Trên Ứng Dụng (App)';
     }
 
-    const APP_VERSION = 'v444';
+    const APP_VERSION = 'v445';
     if (typeof window !== 'undefined') window.APP_VERSION = APP_VERSION;
 
     function syncMenuAppVersion() {
