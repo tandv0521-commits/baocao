@@ -2648,11 +2648,9 @@
 
     addDecoration(dashboard, 'ti-horizon--dashboard',
       () => createHorizon('ti-horizon--dashboard'));
-    notebookToolbar = notebook?.querySelector(':scope > #pwBottomStickyToolbar') || null;
-    notebookHorizon = addDecoration(notebook, 'ti-horizon',
-      () => createHorizon('ti-horizon--notebook'), notebookToolbar);
-    if (notebookToolbar) geometryObserver?.observe(notebookToolbar);
-    mountPetals(doc.getElementById('pwItemsScrollContainer'));
+    // v460: giữ chân trang Sổ tay sạch thoáng — không gắn dải nền mờ .ti-horizon--notebook và không rải cánh hoa lên vùng cuộn công việc.
+    notebookToolbar = null;
+    notebookHorizon = null;
 
     if (!reducedMotion && typeof win.matchMedia === 'function') {
       reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)');

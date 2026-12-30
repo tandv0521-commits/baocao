@@ -133,36 +133,50 @@ body[data-interior-theme="tet-2027-c"] {
   background: #C9EEE1;
 }
 
-:is(html, body)[data-interior-theme="tet-2027-c"] #tableScrollContainer {
-  scrollbar-color: #829D96 #F7FAF9;
+/* v460 · Thanh cuộn mảnh 6px Ngọc sương (Chromium/Safari dùng ::-webkit-scrollbar, tắt scrollbar-color để tránh thanh dày có mũi tên) */
+:is(html, body)[data-interior-theme="tet-2027-c"] :is(#tableScrollContainer, #pwItemsScrollContainer, #insightAttentionTasks) {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
 }
 
-:is(html, body)[data-interior-theme="tet-2027-c"] #tableScrollContainer::-webkit-scrollbar-track {
-  background: #F7FAF9;
+:is(html, body)[data-interior-theme="tet-2027-c"] :is(#tableScrollContainer, #pwItemsScrollContainer, #insightAttentionTasks)::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
 
-:is(html, body)[data-interior-theme="tet-2027-c"] #tableScrollContainer::-webkit-scrollbar-thumb {
-  background: #829D96;
+:is(html, body)[data-interior-theme="tet-2027-c"] :is(#tableScrollContainer, #pwItemsScrollContainer, #insightAttentionTasks)::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
-:is(html, body)[data-interior-theme="tet-2027-c"] #tableScrollContainer::-webkit-scrollbar-thumb:hover {
-  background: #588078;
+:is(html, body)[data-interior-theme="tet-2027-c"] :is(#tableScrollContainer, #pwItemsScrollContainer, #insightAttentionTasks)::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
-:is(html, body)[data-interior-theme="tet-2027-c"] #pwItemsScrollContainer {
-  scrollbar-color: #708C87 #F2F7F6;
+:is(html, body)[data-interior-theme="tet-2027-c"] :is(#tableScrollContainer, #pwItemsScrollContainer, #insightAttentionTasks)::-webkit-scrollbar-track {
+  background: #F5FAFA;
+  border-radius: 9999px;
 }
 
-:is(html, body)[data-interior-theme="tet-2027-c"] #pwItemsScrollContainer::-webkit-scrollbar-track {
-  background: #F2F7F6;
+:is(html, body)[data-interior-theme="tet-2027-c"] :is(#tableScrollContainer, #pwItemsScrollContainer, #insightAttentionTasks)::-webkit-scrollbar-thumb {
+  background: #56988D;
+  border-radius: 9999px;
 }
 
-:is(html, body)[data-interior-theme="tet-2027-c"] #pwItemsScrollContainer::-webkit-scrollbar-thumb {
-  background: #708C87;
+:is(html, body)[data-interior-theme="tet-2027-c"] :is(#tableScrollContainer, #pwItemsScrollContainer, #insightAttentionTasks)::-webkit-scrollbar-thumb:hover {
+  background: #278875;
 }
 
-:is(html, body)[data-interior-theme="tet-2027-c"] #pwItemsScrollContainer::-webkit-scrollbar-thumb:hover {
-  background: #506F69;
+:is(html, body)[data-interior-theme="tet-2027-c"] :is(#tableScrollContainer, #pwItemsScrollContainer, #insightAttentionTasks)::-webkit-scrollbar-thumb:active {
+  background: #007453;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  :is(html, body)[data-interior-theme="tet-2027-c"] :is(#tableScrollContainer, #pwItemsScrollContainer, #insightAttentionTasks) {
+    scrollbar-width: thin;
+    scrollbar-color: #56988D #F5FAFA;
+  }
 }
 
 @media (max-width: 600px) {
@@ -736,10 +750,12 @@ body[data-interior-theme="tet-2027-c"] {
 }
 
 :is(html, body)[data-interior-theme="tet-2027-c"] .ti-horizon--notebook {
-  position: fixed;
-  bottom: var(--ti-note-footer-height, 56px);
-  z-index: 0;
-  opacity: 0.82;
+  display: none !important;
+}
+
+:is(html, body)[data-interior-theme="tet-2027-c"] #mainDashboard[data-active-view="notebook"] > .ti-petals-backdrop,
+:is(html, body)[data-interior-theme="tet-2027-c"] #mainDashboard:has(#mainWorkspaceView.hidden) > .ti-petals-backdrop {
+  display: none !important;
 }
 
 :is(html, body)[data-interior-theme="tet-2027-c"] .ti-horizon svg {
@@ -1097,12 +1113,13 @@ body[data-interior-theme="tet-2027-c"] {
 
 :is(html, body)[data-interior-theme="tet-2027-c"] #pwItemsScrollContainer {
   position: relative;
-  background: transparent;
+  background: linear-gradient(180deg, #FAFDFE 0%, #F7FCFD 100%);
 }
 
 :is(html, body)[data-interior-theme="tet-2027-c"] #pwItemsList {
   position: relative;
   z-index: 1;
+  padding-bottom: 16px;
 
   & :is(.pw-task-row, .pw-task-card) {
     min-width: 0;
@@ -1456,10 +1473,6 @@ body[data-interior-theme="tet-2027-c"] {
 
 :is(html, body)[data-interior-theme="tet-2027-c"] #personalWorkspacePageView [data-pw-part="header"] {
   border-radius: 0 !important;
-}
-
-:is(html, body)[data-interior-theme="tet-2027-c"] #personalWorkspacePageView[data-pw-has-items="1"] > .ti-horizon--notebook {
-  opacity: 0.56;
 }
 
 :is(html, body)[data-interior-theme="tet-2027-c"] #personalWorkspacePageView {
@@ -1964,9 +1977,10 @@ body[data-interior-theme="tet-2027-c"] {
     border-radius: 12px;
     scrollbar-gutter: auto;
 
-    &::-webkit-scrollbar-track { background: var(--ti-neutral-bg); }
-    &::-webkit-scrollbar-thumb { background: var(--ti-neutral-control); }
-    &::-webkit-scrollbar-thumb:hover { background: var(--ti-neutral-ink); }
+    &::-webkit-scrollbar-track { background: #F5FAFA; border-radius: 9999px; }
+    &::-webkit-scrollbar-thumb { background: #56988D; border-radius: 9999px; }
+    &::-webkit-scrollbar-thumb:hover { background: #278875; }
+    &::-webkit-scrollbar-thumb:active { background: #007453; }
 
     & :is(.tl-head, thead) { background: var(--ti-card-highlight), var(--ti-neutral-bg); }
     & :is(.tl-head, th) {
