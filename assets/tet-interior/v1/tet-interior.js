@@ -398,47 +398,116 @@
       <circle cx="25" cy="20" r="1" fill="var(--ti-corner-glint, #EBB275)"/>
     </symbol>
 
-    <linearGradient id="ti-fx-foil" x2="1" y2="1">
-      <stop stop-color="#A96922"/><stop offset=".45" stop-color="#E2A23B"/>
-      <stop offset=".64" stop-color="#F0C264"/><stop offset="1" stop-color="#C98328"/>
+    <!-- P1: Dai lua xuan giao hoa (v453) -->
+    <radialGradient id="ti-p1-grad-l-glow" gradientUnits="userSpaceOnUse" cx="114" cy="34" r="98">
+      <stop offset="0" stop-color="#F8C8D4" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#F8C8D4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ti-p1-grad-l-s1" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="240" y2="0">
+      <stop offset="0" stop-color="#EFA6B4" stop-opacity="0"/>
+      <stop offset=".24" stop-color="#F2B1BF" stop-opacity=".38"/>
+      <stop offset=".68" stop-color="#F9D3DC" stop-opacity=".30"/>
+      <stop offset="1" stop-color="#FDE8EE" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ti-p1-grad-l-s2" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="240" y2="0">
+      <stop offset="0" stop-color="#E38FA3" stop-opacity="0"/>
+      <stop offset=".30" stop-color="#EFA6B4" stop-opacity=".26"/>
+      <stop offset=".75" stop-color="#F6C8D3" stop-opacity=".20"/>
+      <stop offset="1" stop-color="#F9D3DC" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ti-p1-grad-l-gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="240" y2="0">
+      <stop offset="0" stop-color="#DDB878" stop-opacity="0"/>
+      <stop offset=".32" stop-color="#D4A45B" stop-opacity=".68"/>
+      <stop offset=".72" stop-color="#E5C58A" stop-opacity=".50"/>
+      <stop offset="1" stop-color="#DDB878" stop-opacity="0"/>
     </linearGradient>
 
-    <symbol id="ti-fx-glint" viewBox="0 0 12 12">
-      <path d="M6 .5C6.8 4.3 7.7 5.2 11.5 6 7.7 6.8 6.8 7.7 6 11.5
-               5.2 7.7 4.3 6.8 .5 6 4.3 5.2 5.2 4.3 6 .5Z" fill="currentColor"/>
+    <radialGradient id="ti-p1-grad-r-glow" gradientUnits="userSpaceOnUse" cx="120" cy="34" r="96">
+      <stop offset="0" stop-color="#B4E4D3" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#B4E4D3" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ti-p1-grad-r-s1" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="240" y2="0">
+      <stop offset="0" stop-color="#C5EBDB" stop-opacity="0"/>
+      <stop offset=".25" stop-color="#8FCFBA" stop-opacity=".38"/>
+      <stop offset=".75" stop-color="#B9E6D6" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#8FCFBA" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ti-p1-grad-r-s2" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="240" y2="0">
+      <stop offset="0" stop-color="#DDB878" stop-opacity="0"/>
+      <stop offset=".32" stop-color="#E6C991" stop-opacity=".26"/>
+      <stop offset=".76" stop-color="#A7DCC9" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#A7DCC9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ti-p1-grad-r-gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="240" y2="0">
+      <stop offset="0" stop-color="#DDB878" stop-opacity="0"/>
+      <stop offset=".24" stop-color="#CFA052" stop-opacity=".64"/>
+      <stop offset=".76" stop-color="#E2C080" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#DDB878" stop-opacity="0"/>
+    </linearGradient>
+
+    <radialGradient id="ti-p1-grad-cl-glow" gradientUnits="userSpaceOnUse" cx="60" cy="22" r="52">
+      <stop offset="0" stop-color="#F8C8D4" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#F8C8D4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ti-p1-grad-cl-s1" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="120" y2="0">
+      <stop offset="0" stop-color="#EFA6B4" stop-opacity="0"/>
+      <stop offset=".28" stop-color="#F2B1BF" stop-opacity=".36"/>
+      <stop offset=".72" stop-color="#F9D3DC" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#FDE8EE" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ti-p1-grad-cl-gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="120" y2="0">
+      <stop offset="0" stop-color="#DDB878" stop-opacity="0"/>
+      <stop offset=".30" stop-color="#D4A45B" stop-opacity=".62"/>
+      <stop offset=".74" stop-color="#E5C58A" stop-opacity=".46"/>
+      <stop offset="1" stop-color="#DDB878" stop-opacity="0"/>
+    </linearGradient>
+
+    <radialGradient id="ti-p1-grad-cr-glow" gradientUnits="userSpaceOnUse" cx="60" cy="22" r="52">
+      <stop offset="0" stop-color="#B4E4D3" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#B4E4D3" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ti-p1-grad-cr-s1" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="120" y2="0">
+      <stop offset="0" stop-color="#C5EBDB" stop-opacity="0"/>
+      <stop offset=".28" stop-color="#8FCFBA" stop-opacity=".34"/>
+      <stop offset=".74" stop-color="#B9E6D6" stop-opacity=".26"/>
+      <stop offset="1" stop-color="#8FCFBA" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ti-p1-grad-cr-gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="120" y2="0">
+      <stop offset="0" stop-color="#DDB878" stop-opacity="0"/>
+      <stop offset=".30" stop-color="#CFA052" stop-opacity=".48"/>
+      <stop offset=".74" stop-color="#E2C080" stop-opacity=".36"/>
+      <stop offset="1" stop-color="#DDB878" stop-opacity="0"/>
+    </linearGradient>
+
+    <symbol id="ti-p1-silk-full-left" viewBox="0 0 240 60" preserveAspectRatio="none">
+      <ellipse cx="114" cy="34" rx="98" ry="22" fill="url(#ti-p1-grad-l-glow)"/>
+      <path d="M-4 49 C34 19, 76 48, 128 27 C168 10, 200 20, 244 33 C198 29, 164 24, 124 40 C76 58, 32 34, -4 55 Z" fill="url(#ti-p1-grad-l-s1)"/>
+      <path d="M-2 39 C44 57, 88 16, 140 34 C180 48, 206 34, 242 21 C206 42, 176 55, 136 42 C86 25, 40 62, -2 44 Z" fill="url(#ti-p1-grad-l-s2)"/>
+      <path d="M4 48 C44 21, 82 47, 131 28 C173 12, 204 24, 236 35" fill="none" stroke="url(#ti-p1-grad-l-gold)" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M20 41 C58 54, 100 21, 148 36 C182 46, 208 35, 230 26" fill="none" stroke="url(#ti-p1-grad-l-gold)" stroke-width=".65" stroke-linecap="round" opacity=".78"/>
+      <circle cx="107" cy="21" r="1.35" fill="#DDB878" opacity=".68"/>
+      <circle cx="163" cy="32" r="1.05" fill="#EFA6B4" opacity=".65"/>
     </symbol>
 
-    <path id="ti-fx-chrysanthemum-ray" d="M0-5C-1.1-11-5.1-16-4.1-24M3-4C5.2-9 6.3-14 4.8-19"/>
-    <symbol id="ti-fx-chrysanthemum" viewBox="0 0 64 64">
-      <g transform="translate(32 32)" fill="none" stroke="currentColor"
-         stroke-width="1.45" stroke-linecap="round">
-        <use data-ti-el="1" href="#ti-fx-chrysanthemum-ray"/>
-        <use data-ti-el="1" href="#ti-fx-chrysanthemum-ray" transform="rotate(62)"/>
-        <use data-ti-el="1" href="#ti-fx-chrysanthemum-ray" transform="rotate(123)"/>
-        <use data-ti-el="1" href="#ti-fx-chrysanthemum-ray" transform="rotate(183)" opacity=".78"/>
-        <use data-ti-el="1" href="#ti-fx-chrysanthemum-ray" transform="rotate(242)"/>
-        <use data-ti-el="1" href="#ti-fx-chrysanthemum-ray" transform="rotate(303)" opacity=".85"/>
-        <path d="M-3.5-27.6l.4-2.1m19.4 10.2 1.4-1.8m9.8 17.5 2-.2
-                 M14.8 21.4l1.1 1.7M-11 24.4l-.8 2.1m-14.7-13.6-2 .9M-26-10l-2-1.1"/>
-        <circle r="2.15" fill="url(#ti-fx-foil)" stroke="none"/>
-      </g>
+    <symbol id="ti-p1-silk-full-right" viewBox="0 0 240 60" preserveAspectRatio="none">
+      <ellipse cx="120" cy="34" rx="96" ry="22" fill="url(#ti-p1-grad-r-glow)"/>
+      <path d="M-2 31 C42 13, 92 52, 150 32 C188 19, 216 27, 242 38 C212 32, 184 30, 144 43 C90 61, 40 24, -2 38 Z" fill="url(#ti-p1-grad-r-s1)"/>
+      <path d="M4 45 C50 56, 102 20, 156 34 C190 43, 212 34, 238 25 C214 40, 186 51, 148 42 C96 29, 48 60, 4 49 Z" fill="url(#ti-p1-grad-r-s2)"/>
+      <path d="M4 33 C48 15, 96 50, 150 32 C188 21, 214 29, 236 38" fill="none" stroke="url(#ti-p1-grad-r-gold)" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M18 44 C60 53, 106 23, 158 35 C190 43, 212 35, 230 29" fill="none" stroke="url(#ti-p1-grad-r-gold)" stroke-width=".65" stroke-linecap="round" opacity=".76"/>
+      <circle cx="126" cy="23" r="1.35" fill="#CFA052" opacity=".66"/>
     </symbol>
 
-    <symbol id="ti-fx-ribbon" viewBox="0 0 132 34">
-      <path d="M2 27C20 30 36 28 49 21S74 5 87 6c13 1 11 13-2 15
-               c-8 1-15-2-17-5 15 8 26 3 25-3C89 0 62 22 49 25 32 31 16 32 2 27Z"
-            fill="url(#ti-fx-foil)" opacity=".26"/>
-      <path d="M3 27c19 2 32 0 46-6C63 15 73 5 85 6c10 1 14 7 9 12
-               -4 4-12 4-17 2m21-8c12-3 19-1 27 3"
-            fill="none" stroke="url(#ti-fx-foil)" stroke-width="1.2" stroke-linecap="round"/>
-      <circle cx="110" cy="14" r="1.2" fill="#C98328"/>
-      <circle cx="118" cy="8" r="1" fill="#C84560"/>
+    <symbol id="ti-p1-silk-compact-left" viewBox="0 0 120 40" preserveAspectRatio="none">
+      <ellipse cx="60" cy="22" rx="52" ry="15" fill="url(#ti-p1-grad-cl-glow)"/>
+      <path d="M0 30 C26 14, 54 31, 86 18 C102 12, 112 15, 120 21 C106 18, 94 20, 82 26 C52 38, 24 23, 0 34 Z" fill="url(#ti-p1-grad-cl-s1)"/>
+      <path d="M4 30 C28 16, 56 30, 86 19 C102 13, 112 16, 118 21" fill="none" stroke="url(#ti-p1-grad-cl-gold)" stroke-width="1.1" stroke-linecap="round"/>
     </symbol>
 
-    <symbol id="ti-fx-swallow" viewBox="0 0 30 16">
-      <path d="M1 3c5-1 9 .4 13.3 4.4C18.4 3.1 22.6 1 29 1.1
-               c-3.8 2-5 4.1-8.9 6.9 1.8-.5 2.3-.1 3.1.6-2.1-.1-3.3 1.1-5.1 1.8
-               l-2 4.5-.9-3.2-4.5 2 2.9-4c-4.8.1-7.3-4.9-12.6-6.6Z" fill="currentColor"/>
+    <symbol id="ti-p1-silk-compact-right" viewBox="0 0 120 40" preserveAspectRatio="none">
+      <ellipse cx="60" cy="22" rx="52" ry="15" fill="url(#ti-p1-grad-cr-glow)"/>
+      <path d="M0 20 C28 10, 58 32, 90 19 C104 13, 112 16, 120 23 C106 20, 96 22, 84 27 C54 38, 26 18, 0 25 Z" fill="url(#ti-p1-grad-cr-s1)"/>
+      <path d="M4 21 C30 12, 60 31, 90 19 C104 14, 112 17, 118 22" fill="none" stroke="url(#ti-p1-grad-cr-gold)" stroke-width=".95" stroke-linecap="round"/>
     </symbol>
   </defs>
   `;
@@ -448,9 +517,11 @@
   const DECORATION = '[data-ti-el="1"]';
   const BLOSSOM_HOST = 'data-ti-blossom-host';
   const HEADER_SELECTOR = '#mainAppHeader, #personalWorkspacePageView [data-pw-part="header"]';
-  const ART_PROPERTIES = ['--ti-art-left', '--ti-art-width', '--ti-art-height', '--ti-art-scale', '--ti-scene-left', '--ti-strip-scale', '--ti-glow-x'];
-  const HEADER_FULL_WIDTH = 462;
+  const ART_PROPERTIES = ['--ti-art-left', '--ti-art-width', '--ti-art-height', '--ti-art-scale', '--ti-scene-left', '--ti-strip-scale', '--ti-glow-x', '--ti-full-actual', '--ti-scene-actual'];
+  const HEADER_FULL_WIDTH = 478;
+  const HEADER_FULL_MIN = 462;
   const HEADER_SCENE_WIDTH = 140;
+  const HEADER_SCENE_MIN = 124;
   const PA3C_ART_URL = (() => {
     try {
       const base = doc?.currentScript?.src;
@@ -806,7 +877,29 @@
     };
   }
 
-  function measureHeaderArt(header, { leftBlock, rightBlock }) {
+  function measureLeftVisualRight(leftBlock, fallbackRight) {
+    if (!leftBlock || typeof doc.createRange !== 'function') return fallbackRight;
+    const candidates = leftBlock.querySelectorAll('h3, [data-pw-part="scope-badge"], #pwSyncCloudBadge, [data-pw-part="user-meta"]');
+    if (!candidates.length) return fallbackRight;
+    let maxRight = 0;
+    const range = doc.createRange();
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (!el || el.classList.contains('hidden')) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      if (el.matches('[data-pw-part="scope-badge"], #pwSyncCloudBadge')) {
+        maxRight = Math.max(maxRight, r.right);
+      } else {
+        range.selectNodeContents(el);
+        const tr = range.getBoundingClientRect();
+        maxRight = Math.max(maxRight, tr.width ? Math.min(tr.right, r.right) : r.right);
+      }
+    }
+    return maxRight > 0 ? Math.min(fallbackRight, maxRight) : fallbackRight;
+  }
+
+  function measureHeaderArt(header, { leftBlock, rightBlock, hostType }) {
     const bounds = header.getBoundingClientRect();
     const leftRect = leftBlock.getBoundingClientRect();
     const rightRect = rightBlock.getBoundingClientRect();
@@ -830,15 +923,27 @@
     const origin = bounds.left + borderLeft;
     const innerWidth = bounds.width - borderLeft - borderRight;
     const centerX = bounds.left + bounds.width / 2 - origin;
-    const minX = Math.max(0, leftRect.right - origin) + 16;
+    const leftEdge = hostType === 'notebook' ? measureLeftVisualRight(leftBlock, leftRect.right) : leftRect.right;
+    const minX = Math.max(0, leftEdge - origin) + 16;
     const maxX = Math.min(innerWidth, rightRect.left - origin) - 16;
     const fullWidth = parseFloat(css.getPropertyValue('--ti-h-full')) || HEADER_FULL_WIDTH;
     const sceneWidth = parseFloat(css.getPropertyValue('--ti-h-scene')) || HEADER_SCENE_WIDTH;
+    const slotWidth = maxX - minX;
+    const fullMinScale = 0.80;
 
     let mode = 'full';
-    let fit = fitHeaderStrip(minX, maxX, centerX, fullWidth, 0.80);
+    let actualFull = fullWidth;
+    let actualScene = sceneWidth;
+    let fit = fitHeaderStrip(minX, maxX, centerX, fullWidth, fullMinScale);
+    if (!fit && slotWidth >= HEADER_FULL_MIN * fullMinScale) {
+      actualFull = Math.min(fullWidth, slotWidth / fullMinScale);
+      actualScene = Math.max(HEADER_SCENE_MIN, Math.round(actualFull - (fullWidth - sceneWidth)));
+      fit = { left: minX, width: slotWidth, scale: fullMinScale };
+    }
     if (!fit) {
       mode = 'scene-only';
+      actualFull = fullWidth;
+      actualScene = sceneWidth;
       fit = fitHeaderStrip(minX, maxX, centerX, sceneWidth, 0.85);
     }
     if (!fit) return { mode: 'hidden' };
@@ -849,16 +954,20 @@
       mode,
       left: fit.left,
       scale: fit.scale,
+      actualFull: mode === 'full' ? actualFull : fullWidth,
+      actualScene: mode === 'full' ? actualScene : sceneWidth,
       glowX: fit.left + fit.width / 2,
       width: bounds.width,
-      leftLane: { start: minX, span: fit.left - 16 - minX },
-      rightLane: { start: rightStart, span: maxX - rightStart }
+      leftLane: { start: minX, span: Math.max(0, fit.left - 16 - minX) },
+      rightLane: { start: rightStart, span: Math.max(0, maxX - rightStart) }
     };
   }
 
   function applyHeaderArtMeasure(header, parts, m) {
     applyHeaderFxMeasure(parts, m);
-    const key = m.mode === 'hidden' ? 'hidden' : `${m.mode}|${m.left}|${m.scale}`;
+    const key = m.mode === 'hidden'
+      ? 'hidden'
+      : `${m.mode}|${m.left}|${m.scale}|${m.actualFull}|${m.actualScene}`;
     if (parts.lastKey === key) return;
     parts.lastKey = key;
 
@@ -872,6 +981,13 @@
     header.style.setProperty('--ti-scene-left', m.left + 'px');
     header.style.setProperty('--ti-strip-scale', String(m.scale));
     header.style.setProperty('--ti-glow-x', m.glowX + 'px');
+    if (m.mode === 'full') {
+      header.style.setProperty('--ti-full-actual', m.actualFull + 'px');
+      header.style.setProperty('--ti-scene-actual', m.actualScene + 'px');
+    } else {
+      header.style.removeProperty('--ti-full-actual');
+      header.style.removeProperty('--ti-scene-actual');
+    }
     parts.art.dataset.tiFit = m.mode;
     parts.lastHidden = false;
   }
@@ -887,89 +1003,171 @@
     return svg;
   }
 
-  const HEADER_FX_GOLD = '#A96922';
-  const HEADER_FX_VIEWBOX = {
-    chrysanthemum: '0 0 64 64',
-    ribbon: '0 0 132 34',
-    swallow: '0 0 30 16',
-    glint: '0 0 12 12'
+  // P1 petal config: [xPercent, yPercent, sizePx, rotateDeg, opacity]
+  // Uses existing #ti-petal-dao and #ti-petal-mai symbols (viewBox="0 0 18 18").
+  const P1_PETALS = {
+    left: {
+      solo: [[48, 36, 9, -24, 0.78]],
+      compact: [[34, 34, 9.5, -24, 0.84], [72, 62, 7.5, 32, 0.66]],
+      full: [[28, 32, 10.5, -26, 0.88], [62, 26, 8.5, 34, 0.74], [80, 66, 7.5, -40, 0.60]],
+      wide: [[24, 32, 11, -26, 0.90], [56, 24, 9, 34, 0.76], [78, 66, 8, -42, 0.62]]
+    },
+    right: {
+      solo: [[46, 38, 9, 22, 0.76]],
+      compact: [[32, 34, 9.5, 22, 0.84], [64, 60, 7.5, -28, 0.66]],
+      full: [[28, 34, 10.5, 22, 0.88], [62, 26, 8.5, -30, 0.74]],
+      wide: [[24, 34, 11, 22, 0.90], [54, 24, 9, -30, 0.76], [74, 62, 7.5, 36, 0.60]]
+    }
   };
 
-  // Symbol, x, y, width, height, ink, motion, phase.
-  const HEADER_FX_COMPACT = [
-    ['chrysanthemum', 0, 19, 35, 35, HEADER_FX_GOLD, 'bloom', -1.3]
-  ];
-  const HEADER_FX_LEFT = [
-    ['ribbon', 0, 37, 96, 26],
-    ['chrysanthemum', -14, 9, 49, 49, HEADER_FX_GOLD, 'bloom', -1.3],
-    ['swallow', 20, 22, 18, 10, '#1B7A5B'],
-    ['swallow', 34, 16, 14, 8],
-    ['glint', 30, 53, 8, 8, HEADER_FX_GOLD, 'twinkle', -2.8]
-  ];
-  const HEADER_FX_LEFT_GLINT = ['glint', -47, 21, 8, 8, '#C84560', 'twinkle', -3.3];
-  const HEADER_FX_RIGHT = [
-    ['ribbon', 0, 32, 79, 23],
-    ['chrysanthemum', -9, 10, 39, 39, '#C84560', 'bloom', -3.9],
-    ['swallow', 24, 36, 17, 9, '#1B7A5B'],
-    ['glint', 23, 16, 8, 8, HEADER_FX_GOLD, 'twinkle', -2.5]
-  ];
+  function buildP1LaneContent(side, variant, hostType) {
+    const isCompact = variant === 'compact' || variant === 'solo';
+    const symbolId = `ti-p1-silk-${isCompact ? 'compact' : 'full'}-${side}`;
+    const viewBox = isCompact ? '0 0 120 40' : '0 0 240 60';
 
-  function createHeaderFxMark([id, x, y, w, h, ink = HEADER_FX_GOLD, motion, phase]) {
-    const svg = createHeaderSvg('ti-fx-mark', 'ti-fx-' + id, HEADER_FX_VIEWBOX[id]);
-    svg.setAttribute('focusable', 'false');
-    svg.firstElementChild.setAttribute('width', '100%');
-    svg.firstElementChild.setAttribute('height', '100%');
-    svg.style.setProperty('--x', x + 'px');
-    svg.style.setProperty('--y', y + 'px');
-    svg.style.setProperty('--w', w + 'px');
-    svg.style.setProperty('--h', h + 'px');
-    svg.style.color = ink;
-    if (motion) {
-      svg.dataset.tiFxMotion = motion;
-      svg.style.setProperty('--phase', phase + 's');
-    }
-    return svg;
-  }
-
-  function applyHeaderFxLane(lane, { start, span }, headerWidth, fullMarks, extraGlint) {
-    let variant = 'none';
-    if (span >= 48) {
-      if (span < 84 || headerWidth < 1280) variant = 'compact';
-      else variant = extraGlint && span >= 118 ? 'wide' : 'full';
-
-      const left = start + 'px';
-      const width = span + 'px';
-      if (lane.style.getPropertyValue('--left') !== left) lane.style.setProperty('--left', left);
-      if (lane.style.getPropertyValue('--width') !== width) lane.style.setProperty('--width', width);
+    const silk = createHeaderSvg('ti-p1-silk', symbolId, viewBox, 'none');
+    silk.setAttribute('focusable', 'false');
+    silk.dataset.tiFxMotion = 'drift';
+    if (silk.firstElementChild) {
+      silk.firstElementChild.setAttribute('width', '100%');
+      silk.firstElementChild.setAttribute('height', '100%');
     }
 
-    const previous = lane.dataset.tiFxVariant;
-    if (variant === previous) return variant !== 'none';
-
-    if (variant === 'none') {
-      lane.replaceChildren();
-    } else if (previous === 'wide' && variant === 'full') {
-      lane.lastElementChild.remove();
-    } else {
-      if (previous !== 'full' || variant !== 'wide') {
-        const marks = variant === 'compact' ? HEADER_FX_COMPACT : fullMarks;
-        lane.replaceChildren(...marks.map(createHeaderFxMark));
+    const petalsWrap = createLayer('ti-p1-petals');
+    petalsWrap.dataset.tiFxMotion = 'float';
+    const petalSymbol = side === 'left' ? 'ti-petal-dao' : 'ti-petal-mai';
+    const specs = P1_PETALS[side][variant] || [];
+    const compressRightX = hostType === 'notebook' && side === 'right';
+    for (let i = 0; i < specs.length; i++) {
+      const [rawX, y, size, rot, opacity] = specs[i];
+      const x = compressRightX ? +(rawX * 0.88).toFixed(1) : rawX;
+      const petal = createHeaderSvg('ti-p1-petal', petalSymbol, '0 0 18 18', 'xMidYMid meet');
+      petal.setAttribute('focusable', 'false');
+      if (petal.firstElementChild) {
+        petal.firstElementChild.setAttribute('width', '18');
+        petal.firstElementChild.setAttribute('height', '18');
       }
-      if (variant === 'wide') lane.append(createHeaderFxMark(extraGlint));
+      petal.style.setProperty('--px', x + '%');
+      petal.style.setProperty('--py', y + '%');
+      petal.style.setProperty('--ps', size + 'px');
+      petal.style.setProperty('--pr', rot + 'deg');
+      petal.style.setProperty('--po', String(opacity));
+      petalsWrap.append(petal);
     }
 
-    lane.dataset.tiFxVariant = variant;
-    return variant !== 'none';
+    return [silk, petalsWrap];
   }
 
-  function applyHeaderFxMeasure({ festive, leftFx, rightFx }, m) {
-    let active = false;
-    if (m.mode !== 'hidden' && m.width > 1024) {
-      const left = applyHeaderFxLane(leftFx, m.leftLane, m.width, HEADER_FX_LEFT, HEADER_FX_LEFT_GLINT);
-      const right = applyHeaderFxLane(rightFx, m.rightLane, m.width, HEADER_FX_RIGHT);
-      active = left || right;
+  function applyP1Lane(lane, side, hostType, config) {
+    if (!config) {
+      if (lane.dataset.tiFxVariant !== 'none') {
+        lane.replaceChildren();
+        lane.dataset.tiFxVariant = 'none';
+      }
+      delete lane.dataset.tiFxSolo;
+      return false;
     }
-    festive.classList.toggle('ti-header-festive-bg--active', active);
+
+    const { left, width, height, variant, solo } = config;
+    const leftPx = Math.round(left) + 'px';
+    const widthPx = Math.round(width) + 'px';
+    const heightPx = Math.round(height) + 'px';
+    if (lane.style.getPropertyValue('--left') !== leftPx) lane.style.setProperty('--left', leftPx);
+    if (lane.style.getPropertyValue('--width') !== widthPx) lane.style.setProperty('--width', widthPx);
+    if (lane.style.getPropertyValue('--height') !== heightPx) lane.style.setProperty('--height', heightPx);
+
+    if (solo) lane.dataset.tiFxSolo = '1';
+    else delete lane.dataset.tiFxSolo;
+
+    const variantKey = `${variant}|${hostType}`;
+    if (lane.dataset.tiFxVariant !== variantKey) {
+      lane.replaceChildren(...buildP1LaneContent(side, variant, hostType));
+      lane.dataset.tiFxVariant = variantKey;
+    }
+    return true;
+  }
+
+  function classifyP1Variant(width) {
+    if (width < 120) return 'compact';
+    if (width < 200) return 'full';
+    return 'wide';
+  }
+
+  function computeP1Height(width, isSolo) {
+    const raw = Math.round(width * 0.20 + 16);
+    const maxH = isSolo ? 40 : 60;
+    return Math.min(maxH, Math.max(30, raw));
+  }
+
+  function applyHeaderFxMeasure({ festive, leftFx, rightFx, hostType }, m) {
+    if (m.mode === 'hidden' || m.width <= 1024) {
+      applyP1Lane(leftFx, 'left', hostType, null);
+      applyP1Lane(rightFx, 'right', hostType, null);
+      festive.classList.remove('ti-header-festive-bg--active');
+      return;
+    }
+
+    const isNotebook = hostType === 'notebook';
+    const lStart = m.leftLane.start + (isNotebook ? 6 : 0);
+    const lSpan = m.leftLane.span - (isNotebook ? 6 : 0);
+    const rStart = m.rightLane.start;
+    const rSpan = m.rightLane.span - (isNotebook ? 10 : 0);
+
+    const leftOk = lSpan >= 48;
+    const rightOk = rSpan >= 48;
+
+    let leftCfg = null;
+    let rightCfg = null;
+
+    if (leftOk && rightOk) {
+      let lW = Math.min(lSpan, 240);
+      let rW = Math.min(rSpan, 240);
+      if (lW > rW) {
+        lW = Math.min(lW, Math.max(112, Math.round(rW * 1.6)));
+      } else if (rW > lW) {
+        rW = Math.min(rW, Math.max(112, Math.round(lW * 1.6)));
+      }
+      const lX = (lStart + lSpan) - lW - Math.min(24, Math.floor((lSpan - lW) * 0.45));
+      const rX = rStart + Math.min(24, Math.floor((rSpan - rW) * 0.45));
+      leftCfg = {
+        left: lX,
+        width: lW,
+        height: computeP1Height(lW, false),
+        variant: classifyP1Variant(lW),
+        solo: false
+      };
+      rightCfg = {
+        left: rX,
+        width: rW,
+        height: computeP1Height(rW, false),
+        variant: classifyP1Variant(rW),
+        solo: false
+      };
+    } else if (leftOk) {
+      const lW = Math.min(lSpan, 104);
+      const lX = (lStart + lSpan) - lW - Math.min(18, Math.floor((lSpan - lW) * 0.45));
+      leftCfg = {
+        left: lX,
+        width: lW,
+        height: computeP1Height(lW, true),
+        variant: 'solo',
+        solo: true
+      };
+    } else if (rightOk) {
+      const rW = Math.min(rSpan, 104);
+      const rX = rStart + Math.min(18, Math.floor((rSpan - rW) * 0.45));
+      rightCfg = {
+        left: rX,
+        width: rW,
+        height: computeP1Height(rW, true),
+        variant: 'solo',
+        solo: true
+      };
+    }
+
+    const leftActive = applyP1Lane(leftFx, 'left', hostType, leftCfg);
+    const rightActive = applyP1Lane(rightFx, 'right', hostType, rightCfg);
+    festive.classList.toggle('ti-header-festive-bg--active', leftActive || rightActive);
   }
 
   function mountHeader(header, leftBlock, rightBlock, logo, hostType) {
@@ -987,7 +1185,7 @@
 
       const subline = createLayer('ti-tet-header-subline');
       const slogan = markDecoration(doc.createElement('span'));
-      slogan.textContent = 'MỞ LỐI TIÊN PHONG - KHƠI MẠCH SINH TÀI';
+      slogan.textContent = 'XUÂN MỚI AN KHANG – TIỀN PHONG VỮNG BƯỚC';
       const year = markDecoration(doc.createElement('time'));
       year.dateTime = '2027';
       year.textContent = '2027';
@@ -1002,6 +1200,7 @@
         const layer = createLayer('ti-header-festive-bg');
         for (let i = 0; i < 2; i++) {
           const lane = createLayer('ti-fx-lane');
+          lane.classList.add(i === 0 ? 'ti-fx-lane--left' : 'ti-fx-lane--right');
           lane.dataset.tiFxVariant = 'none';
           layer.append(lane);
         }
@@ -1010,8 +1209,10 @@
       if (festive.nextSibling !== art) art.before(festive);
 
       const [leftFx, rightFx] = festive.children;
+      leftFx.classList.add('ti-fx-lane--left');
+      rightFx.classList.add('ti-fx-lane--right');
       headers.set(header, {
-        art, leftBlock, rightBlock, festive, leftFx, rightFx,
+        art, leftBlock, rightBlock, festive, leftFx, rightFx, hostType,
         lastHidden: true, lastKey: ''
       });
       [header, leftBlock, rightBlock, ...rightBlock.children].forEach(element => geometryObserver?.observe(element, { box: 'border-box' }));
