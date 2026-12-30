@@ -2648,9 +2648,10 @@
 
     addDecoration(dashboard, 'ti-horizon--dashboard',
       () => createHorizon('ti-horizon--dashboard'));
-    // v460: giữ chân trang Sổ tay sạch thoáng — không gắn dải nền mờ .ti-horizon--notebook và không rải cánh hoa lên vùng cuộn công việc.
+    // v461: chỉ bỏ hình mờ cuối chân trang (.ti-horizon--notebook); giữ trọn hình nền Xuân Tinh Khôi và cánh hoa trong Sổ tay.
     notebookToolbar = null;
     notebookHorizon = null;
+    mountPetals(doc.getElementById('pwItemsScrollContainer'));
 
     if (!reducedMotion && typeof win.matchMedia === 'function') {
       reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)');
