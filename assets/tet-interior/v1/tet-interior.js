@@ -659,6 +659,7 @@
   let geometryObserver = null;
   let notebookHorizon = null;
   let notebookToolbar = null;
+  let notebookScroller = null;
   let lixiEnabled = true;
   let mobileLixiManuallyToggled = false;
   let lixiLayer = null;
@@ -1274,7 +1275,7 @@
     for (const [header, parts] of headers) {
       measurements.push([header, parts, measureHeaderArt(header, parts)]);
     }
-    const toolbarH = notebookToolbar && notebookHorizon
+    const toolbarH = notebookToolbar && notebookScroller
       ? Math.ceil(notebookToolbar.getBoundingClientRect().height)
       : 0;
 
@@ -1282,9 +1283,9 @@
       const [header, parts, m] = measurements[i];
       applyHeaderArtMeasure(header, parts, m);
     }
-    if (toolbarH > 0 && toolbarH !== lastNotebookHorizonOffset && notebookHorizon) {
+    if (toolbarH > 0 && toolbarH !== lastNotebookHorizonOffset && notebookScroller) {
       lastNotebookHorizonOffset = toolbarH;
-      notebookHorizon.style.setProperty('--ti-note-footer-height', toolbarH + 'px');
+      notebookScroller.style.setProperty('--ti-note-footer-height', toolbarH + 'px');
     }
   }
 
@@ -2648,10 +2649,13 @@
 
     addDecoration(dashboard, 'ti-horizon--dashboard',
       () => createHorizon('ti-horizon--dashboard'));
-    // v461: chỉ bỏ hình mờ cuối chân trang (.ti-horizon--notebook); giữ trọn hình nền Xuân Tinh Khôi và cánh hoa trong Sổ tay.
-    notebookToolbar = null;
-    notebookHorizon = null;
-    mountPetals(doc.getElementById('pwItemsScrollContainer'));
+    // v462: gắn dải bánh chưng + dải lụa + cành đào sắc nét cuối #pwItemsScrollContainer để không đè mờ sau các dòng công việc.
+    notebookScroller = doc.getElementById('pwItemsScrollContainer');
+    notebookToolbar = notebook?.querySelector(':scope > #pwBottomStickyToolbar') || null;
+    mountPetals(notebookScroller);
+    notebookHorizon = addDecoration(notebookScroller, 'ti-horizon--notebook',
+      () => createHorizon('ti-horizon--notebook'));
+    if (notebookToolbar) geometryObserver?.observe(notebookToolbar);
 
     if (!reducedMotion && typeof win.matchMedia === 'function') {
       reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)');
@@ -2710,6 +2714,8 @@
     for (const animation of petalAnimations) animation.cancel();
     petalAnimations.length = 0;
     envelopePool.length = 0;
+    notebookScroller?.style.removeProperty('--ti-note-footer-height');
+    notebookScroller = null;
     notebookHorizon = null;
     notebookToolbar = null;
     lixiLayer = null;
