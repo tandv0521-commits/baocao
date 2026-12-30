@@ -8,6 +8,28 @@
   const TI_SVG_DEFS = `
   <defs>
     <!-- Banh chung, li xi, mai, dao, and the lantern from the approved T1-B design. -->
+    <!-- v457: Crystal morning dewdrop (Suong mai Xuan Tinh Khoi) -->
+    <radialGradient id="ti-dew-glass" cx="32%" cy="23%" r="81%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity=".94"/>
+      <stop offset="32%" stop-color="#F2FFFF" stop-opacity=".44"/>
+      <stop offset="68%" stop-color="#B9EBDD" stop-opacity=".16"/>
+      <stop offset="100%" stop-color="#55B79E" stop-opacity=".42"/>
+    </radialGradient>
+    <linearGradient id="ti-dew-edge" x1="0" y1="0" x2=".75" y2="1">
+      <stop stop-color="#FFFFFF" stop-opacity=".95"/>
+      <stop offset=".55" stop-color="#E8FFFA" stop-opacity=".26"/>
+      <stop offset="1" stop-color="#469D87" stop-opacity=".54"/>
+    </linearGradient>
+    <symbol id="ti-dew" viewBox="0 0 16 16">
+      <ellipse cx="8.6" cy="13.2" rx="5.1" ry="1.35" fill="#176B58" opacity=".12"/>
+      <path d="M8 1.8C5 1.8 2 5.8 2 9a6 5.3 0 0 0 12 0C14 5.8 11 1.8 8 1.8Z" fill="url(#ti-dew-glass)" stroke="url(#ti-dew-edge)" stroke-width=".65"/>
+      <ellipse cx="5.8" cy="5.5" rx="1.65" ry=".88" transform="rotate(-36 5.8 5.5)" fill="#FFFFFF" opacity=".94"/>
+      <path d="M6 12.4Q10 13.9 12 10.3" fill="none" stroke="#FFFFFF" stroke-width=".65" stroke-linecap="round" opacity=".72"/>
+    </symbol>
+    <symbol id="ti-dew-spark" viewBox="0 0 16 16">
+      <path d="M8 0Q8.35 7.35 14 8Q8.35 8.65 8 16Q7.65 8.65 2 8Q7.65 7.35 8 0Z" fill="#FFFFFF" opacity=".92"/>
+      <circle cx="8" cy="8" r=".8" fill="#FFF8D9"/>
+    </symbol>
 
     <linearGradient id="ti-leaf-top" gradientUnits="userSpaceOnUse" x1="43" y1="20" x2="144" y2="76">
       <stop stop-color="#91ab55"/><stop offset=".42" stop-color="#548948"/><stop offset="1" stop-color="#176051"/>
@@ -45,6 +67,11 @@
         <path d="M94 46Q99 41 106 42Q113 44 117 40M95 46Q101 48 104 53" fill="none" stroke="url(#ti-rattan)" stroke-width="2.7" stroke-linecap="round"/>
         <path d="M95 45 98 47" stroke="#fff4c1" stroke-width="2" stroke-linecap="round"/>
       </g>
+      <g pointer-events="none" aria-hidden="true">
+        <use href="#ti-dew" x="52" y="34" width="11" height="11" opacity=".84"/>
+        <use href="#ti-dew-spark" x="50" y="32" width="7" height="7" opacity=".52"/>
+        <use href="#ti-dew" x="121" y="47" width="7.5" height="7.5" opacity=".66"/>
+      </g>
     </symbol>
     <linearGradient id="ti-envelope-paper" gradientUnits="userSpaceOnUse" x1="3" y1="3" x2="89" y2="123">
       <stop stop-color="#f56760"/><stop offset=".34" stop-color="#cc363f"/><stop offset=".72" stop-color="#ab2434"/><stop offset="1" stop-color="#781e2c"/>
@@ -75,10 +102,10 @@
       <circle cx="12" cy="14" r="1.2" fill="#9e222b"/>
     </symbol>
     <radialGradient id="ti-mai-petal" cx=".48" cy=".18" r=".9">
-      <stop stop-color="#fff3af"/><stop offset=".46" stop-color="#ffdc66"/><stop offset=".78" stop-color="#f3ab29"/><stop offset="1" stop-color="#d17819"/>
+      <stop stop-color="#FFF9C7"/><stop offset=".48" stop-color="#FFDC59"/><stop offset=".84" stop-color="#FFBB1C"/><stop offset="1" stop-color="#E08F0C"/>
     </radialGradient>
     <radialGradient id="ti-dao-petal" cx=".46" cy=".15" r=".88">
-      <stop stop-color="#fff4ed"/><stop offset=".5" stop-color="#f6b3bc"/><stop offset=".8" stop-color="#e67c94"/><stop offset="1" stop-color="#c44667"/>
+      <stop stop-color="#FFF5F8"/><stop offset=".48" stop-color="#FFB8C9"/><stop offset=".82" stop-color="#FF6E8E"/><stop offset="1" stop-color="#DA3B62"/>
     </radialGradient>
     <radialGradient id="ti-flower-core"><stop stop-color="#aa3924"/><stop offset=".61" stop-color="#d9602e"/><stop offset="1" stop-color="#f6a238"/></radialGradient>
     <symbol id="ti-petal-definition" overflow="visible"><g>
@@ -140,6 +167,7 @@
       <use href="#ti-bud" transform="translate(17 17) rotate(73) scale(.45)"/>
       <use href="#ti-mai" transform="translate(10 6) rotate(17) scale(.26)"/>
       <use href="#ti-mai" transform="translate(20 8.4) rotate(-11) scale(.12)"/>
+      <use href="#ti-dew" x="10.0" y="9.6" width="3.6" height="3.6" opacity=".74" aria-hidden="true"/>
     </symbol>
     <radialGradient id="ti-lantern-silk" cx=".36" cy=".29" r=".72">
       <stop stop-color="#ff9568"/><stop offset=".52" stop-color="#e04d4b"/><stop offset="1" stop-color="#991e35"/>
@@ -158,8 +186,8 @@
 
     <symbol id="ti-falling-mai" overflow="visible"><g><path d="M0 0C-5-7-1-16 6-17C12-14 10-5 0 0Z" fill="url(#ti-mai-petal)"/><path d="M0 0Q4-7 5-13" fill="none" stroke="#fff7cb" stroke-width=".65"/></g></symbol>
     <symbol id="ti-falling-dao" overflow="visible"><g><path d="M0 0C-9-3-10-11-7-14Q-4-16-1-13Q3-16 5-13C8-8 4-3 0 0Z" fill="url(#ti-dao-petal)"/><path d="M0 0-2-9" fill="none" stroke="#fff8f0" stroke-width=".65"/></g></symbol>
-    <radialGradient id="ti-bokeh-warm"><stop stop-color="#8FCFBA" stop-opacity=".16"/><stop offset="1" stop-color="#C5EBDB" stop-opacity="0"/></radialGradient>
-    <radialGradient id="ti-bokeh-pink"><stop stop-color="#EFA6B4" stop-opacity=".16"/><stop offset="1" stop-color="#F9D3DC" stop-opacity="0"/></radialGradient>
+    <radialGradient id="ti-bokeh-warm"><stop stop-color="#9DEED1" stop-opacity=".11"/><stop offset="1" stop-color="#D5F9EC" stop-opacity="0"/></radialGradient>
+    <radialGradient id="ti-bokeh-pink"><stop stop-color="#FFB5C7" stop-opacity=".09"/><stop offset="1" stop-color="#FFE2EA" stop-opacity="0"/></radialGradient>
     <linearGradient id="ti-tet-ink-b" x1="0" y1="0" x2="1" y2=".16">
       <stop stop-color="#8F2629"/>
       <stop offset=".48" stop-color="#B65423"/>
@@ -246,6 +274,12 @@
       <use href="#ti-cake" x="45" y="23" width="38" height="31.67" transform="rotate(-5 64 39)"/>
       <use href="#ti-cake" x="66" y="20" width="46" height="38.33"/>
       <use href="#ti-mai" transform="translate(55 48) rotate(-22) scale(.19)"/>
+      <g pointer-events="none" aria-hidden="true">
+        <use href="#ti-dew" x="109" y="23.5" width="4.4" height="4.4" opacity=".80"/>
+        <use href="#ti-dew-spark" x="108" y="22.5" width="3.2" height="3.2" opacity=".52"/>
+        <use href="#ti-dew" x="141" y="10.5" width="3.4" height="3.4" opacity=".70"/>
+        <use href="#ti-dew" x="96" y="15.5" width="3.2" height="3.2" opacity=".65"/>
+      </g>
     </symbol>
 
     <symbol id="ti-petal-field" viewBox="0 0 1344 600" preserveAspectRatio="none">
@@ -266,10 +300,10 @@
     </symbol>
 
         <linearGradient id="ti-horizon-b-silk" gradientUnits="userSpaceOnUse" x1="0" y1="95" x2="1344" y2="126">
-          <stop stop-color="#EFA6B4" stop-opacity=".44"/>
-          <stop offset=".44" stop-color="#FFFBFC" stop-opacity=".78"/>
+          <stop stop-color="#FFC5D3" stop-opacity=".34"/>
+          <stop offset=".44" stop-color="#FFFFFF" stop-opacity=".78"/>
           <stop offset=".56" stop-color="#FAFFFD" stop-opacity=".78"/>
-          <stop offset="1" stop-color="#8FCFBA" stop-opacity=".48"/>
+          <stop offset="1" stop-color="#7CE2C2" stop-opacity=".38"/>
         </linearGradient>
         <linearGradient id="ti-horizon-b-weft" gradientUnits="userSpaceOnUse" x1="0" y1="98" x2="1344" y2="122">
           <stop stop-color="#D58195" stop-opacity=".38"/>
@@ -283,9 +317,9 @@
           <stop offset="1" stop-color="#7E4944"/>
         </linearGradient>
         <radialGradient id="ti-horizon-b-petal" cx=".51" cy=".19" r=".92">
-          <stop stop-color="#FFF9F0"/>
-          <stop offset=".54" stop-color="#F8CCD0"/>
-          <stop offset="1" stop-color="#E991A3"/>
+          <stop stop-color="#FFFBF8"/>
+          <stop offset=".52" stop-color="#FFD1DC"/>
+          <stop offset="1" stop-color="#F57D9A"/>
         </radialGradient>
         <symbol id="ti-horizon-b-blossom" overflow="visible"><g>
           <use href="#ti-flower-five" fill="url(#ti-horizon-b-petal)"/>
@@ -298,7 +332,7 @@
           <use href="#ti-mai" transform="translate(13 33) rotate(-14) scale(.22)"/>
           <use href="#ti-calligraphy" x="25" y="19.44" width="225" height="26.122"/>
           <use href="#ti-seal" x="254" y="19.5" width="25" height="25"/>
-          <text x="266.5" y="56" text-anchor="middle" fill="#7e4735" font-family="Cambria, 'Times New Roman', serif" font-size="8.4" letter-spacing=".42">Xuân 2027</text>
+          <text x="266.5" y="56" text-anchor="middle" fill="#475F65" font-family="Cambria, 'Times New Roman', serif" font-size="8.4" letter-spacing=".42">Xuân 2027</text>
           <use href="#ti-header-vignette" x="286" y="4.57" width="145" height="56.863"/>
       </g>
     </symbol>
@@ -312,6 +346,7 @@
         <use href="#ti-falling-dao" transform="translate(517 100) rotate(-68) scale(.38)"/>
         <use href="#ti-falling-mai" transform="translate(752 112) rotate(75) scale(.32)"/>
       </g>
+      <use href="#ti-dew" x="398" y="107" width="5.5" height="5.5" opacity=".48" aria-hidden="true"/>
     </symbol>
 
     <symbol id="ti-horizon-left" viewBox="0 0 190 85">
@@ -328,6 +363,8 @@
           <use href="#ti-envelope" x="79" y="74" width="33" height="46" transform="rotate(24 95.5 97)"/>
           <use href="#ti-cake" x="14" y="69" width="82" height="68" transform="rotate(-5 55 103)"/>
           <use href="#ti-cake" x="64" y="87" width="63" height="52"/>
+          <use href="#ti-dew" x="148" y="70" width="5.5" height="5.5" opacity=".76" aria-hidden="true"/>
+          <use href="#ti-dew" x="116" y="70" width="4.2" height="4.2" opacity=".64" aria-hidden="true"/>
         </g>
       </g>
     </symbol>
@@ -365,6 +402,11 @@
             <use href="#ti-falling-dao" transform="translate(1181 110) rotate(65) scale(.33)"/>
             <use href="#ti-falling-dao" transform="translate(1326 104) rotate(58) scale(.36)"/>
           </g>
+          <g pointer-events="none" aria-hidden="true">
+            <use href="#ti-dew" x="1272" y="83" width="6.2" height="6.2" opacity=".78"/>
+            <use href="#ti-dew-spark" x="1270.5" y="81.5" width="4.2" height="4.2" opacity=".52"/>
+            <use href="#ti-dew" x="1142" y="82.5" width="4.4" height="4.4" opacity=".66"/>
+          </g>
         </g>
       </g>
     </symbol>
@@ -388,6 +430,8 @@
       <use href="#ti-cake" x="258" y="67" width="42" height="35"/>
       <use href="#ti-falling-mai" transform="translate(112 58) rotate(38) scale(.3)" opacity=".7"/>
       <use href="#ti-falling-dao" transform="translate(309 76) rotate(49) scale(.38)" opacity=".65"/>
+      <use href="#ti-dew" x="92" y="34" width="6" height="6" opacity=".72" aria-hidden="true"/>
+      <use href="#ti-dew" x="286" y="29" width="4.8" height="4.8" opacity=".66" aria-hidden="true"/>
     </symbol>
 
     <symbol id="ti-corner-r4a" viewBox="0 0 32 32">
@@ -395,54 +439,54 @@
       <use href="#ti-dao" transform="translate(17 13) rotate(-14) scale(.30)"/>
       <use href="#ti-mai" transform="translate(25 8) scale(.15)"/>
       <use href="#ti-bud" transform="translate(9 22) rotate(34) scale(.52)"/>
-      <circle cx="25" cy="20" r="1" fill="var(--ti-corner-glint, #EBB275)"/>
+      <use href="#ti-dew" x="18.2" y="16.2" width="4.0" height="4.0" opacity=".70" aria-hidden="true"/>
     </symbol>
 
     <!-- P1: Dai lua xuan giao hoa (v453) -->
     <radialGradient id="ti-p1-grad-l-glow" gradientUnits="userSpaceOnUse" cx="114" cy="34" r="98">
-      <stop offset="0" stop-color="#F8C8D4" stop-opacity=".28"/>
-      <stop offset="1" stop-color="#F8C8D4" stop-opacity="0"/>
+      <stop offset="0" stop-color="#FFD6E0" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#FFD6E0" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="ti-p1-grad-l-s1" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="240" y2="0">
-      <stop offset="0" stop-color="#EFA6B4" stop-opacity="0"/>
-      <stop offset=".24" stop-color="#F2B1BF" stop-opacity=".38"/>
-      <stop offset=".68" stop-color="#F9D3DC" stop-opacity=".30"/>
-      <stop offset="1" stop-color="#FDE8EE" stop-opacity="0"/>
+      <stop offset="0" stop-color="#FFB8C9" stop-opacity="0"/>
+      <stop offset=".24" stop-color="#FFC2D1" stop-opacity=".32"/>
+      <stop offset=".68" stop-color="#FFE6EC" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#FFF2F5" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="ti-p1-grad-l-s2" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="240" y2="0">
-      <stop offset="0" stop-color="#E38FA3" stop-opacity="0"/>
-      <stop offset=".30" stop-color="#EFA6B4" stop-opacity=".26"/>
-      <stop offset=".75" stop-color="#F6C8D3" stop-opacity=".20"/>
-      <stop offset="1" stop-color="#F9D3DC" stop-opacity="0"/>
+      <stop offset="0" stop-color="#FF9FB6" stop-opacity="0"/>
+      <stop offset=".30" stop-color="#FFB8C9" stop-opacity=".22"/>
+      <stop offset=".75" stop-color="#FFDCE5" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#FFEAF0" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="ti-p1-grad-l-gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="240" y2="0">
-      <stop offset="0" stop-color="#DDB878" stop-opacity="0"/>
-      <stop offset=".32" stop-color="#D4A45B" stop-opacity=".68"/>
-      <stop offset=".72" stop-color="#E5C58A" stop-opacity=".50"/>
-      <stop offset="1" stop-color="#DDB878" stop-opacity="0"/>
+      <stop offset="0" stop-color="#E8B84B" stop-opacity="0"/>
+      <stop offset=".32" stop-color="#E8B84B" stop-opacity=".62"/>
+      <stop offset=".72" stop-color="#F3CF76" stop-opacity=".46"/>
+      <stop offset="1" stop-color="#E8B84B" stop-opacity="0"/>
     </linearGradient>
 
     <radialGradient id="ti-p1-grad-r-glow" gradientUnits="userSpaceOnUse" cx="120" cy="34" r="96">
-      <stop offset="0" stop-color="#B4E4D3" stop-opacity=".28"/>
-      <stop offset="1" stop-color="#B4E4D3" stop-opacity="0"/>
+      <stop offset="0" stop-color="#B9F2DF" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#B9F2DF" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="ti-p1-grad-r-s1" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="240" y2="0">
-      <stop offset="0" stop-color="#C5EBDB" stop-opacity="0"/>
-      <stop offset=".25" stop-color="#8FCFBA" stop-opacity=".38"/>
-      <stop offset=".75" stop-color="#B9E6D6" stop-opacity=".32"/>
-      <stop offset="1" stop-color="#8FCFBA" stop-opacity="0"/>
+      <stop offset="0" stop-color="#D6F8EC" stop-opacity="0"/>
+      <stop offset=".25" stop-color="#7ADDC0" stop-opacity=".32"/>
+      <stop offset=".75" stop-color="#B9F2DF" stop-opacity=".26"/>
+      <stop offset="1" stop-color="#7ADDC0" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="ti-p1-grad-r-s2" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="240" y2="0">
-      <stop offset="0" stop-color="#DDB878" stop-opacity="0"/>
-      <stop offset=".32" stop-color="#E6C991" stop-opacity=".26"/>
-      <stop offset=".76" stop-color="#A7DCC9" stop-opacity=".24"/>
-      <stop offset="1" stop-color="#A7DCC9" stop-opacity="0"/>
+      <stop offset="0" stop-color="#F3CF76" stop-opacity="0"/>
+      <stop offset=".32" stop-color="#F5DC9B" stop-opacity=".20"/>
+      <stop offset=".76" stop-color="#A1EAD2" stop-opacity=".20"/>
+      <stop offset="1" stop-color="#A1EAD2" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="ti-p1-grad-r-gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="240" y2="0">
-      <stop offset="0" stop-color="#DDB878" stop-opacity="0"/>
-      <stop offset=".24" stop-color="#CFA052" stop-opacity=".64"/>
-      <stop offset=".76" stop-color="#E2C080" stop-opacity=".48"/>
-      <stop offset="1" stop-color="#DDB878" stop-opacity="0"/>
+      <stop offset="0" stop-color="#E8B84B" stop-opacity="0"/>
+      <stop offset=".24" stop-color="#E8B84B" stop-opacity=".58"/>
+      <stop offset=".76" stop-color="#F3CF76" stop-opacity=".44"/>
+      <stop offset="1" stop-color="#E8B84B" stop-opacity="0"/>
     </linearGradient>
 
     <radialGradient id="ti-p1-grad-cl-glow" gradientUnits="userSpaceOnUse" cx="60" cy="22" r="52">
@@ -485,8 +529,8 @@
       <path d="M-2 39 C44 57, 88 16, 140 34 C180 48, 206 34, 242 21 C206 42, 176 55, 136 42 C86 25, 40 62, -2 44 Z" fill="url(#ti-p1-grad-l-s2)"/>
       <path d="M4 48 C44 21, 82 47, 131 28 C173 12, 204 24, 236 35" fill="none" stroke="url(#ti-p1-grad-l-gold)" stroke-width="1.15" stroke-linecap="round"/>
       <path d="M20 41 C58 54, 100 21, 148 36 C182 46, 208 35, 230 26" fill="none" stroke="url(#ti-p1-grad-l-gold)" stroke-width=".65" stroke-linecap="round" opacity=".78"/>
-      <circle cx="107" cy="21" r="1.35" fill="#DDB878" opacity=".68"/>
-      <circle cx="163" cy="32" r="1.05" fill="#EFA6B4" opacity=".65"/>
+      <use href="#ti-dew" x="104.5" y="18.5" width="5.2" height="5.2" opacity=".62" aria-hidden="true"/>
+      <use href="#ti-dew-spark" x="160.5" y="29.5" width="4.2" height="4.2" opacity=".50" aria-hidden="true"/>
     </symbol>
 
     <symbol id="ti-p1-silk-full-right" viewBox="0 0 240 60" preserveAspectRatio="none">
@@ -495,13 +539,14 @@
       <path d="M4 45 C50 56, 102 20, 156 34 C190 43, 212 34, 238 25 C214 40, 186 51, 148 42 C96 29, 48 60, 4 49 Z" fill="url(#ti-p1-grad-r-s2)"/>
       <path d="M4 33 C48 15, 96 50, 150 32 C188 21, 214 29, 236 38" fill="none" stroke="url(#ti-p1-grad-r-gold)" stroke-width="1.15" stroke-linecap="round"/>
       <path d="M18 44 C60 53, 106 23, 158 35 C190 43, 212 35, 230 29" fill="none" stroke="url(#ti-p1-grad-r-gold)" stroke-width=".65" stroke-linecap="round" opacity=".76"/>
-      <circle cx="126" cy="23" r="1.35" fill="#CFA052" opacity=".66"/>
+      <use href="#ti-dew" x="123.5" y="20.5" width="5.2" height="5.2" opacity=".62" aria-hidden="true"/>
     </symbol>
 
     <symbol id="ti-p1-silk-compact-left" viewBox="0 0 120 40" preserveAspectRatio="none">
       <ellipse cx="60" cy="22" rx="52" ry="15" fill="url(#ti-p1-grad-cl-glow)"/>
       <path d="M0 30 C26 14, 54 31, 86 18 C102 12, 112 15, 120 21 C106 18, 94 20, 82 26 C52 38, 24 23, 0 34 Z" fill="url(#ti-p1-grad-cl-s1)"/>
       <path d="M4 30 C28 16, 56 30, 86 19 C102 13, 112 16, 118 21" fill="none" stroke="url(#ti-p1-grad-cl-gold)" stroke-width="1.1" stroke-linecap="round"/>
+      <use href="#ti-dew" x="54" y="17" width="3.6" height="3.6" opacity=".48" aria-hidden="true"/>
     </symbol>
 
     <symbol id="ti-p1-silk-compact-right" viewBox="0 0 120 40" preserveAspectRatio="none">
