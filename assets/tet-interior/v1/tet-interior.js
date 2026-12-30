@@ -2601,7 +2601,7 @@
       syncMusicControls();
     }
 
-    addDecoration(doc.getElementById('mainWorkspaceView'), 'ti-horizon',
+    addDecoration(dashboard, 'ti-horizon--dashboard',
       () => createHorizon('ti-horizon--dashboard'));
     notebookToolbar = notebook?.querySelector(':scope > #pwBottomStickyToolbar') || null;
     notebookHorizon = addDecoration(notebook, 'ti-horizon',
