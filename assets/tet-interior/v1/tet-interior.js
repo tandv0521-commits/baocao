@@ -439,28 +439,57 @@
       <use href="#ti-dew" x="286" y="29" width="4.8" height="4.8" opacity=".66" aria-hidden="true"/>
     </symbol>
 
-    <!-- Gấm Đỏ: hồi văn ôm góc bo, mai năm cánh ở đầu bảng. -->
-    <symbol id="ti-brocade-top" viewBox="0 0 96 26">
-      <g fill="none" stroke-linejoin="miter" stroke-linecap="square">
-        <path stroke="var(--ti-brocade-red)" stroke-width="2"
-          d="M1.5 24.5V21A19.5 19.5 0 0 1 21 1.5H41V10H32.5V5.5H36.5 M32.5 14.5H45V5.5H55V11H85"/>
-        <path stroke="var(--ti-brocade-gold)" stroke-width="1.45"
-          d="M45 1.5H59V7H85 M5.5 24.5V15.5H12V23H9V19.5"/>
-      </g>
-      <g transform="translate(22 13.5)">
-        <path fill="var(--ti-brocade-red)" stroke="var(--ti-brocade-gold)" stroke-width="1.1"
-          d="M-2.7-3.72C-2.8-8.4 2.8-8.4 2.7-3.72C7.2-5.3 9-.1 4.4 1.43C7.3 5.2 2.8 8.5 0 4.6C-2.8 8.5-7.3 5.2-4.4 1.43C-9-.1-7.2-5.3-2.7-3.72Z"/>
-        <path d="M0-3.6V0L3.4-1.1M2.1 2.9 0 0-2.1 2.9M0 0-3.4-1.1" stroke="#FFD478" stroke-linecap="round" fill="none"/>
-        <circle r="1.55" fill="#FFF0A6"/>
-      </g>
-      <path fill="var(--ti-brocade-gold)" fill-rule="evenodd" d="M86.5 9 90.5 5 94.5 9 90.5 13Z M89 9 90.5 10.5 92 9 90.5 7.5Z"/>
+    <!-- PA2 (v472): Đường chỉ lụa vàng–đỏ ôm sát góc bo + hạt trám kim sắc mảnh. -->
+    <linearGradient id="ti-silk-15-outer" gradientUnits="userSpaceOnUse" x1="8" y1="2" x2="62" y2="15">
+      <stop offset="0%" stop-color="#D89216" stop-opacity=".18"/>
+      <stop offset="28%" stop-color="#D89216" stop-opacity=".88"/>
+      <stop offset="72%" stop-color="#C61E2D" stop-opacity=".88"/>
+      <stop offset="100%" stop-color="#C61E2D" stop-opacity=".22"/>
+    </linearGradient>
+    <linearGradient id="ti-silk-15-inner" gradientUnits="userSpaceOnUse" x1="17" y1="4.4" x2="60" y2="14.5">
+      <stop offset="0%" stop-color="#D89216" stop-opacity="0"/>
+      <stop offset="44%" stop-color="#E8B955" stop-opacity=".66"/>
+      <stop offset="100%" stop-color="#C61E2D" stop-opacity=".32"/>
+    </linearGradient>
+    <linearGradient id="ti-silk-24-outer" gradientUnits="userSpaceOnUse" x1="2.5" y1="22" x2="76" y2="2.5">
+      <stop offset="0%" stop-color="#C61E2D" stop-opacity=".20"/>
+      <stop offset="30%" stop-color="#C61E2D" stop-opacity=".88"/>
+      <stop offset="70%" stop-color="#D89216" stop-opacity=".88"/>
+      <stop offset="100%" stop-color="#D89216" stop-opacity=".22"/>
+    </linearGradient>
+    <linearGradient id="ti-silk-24-inner" gradientUnits="userSpaceOnUse" x1="5.1" y1="22" x2="66" y2="5.1">
+      <stop offset="0%" stop-color="#C61E2D" stop-opacity=".28"/>
+      <stop offset="56%" stop-color="#E8B955" stop-opacity=".65"/>
+      <stop offset="100%" stop-color="#D89216" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ti-silk-24b-outer" gradientUnits="userSpaceOnUse" x1="2.5" y1="22" x2="56" y2="2.5">
+      <stop offset="0%" stop-color="#C61E2D" stop-opacity=".18"/>
+      <stop offset="34%" stop-color="#C61E2D" stop-opacity=".82"/>
+      <stop offset="74%" stop-color="#D89216" stop-opacity=".82"/>
+      <stop offset="100%" stop-color="#D89216" stop-opacity=".20"/>
+    </linearGradient>
+    <linearGradient id="ti-silk-24b-inner" gradientUnits="userSpaceOnUse" x1="5.1" y1="22" x2="47" y2="5.1">
+      <stop offset="0%" stop-color="#C61E2D" stop-opacity=".24"/>
+      <stop offset="58%" stop-color="#E8B955" stop-opacity=".58"/>
+      <stop offset="100%" stop-color="#D89216" stop-opacity="0"/>
+    </linearGradient>
+    <symbol id="ti-silk-corner-15" viewBox="0 0 64 16">
+      <path d="M9.5 1.8H50A12.2 12.2 0 0 1 62.2 14V15.2" fill="none" stroke="url(#ti-silk-15-outer)" stroke-width="1.45" stroke-linecap="round"/>
+      <path d="M18 4.4H50A9.6 9.6 0 0 1 59.6 14V15" fill="none" stroke="url(#ti-silk-15-inner)" stroke-width=".7" stroke-linecap="round"/>
+      <path d="M4.2 1.8 6.4 0 8.6 1.8 6.4 3.6Z" fill="var(--ti-brocade-gold, #D89216)" opacity=".86"/>
+      <circle cx="6.4" cy="1.8" r=".65" fill="#FFF4C2"/>
     </symbol>
-    <symbol id="ti-brocade-base" viewBox="0 0 60 22">
-      <path stroke="var(--ti-brocade-red)" stroke-width="1.8" fill="none"
-        d="M1.5 21A19.5 19.5 0 0 1 21 1.5H30V10H21.5V5.5H26 M21.5 14H34V5.5H51"/>
-      <path stroke="var(--ti-brocade-gold)" stroke-width="1.4" fill="none"
-        d="M34 1.5H51 M5.5 21V14.5H12V20H9"/>
-      <path fill="var(--ti-brocade-gold)" d="M52 3.5 55.5 0 59 3.5 55.5 7Z"/>
+    <symbol id="ti-silk-corner-24" viewBox="0 0 84 24">
+      <path d="M2.5 23A20.5 20.5 0 0 1 23 2.5H74.5" fill="none" stroke="url(#ti-silk-24-outer)" stroke-width="1.45" stroke-linecap="round"/>
+      <path d="M5.1 23A17.9 17.9 0 0 1 23 5.1H66" fill="none" stroke="url(#ti-silk-24-inner)" stroke-width=".7" stroke-linecap="round"/>
+      <path d="M75.4 2.5 77.6 .7 79.8 2.5 77.6 4.3Z" fill="var(--ti-brocade-gold, #D89216)" opacity=".86"/>
+      <circle cx="77.6" cy="2.5" r=".65" fill="#FFF4C2"/>
+    </symbol>
+    <symbol id="ti-silk-corner-24-base" viewBox="0 0 64 24">
+      <path d="M2.5 23A20.5 20.5 0 0 1 23 2.5H54.5" fill="none" stroke="url(#ti-silk-24b-outer)" stroke-width="1.35" stroke-linecap="round"/>
+      <path d="M5.1 23A17.9 17.9 0 0 1 23 5.1H47" fill="none" stroke="url(#ti-silk-24b-inner)" stroke-width=".65" stroke-linecap="round"/>
+      <path d="M55.4 2.5 57.6 .7 59.8 2.5 57.6 4.3Z" fill="var(--ti-brocade-gold, #D89216)" opacity=".82"/>
+      <circle cx="57.6" cy="2.5" r=".6" fill="#FFF4C2"/>
     </symbol>
 
     <!-- P1: Dai lua xuan giao hoa (v453) -->
@@ -2284,13 +2313,13 @@
     return horizon;
   }
 
-  const BROCADE_TOP = ['ti-brocade-top', 96, 26];
-  const BROCADE_BASE = ['ti-brocade-base', 60, 22];
+  const SILK_CORNER_TOP = ['ti-silk-corner-24', 84, 24];
+  const SILK_CORNER_BASE = ['ti-silk-corner-24-base', 64, 24];
   const DASHBOARD_PANEL_ART = [
     ['deptLeaderboardCard', 'ti-lantern', 56, 94, 'ti-panel-lantern'],
     ['progressCompetitionCard', 'ti-cake', 180, 150, 'ti-panel-cake'],
-    ['activityRhythmCard', ...BROCADE_TOP, 'ti-panel-corner'],
-    ['matrixCard', ...BROCADE_TOP, 'ti-panel-corner'],
+    ['activityRhythmCard', ...SILK_CORNER_TOP, 'ti-panel-corner'],
+    ['matrixCard', ...SILK_CORNER_TOP, 'ti-panel-corner'],
   ];
 
   const DASHBOARD_MARK_HOSTS = [
@@ -2342,10 +2371,10 @@
         () => {
           const art = createLayer('ti-panel-ornaments');
           art.append(
-            createSymbolSvg('ti-panel-corner ti-panel-tl', ...BROCADE_TOP),
+            createSymbolSvg('ti-panel-corner ti-panel-tl', ...SILK_CORNER_TOP),
             createSymbolSvg(artClass + ' ti-panel-tr', symbol, width, height),
-            createSymbolSvg('ti-panel-corner ti-panel-bl', ...BROCADE_BASE),
-            createSymbolSvg('ti-panel-corner ti-panel-br', ...BROCADE_BASE),
+            createSymbolSvg('ti-panel-corner ti-panel-bl', ...SILK_CORNER_BASE),
+            createSymbolSvg('ti-panel-corner ti-panel-br', ...SILK_CORNER_BASE),
           );
           return art;
         },
