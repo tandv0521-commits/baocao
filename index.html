@@ -9,8 +9,8 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script>
-    // VÀO THẲNG CHƯƠNG TRÌNH KHI ĐÃ LƯU PHIÊN VÀ CHƯA ĐĂNG XUẤT (0ms):
-    // Chỉ vào thẳng chương trình khi:
+    // Khôi phục phiên đã lưu sau khi máy chủ xác thực. Chưa hiện bảng trong lúc khởi động.
+    // Điều kiện khôi phục:
     // 1. Chưa từng bấm Đăng Xuất (không có cờ ops_portal_is_logged_out / ops_portal_manual_logout)
     // 2. Có phiên đăng nhập hợp lệ (ops_portal_session_final_v48) với isRemembered = true
     try {
@@ -213,8 +213,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v474')) {
-                sessionStorage.setItem('ops_sw_reloaded_v474', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v475')) {
+                sessionStorage.setItem('ops_sw_reloaded_v475', '1');
                 window.location.reload();
                 return;
               }
@@ -647,14 +647,43 @@
       letter-spacing: 0.01em;
     }
 
-    /* ================= VÀO THẲNG CHƯƠNG TRÌNH KHI ĐÃ LƯU PHIÊN (LOẠI BỎ HOÀN TOÀN NHÁY CHỚP) ================= */
+    /* Tránh lộ dữ liệu của phiên cũ trước khi xác thực và mở cổng. */
     html.app-auto-login-pending #loginScreen {
       display: none !important;
     }
 
     html.app-auto-login-pending #mainDashboard {
-      display: flex !important;
+      display: none !important;
     }
+
+    html.app-auto-login-pending[data-interior-theme="tet-2027-c"]::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(ellipse at center, #bc2111, #760603);
+      z-index: 2147483646;
+    }
+    html[data-spring-gate], html[data-spring-gate] body {
+      overflow: hidden !important;
+      overscroll-behavior: none;
+    }
+    dialog#springEntryGate[open] {
+      display: block !important;
+      position: fixed !important;
+      inset: 0 !important;
+      z-index: 2147483647;
+      max-width: none;
+      max-height: none;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      overflow: hidden;
+      background: transparent;
+      color-scheme: dark;
+    }
+    dialog#springEntryGate::backdrop { background: transparent; }
 
     html.app-tab-hidden .animate-pulse,
     html.app-tab-hidden .animate-bounce,
@@ -22609,7 +22638,7 @@
                 </span>
                 <span class="hm-app-label">
                   <span id="menuInstallAppTitle">Ứng dụng</span>
-                  <span id="menuInstallAppVersion" class="hm-app-version">v474</span>
+                  <span id="menuInstallAppVersion" class="hm-app-version">v475</span>
                 </span>
                 <span id="menuInstallAppDesc" hidden>Thêm vào màn hình chính</span>
                 <span id="menuInstallAppBadge" class="hm-badge">Cài đặt</span>
@@ -27852,6 +27881,196 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
   <!-- ================= BẮT ĐẦU KHỐI JAVASCRIPT ================= -->
   <script src="./period-control.js?v=474"></script>
   <script src="./report-sync.js?v=474"></script>
+  <script id="springGateController">
+    // Cổng xuân Đinh Mùi · đồ họa và chuyển động từ Congxuan/Cong-Xuan.html.
+    // One modal per verified entry. No persistent "already seen" flag.
+    window.SpringGate = (() => {
+      const root = './assets/tet-interior/v1/gate/';
+      let artPromise = null;
+      let active = null;
+
+      function prepare() {
+        if (artPromise) return artPromise;
+        const image = new Image();
+        image.src = root + (matchMedia('(max-aspect-ratio: 16/25)').matches ? 'portrait.webp' :
+          matchMedia('(min-aspect-ratio: 4/3)').matches ? 'wide.webp' : 'standard.webp');
+        artPromise = fetch(root + 'art.html?v=475').then(async response => {
+          if (!response.ok || response.redirected) throw new Error('Thiếu mẫu cổng xuân');
+          // A static fragment only. Never run the standalone demo or its replay button.
+          const t = document.createElement('template');
+          t.innerHTML = await response.text();
+          const gate = t.content.querySelector('.gate');
+          const fonts = t.content.querySelector('style[data-fonts]');
+          const style = t.content.querySelector('style[data-art]');
+          if (!gate || !fonts || !style || !gate.querySelector('.gate-open') ||
+              gate.querySelectorAll('.gate-leaf').length !== 2 || gate.querySelector('script,iframe,object,embed,form')) {
+            throw new Error('Mẫu cổng xuân chưa sẵn sàng');
+          }
+          if (!document.getElementById('springGateFonts')) {
+            fonts.id = 'springGateFonts';
+            document.head.appendChild(fonts);
+          }
+          return { gate, style };
+        }).catch(() => { artPromise = null; return null; });
+        return artPromise;
+      }
+
+      // Match the brass key and the rotation of the two halves of the drum.
+      function spinDrum(gate, opening) {
+        const { delay:turn, duration:slide } = opening.effect.getTiming();
+        if (!turn) return;
+        const duration = turn + slide;
+        const split = turn / duration, unlock = 0.46, initial = 0.1;
+        const coast = (((1-initial)/(1-unlock))*(0.68/0.24)*slide)/turn;
+        for (const ring of gate.querySelectorAll('.seal-ring,.seal-teeth')) {
+          const degrees = ring.classList.contains('seal-ring') ? -270 : 151.2;
+          const rotate = fraction => 'rotate(' + degrees * fraction + 'deg)';
+          ring.animate([
+            { transform:rotate(0) },
+            { transform:rotate(initial), offset:unlock*split, easing:'cubic-bezier(.46,.06,.76,.32)' },
+            { transform:rotate(1), offset:split },
+            { transform:rotate(1+coast) }
+          ], {duration});
+        }
+      }
+
+      const shell = `
+        <style>
+          :host {display:block;width:100%;height:100%}
+          .welcome {position:fixed;inset:0;display:grid;align-content:center;justify-items:center;
+            background:radial-gradient(ellipse at center,#be2214,#740705 78%,#580703);
+            color:#ffdf85;font-family:Georgia,serif;text-align:center}
+          .welcome::before {content:"";position:absolute;inset:2vmin;border:3px double #dea047;pointer-events:none}
+          .welcome span {font:600 clamp(11px,1.5vmin,18px) system-ui;letter-spacing:.34em}
+          .welcome strong {margin:10px 0 32px;font:italic 600 clamp(32px,6vmin,70px) Georgia,serif}
+          .welcome button {font:600 16px Georgia,serif;color:inherit;padding:14px 22px;
+            cursor:pointer;border-radius:8px;border:3px double #ffda7d;background:#870905}
+          .music {position:fixed;z-index:10;right:max(18px,env(safe-area-inset-right));
+            bottom:max(18px,env(safe-area-inset-bottom));display:grid;place-items:center;
+            width:44px;height:44px;padding:0;border-radius:50%;border:1px solid #ffdc86;
+            color:#ffe49b;background:linear-gradient(#a7190bee,#660808ee);
+            box-shadow:inset 0 0 0 3px #7b0709, inset 0 0 0 4px #db9847,0 2px 9px #3203019c;
+            cursor:pointer;touch-action:manipulation;transition:opacity .25s}
+          .music:hover {color:#fff9dc}
+          .music:focus-visible,.welcome button:focus-visible {outline:2px solid #fff;outline-offset:4px}
+          .music[aria-pressed=true] .off,.music[aria-pressed=false] .on {display:none}
+          .music.fading {opacity:0;pointer-events:none}
+          @media(max-height:420px){.music{right:8px;bottom:8px}}
+        </style>
+        <div class="stage">
+          <div class="welcome"><span>MỪNG XUÂN</span><strong>Đinh Mùi 2027</strong>
+            <button type="button" class="enter" autofocus>MỞ CỔNG ĐÓN XUÂN</button></div>
+        </div>
+        <button class="music" type="button" aria-pressed="false" aria-label="Nhạc xuân" title="Bật nhạc xuân">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>
+            <path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.4 5.6a9 9 0 0 1 0 12.8"/>
+            <path class="off" d="m16 10 5 5m0-5-5 5"/>
+          </svg>
+        </button>`;
+
+      function dismiss(entered = false) {
+        const session = active;
+        if (!session) return;
+        active = null;
+        clearTimeout(session.timer);
+        session.unsubscribe?.();
+        document.removeEventListener('visibilitychange', session.resume);
+        if (session.dialog.open) session.dialog.close();
+        session.dialog.remove();
+        document.documentElement.removeAttribute('data-spring-gate');
+        if (session.dashboard && !session.wasInert) session.dashboard.removeAttribute('inert');
+        const audio = window.TetAudioController;
+        if (!entered) audio?.stopAndRelease({immediate:true});
+        else if (audio && !audio.isAutoPlayEnabled()) audio.pause();
+      }
+      function show(epoch) {
+        if (active?.epoch === epoch) return;
+        if (active) dismiss();
+        const dialog = document.createElement('dialog');
+        dialog.id = 'springEntryGate';
+        dialog.lang = 'vi';
+        dialog.setAttribute('aria-label','Cổng xuân Đinh Mùi 2027');
+        dialog.setAttribute('closedby','none');
+        const host = document.createElement('div');
+        dialog.appendChild(host);
+        const shadow = host.attachShadow({mode:'open'});
+        shadow.innerHTML = shell;
+        const stage = shadow.querySelector('.stage');
+        const music = shadow.querySelector('.music');
+        const dashboard = document.getElementById('mainDashboard');
+        const session = { dialog, epoch, dashboard, wasInert:dashboard?.hasAttribute('inert'), opening:false, muted:false };
+        active = session;
+        dialog.addEventListener('cancel',event => event.preventDefault());
+        dialog.addEventListener('keydown',event => {
+          event.stopPropagation();
+          if (event.key === 'Escape' || (event.repeat && ['Enter',' '].includes(event.key))) event.preventDefault();
+        });
+        document.documentElement.setAttribute('data-spring-gate','');
+        dashboard?.setAttribute('inert','');
+        document.body.appendChild(dialog);
+        if (typeof dialog.showModal === 'function') dialog.showModal();
+        else { dialog.setAttribute('open',''); dialog.setAttribute('aria-modal','true'); }
+
+        const audio = window.TetAudioController;
+        function tryMusic() {
+          if (active !== session || !audio || session.muted || document.hidden || audio.isWanted()) return;
+          try { Promise.resolve(audio.play({isAutoPlay:true})).catch(() => {}); } catch {}
+        }
+        session.resume = tryMusic;
+        document.addEventListener('visibilitychange',tryMusic);
+        if (audio?.isReady()) {
+          session.unsubscribe = audio.subscribe(state => {
+            music.setAttribute('aria-pressed',String(state.wanted));
+            music.title = state.wanted ? 'Tắt nhạc xuân' : 'Bật nhạc xuân';
+          });
+          music.addEventListener('click', () => {
+            if (active !== session || session.opening) return;
+            session.muted = audio.isWanted();
+            if (session.muted) audio.pause({userInitiated:true});
+            else audio.play({userInitiated:true});
+          });
+          tryMusic();
+        } else music.remove();
+
+        function enter() {
+          if (active !== session || session.opening) return;
+          session.opening = true;
+          // Keep play() in the click/keypress task on browsers that blocked autoplay.
+          tryMusic();
+          music.disabled = true;
+          music.classList.add('fading');
+          const finish = () => { if (active === session) dismiss(true); };
+          const gate = stage.querySelector('.gate');
+          if (!gate || matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
+          gate.querySelector('.gate-open').disabled = true;
+          gate.classList.toggle('mobile-opening',matchMedia('(max-width:700px),(max-width:1024px) and (max-height:540px)').matches);
+          gate.classList.add('is-opening');
+          // Interrupted CSS animations must never strand the user inside the gate.
+          session.timer = setTimeout(finish,4500);
+          gate.addEventListener('animationend',ev => {
+            if (ev.target === gate && ev.animationName === 'conceal') finish();
+          });
+          const opening = gate.getAnimations?.().find(a => a.animationName === 'conceal');
+          if (opening) {
+            opening.finished.then(finish,finish);
+            try { spinDrum(gate,opening); } catch {}
+          } else if (getComputedStyle(gate).animationName === 'none') finish();
+        }
+        stage.addEventListener('click',enter);
+        prepare().then(art => {
+          if (!art || active !== session || session.opening) return;
+          const gate = art.gate.cloneNode(true);
+          const focusButton = !shadow.activeElement || shadow.activeElement !== music;
+          stage.replaceChildren(art.style.cloneNode(true),gate);
+          if (focusButton) gate.querySelector('.gate-open').focus({preventScroll:true});
+        });
+      }
+
+      return Object.freeze({ show, prepare, reset:() => dismiss(false), isActive:() => Boolean(active) });
+    })();
+  </script>
   <script>
     // ================= KHỞI TẠO CLIENT KẾT NỐI AN TOÀN =================
     const SUPABASE_URL = "https://pyyjgtzwvkphoxcjvgpl.supabase.co";
@@ -30699,6 +30918,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       function armAutoUnlockListeners() {
+        if (win.SpringGate?.isActive()) return;
         if (!isReady() || unlockDetach || !readMusicPref()) return;
         autoUnlockPending = true;
         unlockAttemptInFlight = false;
@@ -30937,6 +31157,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       function autoPlayOnProgramEntry() {
+        if (win.SpringGate?.isActive()) return Promise.resolve({ok:true, gate:true});
         if (!isReady()) {
           pendingEntryAutoPlay = false;
           return Promise.resolve({ ok: false, skipped: true, reason: 'unconfigured' });
@@ -31144,6 +31365,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       }
       if (!wantTet) {
+        if (doc === document) window.SpringGate.reset();
         if (typeof window !== 'undefined' && window.TetAudioController && typeof window.TetAudioController.stopAndRelease === 'function') {
           window.TetAudioController.stopAndRelease();
         }
@@ -31159,6 +31381,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       if (wantTet) {
+        if (doc === document) window.SpringGate.prepare();
         if (doc.documentElement.dataset) doc.documentElement.dataset.interiorTheme = 'tet-2027-c';
         if (doc.body && doc.body.dataset) doc.body.dataset.interiorTheme = 'tet-2027-c';
         if (!doc.getElementById('tetInteriorCss') && doc.head) {
@@ -31980,6 +32203,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       window.addEventListener('pageshow', (ev) => {
         if (ev && ev.persisted) {
           initTet2027ThemeClock();
+          if (currentUser && !_tabSessionDetached && getPortalSessionToken() &&
+              getPortalSessionToken() === getSharedPortalSessionToken() &&
+              _confirmedLoginThemeState.themeId === 'tet-2027-c') {
+            window.SpringGate.show(_authSessionEpoch);
+          }
           fetchSystemLoginThemeFromCloud();
         }
       });
@@ -31999,7 +32227,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     _confirmedLoginThemeState = Object.assign({}, _initialCachedTheme, { verifiedFromCloud: false });
     applyLoginThemeUI(_confirmedLoginThemeState.themeId);
     initTet2027ThemeClock();
-    fetchSystemLoginThemeFromCloud();
+    const initialLoginThemeReady = fetchSystemLoginThemeFromCloud().catch(() => null);
     setupSystemLoginThemeRealtime();
     queueMicrotask(() => {
       if (document.readyState === 'loading') {
@@ -32374,6 +32602,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           _bootSessionVerifyInFlight = true;
           verifyEpoch = _authSessionEpoch;
           const { data, error } = await invokeRpcWithTimeout('rpc_auth_verify_session', { p_token: token }, 6000);
+          if (data?.valid && data.user && _confirmedLoginThemeState.themeId !== 'tet-2027-c') {
+            await initialLoginThemeReady;
+          }
           if (currentUser || verifyEpoch !== _authSessionEpoch || getPortalSessionToken() !== token || getSharedPortalSessionToken() !== token) {
             if (!currentUser && getSharedPortalSessionToken() !== token) {
               _tabSessionDetached = true;
@@ -38751,6 +38982,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           showLoginErrorGeneral("Đăng nhập không thành công", escapeHtml((authRes && authRes.message) || "Vui lòng kiểm tra lại thông tin đăng nhập!"));
           return;
         }
+        if (_confirmedLoginThemeState.themeId !== 'tet-2027-c') await initialLoginThemeReady;
 
         const srvUser = authRes.user;
         const user = {
@@ -38927,6 +39159,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           window.TetInteriorTheme.applyMobileEntryStaticMode();
         }
       }
+      // Cùng một chốt cho đăng nhập thủ công, F5 và tự khôi phục phiên.
+      if (_confirmedLoginThemeState.themeId === 'tet-2027-c') window.SpringGate.show(_authSessionEpoch);
       if (typeof syncNoelInteriorThemeLifecycle === 'function' && typeof _confirmedLoginThemeState !== 'undefined') {
         syncNoelInteriorThemeLifecycle(_confirmedLoginThemeState.themeId);
       }
@@ -46931,6 +47165,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function forceSecurityLogout(reason, message, options = null) {
+      window.SpringGate.reset();
       /* Pass7: forceSecurityLogout */
       console.warn("Kích hoạt forceSecurityLogout:", reason, message);
       let preserveShared = Boolean(options && (options.preserveSharedStorage || options.preserveSharedSession));
@@ -80622,6 +80857,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     // ================= ĐĂNG XUẤT =================
     function handleLogout() {
+      window.SpringGate.reset();
       if (typeof exitLoginThemePreview === 'function') exitLoginThemePreview(true);
       if (typeof disposePeriodClosingNotice === 'function') {
         try { disposePeriodClosingNotice(); } catch (e) { }
@@ -82773,7 +83009,7 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       return themeId === 'tet-2027-c' ? 'Ứng dụng đã cài đặt' : 'Đang Chạy Trên Ứng Dụng (App)';
     }
 
-    const APP_VERSION = 'v474';
+    const APP_VERSION = 'v475';
     if (typeof window !== 'undefined') window.APP_VERSION = APP_VERSION;
 
     function syncMenuAppVersion() {

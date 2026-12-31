@@ -34,7 +34,8 @@ function client() {
 }
 
 test('v474 includes the sync module in the critical shell and deployment',()=>{
-  assert.match(html,/const APP_VERSION = 'v474'/);
+  const release=html.match(/const APP_VERSION = '(v\d+)'/)[1];
+  assert.ok(src('sw.js').includes('baocao-dvkh-pwa-'+release));
   assert.match(html,/src="\.\/report-sync.js\?v=474"/);
   assert.equal(src('sw.js').match(/report-sync\.js\?v=474/g).length,2);
   assert.match(src('.github/scripts/stage-pages.mjs'),/'report-sync\.js'/);
