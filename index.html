@@ -86,13 +86,13 @@
               var tiCss = document.createElement('link');
               tiCss.id = 'tetInteriorCss';
               tiCss.rel = 'stylesheet';
-              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=463';
+              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=464';
               headEl.appendChild(tiCss);
             }
             if (!document.getElementById('tetInteriorJs')) {
               var tiJs = document.createElement('script');
               tiJs.id = 'tetInteriorJs';
-              tiJs.src = 'assets/tet-interior/v1/tet-interior.js?r=463';
+              tiJs.src = 'assets/tet-interior/v1/tet-interior.js?r=464';
               tiJs.defer = true;
               headEl.appendChild(tiJs);
             }
@@ -213,8 +213,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v463')) {
-                sessionStorage.setItem('ops_sw_reloaded_v463', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v464')) {
+                sessionStorage.setItem('ops_sw_reloaded_v464', '1');
                 window.location.reload();
                 return;
               }
@@ -22604,7 +22604,7 @@
                 </span>
                 <span class="hm-app-label">
                   <span id="menuInstallAppTitle">Ứng dụng</span>
-                  <span id="menuInstallAppVersion" class="hm-app-version">v463</span>
+                  <span id="menuInstallAppVersion" class="hm-app-version">v464</span>
                 </span>
                 <span id="menuInstallAppDesc" hidden>Thêm vào màn hình chính</span>
                 <span id="menuInstallAppBadge" class="hm-badge">Cài đặt</span>
@@ -22946,6 +22946,10 @@
         </div>
 
         <!-- ================= 1. BẢNG MA TRẬN NỘI DUNG CÔNG VIỆC ================= -->
+        <div id="matrixSyncNotice" class="hidden rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700" role="status" aria-live="polite">
+          <span id="matrixSyncMessage"></span>
+          <button type="button" id="matrixSyncRetry" class="hidden ml-2 font-bold text-emerald-700 underline" onclick="retryMatrixSync()">Thử lại ngay</button>
+        </div>
         <div id="matrixCard"
           class="flex-none w-full bg-white border border-slate-200 rounded-3xl shadow-xs overflow-hidden flex flex-col">
           <div id="tableScrollContainer"
@@ -23004,7 +23008,7 @@
             <p id="loadingTasksBoxDesc" class="text-sm text-slate-400 font-medium">Đang đồng bộ dữ liệu tiến độ công
               việc...</p>
             <p id="loadingTasksBoxSlowHint" class="hidden text-xs text-amber-600 font-medium mt-1.5">Kết nối máy chủ hơi
-              chậm, hệ thống đang tự động thử lại...</p>
+              chậm, đang chờ dữ liệu mới nhất...</p>
           </div>
         </div>
 
@@ -29903,8 +29907,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=433';
     const NOEL_AUDIO_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/audio/jingle-bells.mp3?r=338';
     const TET_INTERIOR_VERSION = 'v1';
-    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=463';
-    const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=463';
+    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=464';
+    const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=464';
     const TET_AUDIO_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/audio/nhactet.mp3?r=357';
 
     (function installNoelAudioController(win, doc) {
@@ -39356,11 +39360,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       populateStaffDropdown(currentSelectedDept);
 
-      if (fullPeriodMatrixCache) {
-        applyClientFilterAndRender();
-      } else {
-        loadMatrixData(false);
-      }
+      renderMatrixSelection();
     }
 
     function onAdminStaffChange() {
@@ -39378,11 +39378,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (searchInp) searchInp.value = '';
       setClearStaffSearchBtnVisible(false);
 
-      if (fullPeriodMatrixCache) {
-        applyClientFilterAndRender();
-      } else {
-        loadMatrixData(false);
-      }
+      renderMatrixSelection();
     }
 
     // === SEARCH_SMOOTHNESS_V296 ===
@@ -39452,7 +39448,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           const sel = document.getElementById('adminStaffSelect');
           currentSelectedStaff = sel ? sel.value : 'TẤT CẢ';
           updateDashboardStaffPickerUI(currentSelectedStaff);
-          applyClientFilterAndRender();
+          renderMatrixSelection();
         }
         return;
       }
@@ -39476,11 +39472,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         return;
       }
       currentSelectedStaff = nextVal;
-      if (fullPeriodMatrixCache) {
-        applyClientFilterAndRender();
-      } else {
-        loadMatrixData(false);
-      }
+      renderMatrixSelection();
     }
 
     function highlightAdminStaffSuggestRow(nextIdx) {
@@ -39555,7 +39547,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (hadSearchFilter || currentSelectedStaff !== fallbackStaff) {
         resetAnalyticsScopeState();
         currentSelectedStaff = fallbackStaff;
-        applyClientFilterAndRender();
+        renderMatrixSelection();
       }
     }
 
@@ -39798,13 +39790,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       updateDashboardStaffPickerUI(fullName, fullName);
 
       // 3. Áp dụng bộ lọc và hiển thị ma trận
-      if (fullPeriodMatrixCache) {
-        applyClientFilterAndRender();
-      } else {
-        loadMatrixData(false);
-      }
-
-      showToast(`Đang hiển thị công việc của ${fullName} (${deptName})`);
+      renderMatrixSelection();
     }
 
     function selectViewAllCompanyStaff() {
@@ -39827,50 +39813,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       updateDashboardDeptPickerUI("TẤT CẢ");
       populateStaffDropdown("TẤT CẢ");
 
-      if (fullPeriodMatrixCache) {
-        applyClientFilterAndRender();
-      } else {
-        loadMatrixData(false);
-      }
+      renderMatrixSelection();
     }
 
     /**
      * ÁP DỤNG BỘ LỌC MA TRẬN:
      * Loại bỏ điều kiện gộp dư thừa khiến tài khoản Quản lý luôn bị hiển thị
      */
-    function applyClientFilterAndRender() {
-      if (_analyticsMatrixFocus && _analyticsMatrixFocus.scopeKey !== analyticsScopeKey()) {
-        resetAnalyticsScopeState();
-      }
-      if (!fullPeriodMatrixCache) {
-        if (currentMatrixData) {
-          renderMatrixTable(currentMatrixData);
-          renderAnalyticsSection(currentMatrixData);
-        }
-        return;
-      }
-
-      // ĐỐI VỚI BAN GIÁM ĐỐC KHI ĐĂNG NHẬP BAN ĐẦU:
-      // Bảng ma trận công việc ở trạng thái trống/chờ để đẩy các thông tin "Theo dõi & Thi đua", "Đôn đốc bám sát", "Nhịp độ" lên trên
-      if (isBoardOfDirectors(currentUser) && isDirectorDashboardInitial) {
-        const titleEl = document.getElementById('displayViewingStaffName');
-        if (titleEl) {
-          titleEl.innerHTML = `<span class="inline-flex items-center gap-1.5 text-emerald-800 font-black"><i class="fa-solid fa-chart-line text-emerald-600"></i>Tổng quan điều hành ban DVKH</span>`;
-        }
-        const resetBtn = document.getElementById('btnResetFollowUpFilter');
-        if (resetBtn) resetBtn.classList.add('hidden');
-        const dotEl = document.getElementById('staffTitleDot');
-        if (dotEl) dotEl.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 flex-shrink-0";
-        clearFollowUpCardActiveState();
-
-        const visibleDirectorCache = filterPeriodVisibleStaffGroups(fullPeriodMatrixCache);
-        currentMatrixData = getDashboardAnalyticsData(visibleDirectorCache);
-        renderMatrixDirectorEmptyState(visibleDirectorCache);
-        renderAnalyticsSection(visibleDirectorCache);
-        updateDirectorOverviewButtonUI();
-        return;
-      }
-
+    function updateMatrixScopeHeading() {
       let titleName = "";
       if (_analyticsMatrixFocus) {
         titleName = _analyticsMatrixFocus.displayName;
@@ -39916,9 +39866,58 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const dotEl = document.getElementById('staffTitleDot');
       if (dotEl) dotEl.className = _analyticsMatrixFocus ? "w-2.5 h-2.5 rounded-full bg-amber-500 flex-shrink-0" : "w-2.5 h-2.5 rounded-full bg-emerald-500 flex-shrink-0";
       clearFollowUpCardActiveState();
+    }
 
-      const _memberSigCount = (fullPeriodMatrixCache.staffGroups || []).reduce((acc, g) => acc + (Array.isArray(g?.memberList) ? g.memberList.length : 0), 0);
-      const _periodDropdownSig = `${Number(fullPeriodMatrixCache.queryYear || currentSelectedYear)}_${Number(fullPeriodMatrixCache.queryMonth || currentSelectedMonth)}_${(fullPeriodMatrixCache.staffGroups || []).length}_${_memberSigCount}`;
+    // Lựa chọn là trạng thái giao diện. Không khóa tên người xem vào yêu cầu tải cả tháng.
+    function renderMatrixSelection() {
+      if (!currentUser || !canAccessAllMatrixMonitoring(currentUser)) return;
+      const y = Number(currentSelectedYear);
+      const m = Number(currentSelectedMonth);
+      if (fullPeriodMatrixCache && _pickPeriodMatchedMatrixObj(y, m, fullPeriodMatrixCache)) {
+        applyClientFilterAndRender();
+        return;
+      }
+      return loadMatrixData(false);
+    }
+
+    function applyClientFilterAndRender(source = fullPeriodMatrixCache) {
+      if (source && !source._matrixInvalidated) clearMatrixPreview();
+      if (_analyticsMatrixFocus && _analyticsMatrixFocus.scopeKey !== analyticsScopeKey()) {
+        resetAnalyticsScopeState();
+      }
+      if (!source) {
+        if (currentMatrixData) {
+          renderMatrixTable(currentMatrixData);
+          renderAnalyticsSection(currentMatrixData);
+        }
+        return;
+      }
+
+      // ĐỐI VỚI BAN GIÁM ĐỐC KHI ĐĂNG NHẬP BAN ĐẦU:
+      // Bảng ma trận công việc ở trạng thái trống/chờ để đẩy các thông tin "Theo dõi & Thi đua", "Đôn đốc bám sát", "Nhịp độ" lên trên
+      if (isBoardOfDirectors(currentUser) && isDirectorDashboardInitial) {
+        const titleEl = document.getElementById('displayViewingStaffName');
+        if (titleEl) {
+          titleEl.innerHTML = `<span class="inline-flex items-center gap-1.5 text-emerald-800 font-black"><i class="fa-solid fa-chart-line text-emerald-600"></i>Tổng quan điều hành ban DVKH</span>`;
+        }
+        const resetBtn = document.getElementById('btnResetFollowUpFilter');
+        if (resetBtn) resetBtn.classList.add('hidden');
+        const dotEl = document.getElementById('staffTitleDot');
+        if (dotEl) dotEl.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 flex-shrink-0";
+        clearFollowUpCardActiveState();
+
+        const visibleDirectorCache = filterPeriodVisibleStaffGroups(source);
+        currentMatrixData = getDashboardAnalyticsData(visibleDirectorCache);
+        renderMatrixDirectorEmptyState(visibleDirectorCache);
+        renderAnalyticsSection(visibleDirectorCache);
+        updateDirectorOverviewButtonUI();
+        return;
+      }
+
+      updateMatrixScopeHeading();
+
+      const _memberSigCount = (source.staffGroups || []).reduce((acc, g) => acc + (Array.isArray(g?.memberList) ? g.memberList.length : 0), 0);
+      const _periodDropdownSig = `${Number(source.queryYear || currentSelectedYear)}_${Number(source.queryMonth || currentSelectedMonth)}_${(source.staffGroups || []).length}_${_memberSigCount}`;
       if (typeof window !== 'undefined' && window._lastStaffDropdownPeriodSig !== _periodDropdownSig) {
         window._lastStaffDropdownPeriodSig = _periodDropdownSig;
         if (currentUser && canAccessAllMatrixMonitoring(currentUser) && document.getElementById('adminStaffSelect')) {
@@ -39926,7 +39925,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       }
 
-      const filteredViewData = filterPeriodVisibleStaffGroups(getDashboardAnalyticsData(fullPeriodMatrixCache));
+      const filteredViewData = filterPeriodVisibleStaffGroups(getDashboardAnalyticsData(source));
       currentMatrixData = getAnalyticsMatrixView(filteredViewData);
 
       // Khôi phục hiển thị khối bảng ma trận (#matrixCard) khi người dùng chọn lọc dữ liệu
@@ -39963,7 +39962,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         renderAnalyticsSection(filteredViewData);
       }
       updateDirectorOverviewButtonUI();
-      checkAndNotifyUnassignedStaff(fullPeriodMatrixCache);
+      if (!source._matrixInvalidated) checkAndNotifyUnassignedStaff(source);
     }
 
     /**
@@ -40024,7 +40023,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (searchInp) searchInp.value = '';
       const clearBtn = document.getElementById('btnClearStaffSearch');
       if (clearBtn) clearBtn.classList.add('hidden');
-      applyClientFilterAndRender();
+      renderMatrixSelection();
       wakeMatrixDefaultNavigation();
       updateDirectorOverviewButtonUI();
       scrollToElement('mainPeriodFilterContainer');
@@ -40050,12 +40049,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const resetBtn = document.getElementById('btnResetFollowUpFilter');
       if (resetBtn) resetBtn.classList.add('hidden');
 
-      currentMatrixData = fullPeriodMatrixCache ? getDashboardAnalyticsData(fullPeriodMatrixCache) : null;
-      renderMatrixDirectorEmptyState();
-      if (fullPeriodMatrixCache) {
-        currentRhythmSelectedTaskKey = 'ALL';
-        renderAnalyticsSection(fullPeriodMatrixCache);
-      }
+      currentRhythmSelectedTaskKey = 'ALL';
+      renderMatrixSelection();
       scrollToElement('mainPeriodFilterContainer');
       showToast("Đã thu gọn ma trận về tổng quan điều hành");
     }
@@ -40082,7 +40077,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (searchInp) searchInp.value = '';
       setClearStaffSearchBtnVisible(false);
 
-      applyClientFilterAndRender();
+      renderMatrixSelection();
       showToast(isCoordinator
         ? `Đã quay lại bảng công việc của bạn (${currentUser.fullName})`
         : `Đã quay lại bảng làm việc: ${currentUser.department}`);
@@ -40498,7 +40493,33 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return target;
     }
 
-    function invalidateMatrixCachesForPeriods(periods = []) {
+    let matrixPreview = null;
+
+    function matrixPreviewKey() {
+      if (!currentUser || currentUser.id == null || !canAccessAllMatrixMonitoring(currentUser)) return '';
+      return JSON.stringify([_authSessionEpoch, currentUser.id, currentUser.role, currentUser.department,
+        _matrixCatalogInvalidationGen, _matrixPeriodFetchToken, Number(currentSelectedYear), Number(currentSelectedMonth)]);
+    }
+
+    function setMatrixSyncNotice(message = '', retry = false) {
+      const notice = document.getElementById('matrixSyncNotice');
+      if (!notice) return;
+      document.getElementById('matrixSyncMessage').textContent = message;
+      document.getElementById('matrixSyncRetry').classList.toggle('hidden', !retry);
+      notice.classList.toggle('hidden', !message);
+    }
+
+    function retryMatrixSync() {
+      // Bản xem tạm đã bỏ qua cache. Với bảng thường, bắt buộc lấy lại từ máy chủ.
+      return loadMatrixData(!matrixPreview || matrixPreview.owner !== matrixPreviewKey());
+    }
+
+    function clearMatrixPreview() {
+      matrixPreview = null;
+      setMatrixSyncNotice();
+    }
+
+    function invalidateMatrixCachesForPeriods(periods = [], keepMonitorPreview = false) {
       const normalized = [];
       const seen = new Set();
       (Array.isArray(periods) ? periods : []).forEach(p => {
@@ -40514,6 +40535,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       });
 
       if (normalized.length === 0) {
+        clearMatrixPreview();
         _matrixAllPeriodInvalidationGen += 1;
         if (typeof _pendingMatrixCacheStorage !== 'undefined' && _pendingMatrixCacheStorage) _pendingMatrixCacheStorage.clear();
         if (typeof cachedPreloadMatrix !== 'undefined') cachedPreloadMatrix = null;
@@ -40537,6 +40559,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       normalized.forEach(({ year: y, month: m, key }) => {
+        if (y === Number(currentSelectedYear) && m === Number(currentSelectedMonth)) {
+          const owner = keepMonitorPreview && matrixPreviewKey();
+          if (!owner) {
+            clearMatrixPreview();
+          } else if (fullPeriodMatrixCache && _pickPeriodMatchedMatrixObj(y, m, fullPeriodMatrixCache)) {
+            const view = _stampMatrixCacheFreshness({ ...fullPeriodMatrixCache }, { _matrixInvalidated: true });
+            matrixPreview = { owner, view };
+          }
+        }
         bumpMatrixPeriodInvalidationGen(y, m);
         if (currentUser && currentUser.id != null && typeof _pendingMatrixCacheStorage !== 'undefined' && _pendingMatrixCacheStorage) {
           _pendingMatrixCacheStorage.delete(_matrixCacheKey('active_cache', y, m));
@@ -42485,6 +42516,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (y !== Number(currentSelectedYear) || m !== Number(currentSelectedMonth)) return true;
 
       // Nếu người dùng đang lưu 1 ô trong ma trận, chỉ làm mới phần phân tích nhẹ và giữ nguyên input đang thao tác
+      clearMatrixPreview();
+      _lastMatrixLoadFailed = false;
       if (_activeMatrixCellSaveCount > 0) {
         _matrixDataRevision++;
         refreshReportingProgressRealtime();
@@ -42560,7 +42593,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       let entry = _matrixInFlightMap.get(flightKey);
-      if (!entry) {
+      if (!entry || entry.controller?.signal.aborted) {
         const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         let budgetTimer = null;
         const flightEntry = {
@@ -42575,8 +42608,16 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             try { ctrl.abort(err); } catch (e) { ctrl.abort(); }
           }, 12000);
         }
-        flightEntry.promise = _executeMatrixFetchFromSupabase(m, y, ctrl ? ctrl.signal : null)
+        // Trả quyền điều khiển cả khi một truy vấn con không phản hồi AbortSignal.
+        const request = _executeMatrixFetchFromSupabase(m, y, ctrl ? ctrl.signal : null);
+        let onAbort;
+        const deadline = ctrl && new Promise((_, reject) => {
+          onAbort = () => reject(ctrl.signal.reason || ntpCreateTaggedAbortError('timeout', 'Đã hết thời gian tải dữ liệu.'));
+          ctrl.signal.addEventListener('abort', onAbort, { once: true });
+        });
+        flightEntry.promise = (deadline ? Promise.race([request, deadline]) : request)
           .finally(() => {
+            if (onAbort) ctrl.signal.removeEventListener('abort', onAbort);
             if (budgetTimer) clearTimeout(budgetTimer);
             if (_matrixInFlightMap.get(flightKey) === flightEntry) {
               _matrixInFlightMap.delete(flightKey);
@@ -43259,7 +43300,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const analyticsSection = document.getElementById('analyticsSection');
       const tableContainer = document.getElementById('tableScrollContainer');
 
-      if (!forceServerFetch && fullPeriodMatrixCache && Number(fullPeriodMatrixCache.queryMonth) === Number(currentSelectedMonth) && Number(fullPeriodMatrixCache.queryYear) === Number(currentSelectedYear)) {
+      if (!forceServerFetch && fullPeriodMatrixCache && _pickPeriodMatchedMatrixObj(Number(currentSelectedYear), Number(currentSelectedMonth), fullPeriodMatrixCache)) {
         _matrixLoadingOwnerId++;
         _resetMatrixLoadingSlowHint();
         applyLocalMatrixWritesToMatrixObj(fullPeriodMatrixCache, currentSelectedYear, currentSelectedMonth);
@@ -43279,6 +43320,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           try {
             const parsed = JSON.parse(savedSnapshot);
             const isCorrupted = !isMatrixCacheValidForCurrentSchema(parsed) ||
+                Number(parsed.queryYear) !== Number(currentSelectedYear) || Number(parsed.queryMonth) !== Number(currentSelectedMonth) ||
               parsed.staffGroups.some(g => g.staffName === "Chung bộ phận" || g.department === "Chưa phân bộ phận");
             if (isCorrupted) {
               dvkhStore.removeItem(_matrixCacheKey('snapshot', currentSelectedYear, currentSelectedMonth));
@@ -43302,7 +43344,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       // NẾU LÀ KỲ HIỆN TẠI VÀ ĐÃ CÓ BẢN LƯU ACTIVE CACHE:
       // HIỂN THỊ TỨC THÌ (0ms) CHO NGƯỜI DÙNG, KHÔNG PHẢI CHỜ VÒNG XOAY ĐỒNG BỘ
-      if (!forceServerFetch) {
+      if (!forceServerFetch && !matrixPreview) {
         try {
           const activeSaved = dvkhStore.getItem(_matrixCacheKey('active_cache', currentSelectedYear, currentSelectedMonth));
           if (activeSaved) {
@@ -43359,117 +43401,100 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const reqToken = _matrixPeriodFetchToken;
       const myOwner = ++_matrixLoadingOwnerId;
 
-      if (_activeMatrixLoadAbortCtrl) {
-        try { _activeMatrixLoadAbortCtrl.abort(ntpCreateTaggedAbortError('caller', 'Đang tải kỳ mới.')); } catch (e) { }
-        _activeMatrixLoadAbortCtrl = null;
-      }
+      const reqEpoch = _authSessionEpoch;
+      const reqUser = currentUser?.id;
+      const isCurrentLoad = () => myOwner === _matrixLoadingOwnerId && reqToken === _matrixPeriodFetchToken &&
+        reqEpoch === _authSessionEpoch && reqUser === currentUser?.id &&
+        Number(reqM) === Number(currentSelectedMonth) && Number(reqY) === Number(currentSelectedYear);
+
+      const previous = _activeMatrixLoadAbortCtrl;
       const myAbortCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
       _activeMatrixLoadAbortCtrl = myAbortCtrl;
+      const requestMonth = () => fetchMatrixFromSupabase(reqM, reqY, myAbortCtrl ? { signal: myAbortCtrl.signal } : null);
+      const preview = matrixPreview && matrixPreview.owner === matrixPreviewKey() ? matrixPreview.view : null;
+      const card = document.getElementById('matrixCard');
+      let showingPreview = false;
+      _resetMatrixLoadingSlowHint();
 
-      if (hasUsableRenderedMatrix) {
-        if (loading) loading.classList.add('hidden');
-        _resetMatrixLoadingSlowHint();
-        if (typeof showToast === 'function') {
+      try {
+        if (hasUsableRenderedMatrix) {
+          setMatrixSyncNotice();
+          if (loading) loading.classList.add('hidden');
           showToast("Đang đồng bộ số liệu mới nhất...");
+        } else if (preview) {
+          // Không đưa bản xem tạm vào cache chính. Luôn lọc lại theo lựa chọn mới nhất.
+          applyClientFilterAndRender(preview);
+          showingPreview = true;
+          setMatrixSyncNotice('Đang đồng bộ. Bạn đang xem dữ liệu gần nhất ở chế độ chỉ đọc.');
+        } else {
+          clearMatrixPreview();
+          currentMatrixData = null;
+          _cachedFollowUpProgressData = null;
+          _matrixRenderedStructureSig = '';
+          if (isBoardOfDirectors(currentUser) && isDirectorDashboardInitial) {
+            renderMatrixDirectorEmptyState();
+          } else {
+            updateMatrixScopeHeading();
+          }
+          // Khung cha có thể còn ẩn khi chuyển từ Tổng quan sang một nhân sự.
+          restoreMatrixFromCompactEmpty();
+          if (card) card.classList.remove('hidden');
+          if (tableContainer) {
+            tableContainer.classList.remove('hidden');
+            tableContainer.dataset.matrixRowsReady = '0';
+            tableContainer.dataset.matrixHasRows = '0';
+          }
+          if (tbody) tbody.innerHTML = '';
+          if (analyticsSection) analyticsSection.classList.add('hidden');
+          if (loading) loading.classList.remove('hidden');
+          _loadingTasksSlowHintTimer = setTimeout(() => {
+            if (isCurrentLoad() && loading && !loading.classList.contains('hidden')) {
+              document.getElementById('loadingTasksBoxSlowHint')?.classList.remove('hidden');
+            }
+          }, 2500);
         }
-        try {
-          let matrix = await fetchMatrixFromSupabase(reqM, reqY, myAbortCtrl ? { signal: myAbortCtrl.signal } : null);
-          if (reqToken !== _matrixPeriodFetchToken || myOwner !== _matrixLoadingOwnerId || Number(reqM) !== Number(currentSelectedMonth) || Number(reqY) !== Number(currentSelectedYear)) {
-            return;
+
+        // Gắn người nhận mới trước khi nhả người cũ để hai lần bấm cùng kỳ không tự hủy lẫn nhau.
+        const pending = requestMonth();
+        if (previous) previous.abort(ntpCreateTaggedAbortError('caller', 'Đang tải lựa chọn mới.'));
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const matrix = await (attempt === 0 ? pending : requestMonth());
+          if (!isCurrentLoad()) return;
+          if (!matrix || !Array.isArray(matrix.staffGroups) ||
+              Number(matrix.queryYear) !== Number(reqY) || Number(matrix.queryMonth) !== Number(reqM)) {
+            throw new Error('Chưa nhận được dữ liệu đúng kỳ báo cáo.');
           }
-          let applied = applyFreshMatrixSafely(matrix, reqY, reqM, '');
-          if (!applied) {
-            matrix = await fetchMatrixFromSupabase(reqM, reqY, myAbortCtrl ? { signal: myAbortCtrl.signal } : null);
-            if (reqToken !== _matrixPeriodFetchToken || myOwner !== _matrixLoadingOwnerId || Number(reqM) !== Number(currentSelectedMonth) || Number(reqY) !== Number(currentSelectedYear)) {
-              return;
-            }
-            applied = applyFreshMatrixSafely(matrix, reqY, reqM, '');
-          }
-          if (!applied) {
-            if (typeof showToast === 'function') {
-              showToast("Dữ liệu đang chuyển phiên/danh mục, vui lòng thử làm mới lại!", true);
-            }
-            return;
+          if (_isMatrixObjStaleForPeriod(matrix, reqY, reqM)) continue;
+          if (hasUsableRenderedMatrix) {
+            if (!applyFreshMatrixSafely(matrix, reqY, reqM, '')) continue;
+            showToast("Đã đồng bộ số liệu mới nhất!");
+          } else {
+            fullPeriodMatrixCache = matrix;
+            persistActiveMatrixCaches(reqY, reqM, matrix);
+            currentMatrixData = matrix;
+            applyClientFilterAndRender();
           }
           _lastMatrixLoadFailed = false;
           setupDailyReportsRealtimeListener();
-          if (typeof showToast === 'function') {
-            showToast("Đã đồng bộ số liệu mới nhất!");
-          }
-        } catch (err) {
-          if (isNtpCallerAbortError(err) || reqToken !== _matrixPeriodFetchToken || myOwner !== _matrixLoadingOwnerId) {
-            return;
-          }
-          if (typeof showToast === 'function') {
-            showToast("Chưa thể làm mới từ máy chủ: " + (err && err.message ? err.message : err), true);
-          }
-        } finally {
-          if (_activeMatrixLoadAbortCtrl === myAbortCtrl) _activeMatrixLoadAbortCtrl = null;
-        }
-        return;
-      }
-
-      if (tableContainer && (!isBoardOfDirectors(currentUser) || !isDirectorDashboardInitial)) {
-        tableContainer.classList.remove('hidden');
-      }
-      if (tbody) tbody.innerHTML = '';
-      if (loading) loading.classList.remove('hidden');
-      if (analyticsSection) analyticsSection.classList.add('hidden');
-      _resetMatrixLoadingSlowHint();
-      _loadingTasksSlowHintTimer = setTimeout(() => {
-        if (myOwner === _matrixLoadingOwnerId && loading && !loading.classList.contains('hidden')) {
-          const slowHint = document.getElementById('loadingTasksBoxSlowHint');
-          if (slowHint) slowHint.classList.remove('hidden');
-        }
-      }, 2500);
-
-      try {
-        const matrix = await fetchMatrixFromSupabase(reqM, reqY, myAbortCtrl ? { signal: myAbortCtrl.signal } : null);
-        if (reqToken !== _matrixPeriodFetchToken || myOwner !== _matrixLoadingOwnerId || Number(reqM) !== Number(currentSelectedMonth) || Number(reqY) !== Number(currentSelectedYear)) {
           return;
         }
-        _lastMatrixLoadFailed = false;
-        let resolvedMatrix = matrix;
-        let isLoadedMatrixFresh = (typeof _isMatrixObjStaleForPeriod !== 'function' || !_isMatrixObjStaleForPeriod(resolvedMatrix, reqY, reqM));
-        if (!isLoadedMatrixFresh) {
-          try {
-            const retriedMatrix = await fetchMatrixFromSupabase(reqM, reqY, myAbortCtrl ? { signal: myAbortCtrl.signal } : null);
-            if (reqToken !== _matrixPeriodFetchToken || myOwner !== _matrixLoadingOwnerId || Number(reqM) !== Number(currentSelectedMonth) || Number(reqY) !== Number(currentSelectedYear)) {
-              return;
-            }
-            if (retriedMatrix) {
-              resolvedMatrix = retriedMatrix;
-              isLoadedMatrixFresh = (typeof _isMatrixObjStaleForPeriod !== 'function' || !_isMatrixObjStaleForPeriod(resolvedMatrix, reqY, reqM));
-            }
-          } catch (retryErr) {
-            if (isNtpCallerAbortError(retryErr) || reqToken !== _matrixPeriodFetchToken || myOwner !== _matrixLoadingOwnerId) {
-              return;
-            }
-          }
-        }
-        if (isLoadedMatrixFresh) {
-          fullPeriodMatrixCache = resolvedMatrix;
-          persistActiveMatrixCaches(reqY, reqM, resolvedMatrix);
-        } else {
-          setTimeout(() => {
-            if (Number(currentSelectedYear) === Number(reqY) && Number(currentSelectedMonth) === Number(reqM) && !document.hidden && typeof silentRefreshMatrixData === 'function') {
-              silentRefreshMatrixData('');
-            }
-          }, 120);
-        }
-        currentMatrixData = resolvedMatrix;
-        applyClientFilterAndRender();
-        setupDailyReportsRealtimeListener();
+        throw new Error('Dữ liệu kỳ này vừa thay đổi. Vui lòng thử lại.');
       } catch (err) {
-        if (isNtpCallerAbortError(err) || reqToken !== _matrixPeriodFetchToken || myOwner !== _matrixLoadingOwnerId) {
-          return;
-        }
+        if (!isCurrentLoad() || myAbortCtrl?.signal.aborted) return;
         _lastMatrixLoadFailed = true;
-        const safeMsg = (typeof escapeHtml === 'function') ? escapeHtml(err && err.message ? err.message : String(err)) : String(err && err.message ? err.message : err);
-        showToast("Lỗi đồng bộ dữ liệu: " + (err && err.message ? err.message : err), true);
-        if (tbody) {
-          tbody.innerHTML = `<tr data-matrix-error-row="1"><td colspan="10" class="py-12 px-4 text-center"><p class="text-rose-600 font-bold mb-3">Không thể đồng bộ dữ liệu: ${safeMsg}</p><button type="button" onclick="loadMatrixData(true)" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"><i class="fa-solid fa-rotate-right mr-1.5"></i>Thử lại ngay</button></td></tr>`;
+        const reason = err?.message || String(err);
+        if (showingPreview || hasUsableRenderedMatrix) {
+          setMatrixSyncNotice(showingPreview
+            ? 'Chưa đồng bộ được. Dữ liệu gần nhất vẫn có thể xem ở chế độ chỉ đọc.'
+            : 'Chưa thể làm mới dữ liệu. Bảng hiện tại được giữ nguyên.', true);
+        } else {
+          if (card) card.classList.remove('hidden');
+          if (tableContainer) tableContainer.classList.remove('hidden');
+          if (tbody) {
+            tbody.innerHTML = '<tr data-matrix-error-row="1"><td colspan="10" class="py-12 px-4 text-center"><p class="text-rose-600 font-bold mb-3">Không thể đồng bộ dữ liệu: ' + escapeHtml(reason) + '</p><button type="button" onclick="loadMatrixData(true)" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"><i class="fa-solid fa-rotate-right mr-1.5"></i>Thử lại ngay</button></td></tr>';
+          }
         }
+        showToast("Lỗi đồng bộ dữ liệu: " + reason, true);
       } finally {
         if (_activeMatrixLoadAbortCtrl === myAbortCtrl) _activeMatrixLoadAbortCtrl = null;
         if (myOwner === _matrixLoadingOwnerId) {
@@ -44085,7 +44110,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           .join(',');
 
         const taskModels = (grp.tasks || []).map((t, tIdx) => {
-          const canEditThisRow = !currentPeriodLocked && canCurrentUserEditMatrixRow(grp, t, currentUser);
+          const canEditThisRow = !data._matrixInvalidated && !currentPeriodLocked && canCurrentUserEditMatrixRow(grp, t, currentUser);
           const taskCtx = buildMatrixTaskContext(grp, t);
           const isWhVehicleTask = isWarehousePersonalVehicleCountTask(taskCtx);
           return { t, tIdx, canEditThisRow, taskCtx, isWhVehicleTask };
@@ -46702,6 +46727,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function stopDashboardBackgroundSync() {
+      clearMatrixPreview();
       if (_securityHeartbeatInterval) {
         clearInterval(_securityHeartbeatInterval);
         _securityHeartbeatInterval = null;
@@ -47733,12 +47759,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           const prevRev = _syncPulseState.periods[ym];
           if (prevRev !== undefined && nextRev < Number(prevRev)) return;
           if (prevRev !== undefined && nextRev > Number(prevRev)) {
+            if (ym === curYm && !catalogChanged && !currentPeriodLocked && !isInPersonalView &&
+                _syncPulseState.pendingPeriods[ym] === nextRev) {
+              if (!_isSilentRefreshing && !_silentRefreshTimer && !_activeMatrixLoadAbortCtrl) scheduleSilentMatrixRefresh(120, '');
+              return;
+            }
             _syncPulseState.monthsLoadedAt = 0;
             const parts = ym.split('-');
             const py = parseInt(parts[0], 10);
             const pm = parseInt(parts[1], 10);
             if (py && pm && typeof invalidateMatrixCachesForPeriods === 'function') {
-              invalidateMatrixCachesForPeriods([{ year: py, month: pm }]);
+              invalidateMatrixCachesForPeriods([{ year: py, month: pm }], ym === curYm && !catalogChanged && !currentPeriodLocked);
             }
             if (ym === curYm && !currentPeriodLocked && !isInPersonalView && typeof scheduleSilentMatrixRefresh === 'function') {
               _syncPulseState.pendingPeriods[ym] = Math.max(_syncPulseState.pendingPeriods[ym] || 0, nextRev);
@@ -48502,6 +48533,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const MATRIX_CLIENT_INSTANCE_ID = 'matrix_cli_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
 
     function invalidateMatrixSyncContext() {
+      clearMatrixPreview();
       _matrixSyncGeneration++;
       _lastKnownReportUpdatedAt = null;
       _lastPolledReportsDigest = '';
@@ -81604,7 +81636,7 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       return themeId === 'tet-2027-c' ? 'Ứng dụng đã cài đặt' : 'Đang Chạy Trên Ứng Dụng (App)';
     }
 
-    const APP_VERSION = 'v463';
+    const APP_VERSION = 'v464';
     if (typeof window !== 'undefined') window.APP_VERSION = APP_VERSION;
 
     function syncMenuAppVersion() {
