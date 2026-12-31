@@ -434,12 +434,28 @@
       <use href="#ti-dew" x="286" y="29" width="4.8" height="4.8" opacity=".66" aria-hidden="true"/>
     </symbol>
 
-    <symbol id="ti-corner-r4a" viewBox="0 0 32 32">
-      <path d="M4 29Q6 18 16 13T29 4M8 22Q16 24 23 18" fill="none" stroke="var(--ti-corner-line, #62A789)" stroke-width="1" stroke-linecap="round"/>
-      <use href="#ti-dao" transform="translate(17 13) rotate(-14) scale(.30)"/>
-      <use href="#ti-mai" transform="translate(25 8) scale(.15)"/>
-      <use href="#ti-bud" transform="translate(9 22) rotate(34) scale(.52)"/>
-      <use href="#ti-dew" x="18.2" y="16.2" width="4.0" height="4.0" opacity=".70" aria-hidden="true"/>
+    <!-- Gấm Đỏ: hồi văn ôm góc bo, mai năm cánh ở đầu bảng. -->
+    <symbol id="ti-brocade-top" viewBox="0 0 96 26">
+      <g fill="none" stroke-linejoin="miter" stroke-linecap="square">
+        <path stroke="var(--ti-brocade-red)" stroke-width="2"
+          d="M1.5 24.5V21A19.5 19.5 0 0 1 21 1.5H41V10H32.5V5.5H36.5 M32.5 14.5H45V5.5H55V11H85"/>
+        <path stroke="var(--ti-brocade-gold)" stroke-width="1.45"
+          d="M45 1.5H59V7H85 M5.5 24.5V15.5H12V23H9V19.5"/>
+      </g>
+      <g transform="translate(22 13.5)">
+        <path fill="var(--ti-brocade-red)" stroke="var(--ti-brocade-gold)" stroke-width="1.1"
+          d="M-2.7-3.72C-2.8-8.4 2.8-8.4 2.7-3.72C7.2-5.3 9-.1 4.4 1.43C7.3 5.2 2.8 8.5 0 4.6C-2.8 8.5-7.3 5.2-4.4 1.43C-9-.1-7.2-5.3-2.7-3.72Z"/>
+        <path d="M0-3.6V0L3.4-1.1M2.1 2.9 0 0-2.1 2.9M0 0-3.4-1.1" stroke="#FFD478" stroke-linecap="round" fill="none"/>
+        <circle r="1.55" fill="#FFF0A6"/>
+      </g>
+      <path fill="var(--ti-brocade-gold)" fill-rule="evenodd" d="M86.5 9 90.5 5 94.5 9 90.5 13Z M89 9 90.5 10.5 92 9 90.5 7.5Z"/>
+    </symbol>
+    <symbol id="ti-brocade-base" viewBox="0 0 60 22">
+      <path stroke="var(--ti-brocade-red)" stroke-width="1.8" fill="none"
+        d="M1.5 21A19.5 19.5 0 0 1 21 1.5H30V10H21.5V5.5H26 M21.5 14H34V5.5H51"/>
+      <path stroke="var(--ti-brocade-gold)" stroke-width="1.4" fill="none"
+        d="M34 1.5H51 M5.5 21V14.5H12V20H9"/>
+      <path fill="var(--ti-brocade-gold)" d="M52 3.5 55.5 0 59 3.5 55.5 7Z"/>
     </symbol>
 
     <!-- P1: Dai lua xuan giao hoa (v453) -->
@@ -2266,11 +2282,13 @@
     return horizon;
   }
 
+  const BROCADE_TOP = ['ti-brocade-top', 96, 26];
+  const BROCADE_BASE = ['ti-brocade-base', 60, 22];
   const DASHBOARD_PANEL_ART = [
     ['deptLeaderboardCard', 'ti-lantern', 56, 94, 'ti-panel-lantern'],
     ['progressCompetitionCard', 'ti-cake', 180, 150, 'ti-panel-cake'],
-    ['activityRhythmCard', 'ti-corner-r4a', 32, 32, 'ti-panel-corner'],
-    ['matrixCard', 'ti-corner-r4a', 32, 32, 'ti-panel-corner'],
+    ['activityRhythmCard', ...BROCADE_TOP, 'ti-panel-corner'],
+    ['matrixCard', ...BROCADE_TOP, 'ti-panel-corner'],
   ];
 
   const DASHBOARD_MARK_HOSTS = [
@@ -2322,10 +2340,10 @@
         () => {
           const art = createLayer('ti-panel-ornaments');
           art.append(
-            createSymbolSvg('ti-panel-corner ti-panel-tl', 'ti-corner-r4a', 32, 32),
+            createSymbolSvg('ti-panel-corner ti-panel-tl', ...BROCADE_TOP),
             createSymbolSvg(artClass + ' ti-panel-tr', symbol, width, height),
-            createSymbolSvg('ti-panel-corner ti-panel-bl', 'ti-corner-r4a', 32, 32),
-            createSymbolSvg('ti-panel-corner ti-panel-br', 'ti-corner-r4a', 32, 32),
+            createSymbolSvg('ti-panel-corner ti-panel-bl', ...BROCADE_BASE),
+            createSymbolSvg('ti-panel-corner ti-panel-br', ...BROCADE_BASE),
           );
           return art;
         },
