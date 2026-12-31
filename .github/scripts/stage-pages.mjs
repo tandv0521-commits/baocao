@@ -14,6 +14,7 @@ const ROOT_ALLOWLIST = [
   'index.html',
   'sw.js',
   'period-control.js',
+  'report-sync.js',
   'manifest.json',
   'favicon.ico',
   'favicon.png',

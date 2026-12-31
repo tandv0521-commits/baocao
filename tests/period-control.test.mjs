@@ -82,7 +82,7 @@ test('JavaScript parses, cache version upgraded, no local lock overrides',()=>{
   assert.doesNotMatch(app,/ops_period_lock_/);
   assert.match(app,/groupKey = matrixPersonKey\(groupUserId,/);
   assert.match(app,/MATRIX_SCHEMA_VERSION = 314/);
-  assert.match(html,/src="\.\/period-control.js\?v=473"/);
+  assert.match(html,/src="\.\/period-control.js\?v=474"/);
 });
 test('two employees with equal names each have 50% coverage and separate filters',()=>{
   const c=client();
