@@ -213,8 +213,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v470')) {
-                sessionStorage.setItem('ops_sw_reloaded_v470', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v471')) {
+                sessionStorage.setItem('ops_sw_reloaded_v471', '1');
                 window.location.reload();
                 return;
               }
@@ -22609,7 +22609,7 @@
                 </span>
                 <span class="hm-app-label">
                   <span id="menuInstallAppTitle">Ứng dụng</span>
-                  <span id="menuInstallAppVersion" class="hm-app-version">v470</span>
+                  <span id="menuInstallAppVersion" class="hm-app-version">v471</span>
                 </span>
                 <span id="menuInstallAppDesc" hidden>Thêm vào màn hình chính</span>
                 <span id="menuInstallAppBadge" class="hm-badge">Cài đặt</span>
@@ -63442,6 +63442,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (
             rowId === _sysCfgId ||
             rowId.startsWith('__sys_config_') ||
+            rowId.startsWith('__user_inbox_state_') ||
             rowOwner === _sysCfgOwner ||
             rowUser === String(_sysCfgOwner).toLowerCase() ||
             item.type === _sysCfgType
@@ -63774,7 +63775,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             .filter(it => {
               if (!it || isSampleTaskItem(it)) return false;
               const idStr = String(it.id || '');
-              if (idStr === _sysCfgId || idStr.startsWith('__sys_config_') || pendingDeleteSet.has(idStr)) return false;
+              if (idStr === _sysCfgId || idStr.startsWith('__sys_config_') || idStr.startsWith('__user_inbox_state_') || String(it.type || '') === 'system_config' || pendingDeleteSet.has(idStr)) return false;
               if (isDelegatedTaskItem(it)) {
                 return String(it.userId || '') === reqUserId;
               }
@@ -63924,6 +63925,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         console.warn("Chưa kết nối bảng Supabase personal_tasks:", e);
         return false;
       } finally {
+        if (isSameSession() && isSilentSync && typeof refreshInboxStateFromSyncPulse === 'function') {
+          Promise.resolve(refreshInboxStateFromSyncPulse(currentUser)).catch(() => { });
+        }
         if (isSameSession() && hasPendingNotebookChanges(currentUser)) retryPendingNotebookChanges();
         if (_pwActiveNonSilentFetchGen === reqGen && _pwActiveNonSilentFetchEpoch === reqEpoch) {
           _pwActiveNonSilentFetchGen = 0;
@@ -64844,11 +64848,17 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         // NHÂN VIÊN: Đếm các báo cáo của mình đã có ý kiến phản hồi mới từ Quản lý / Lãnh đạo mà chưa xem
         const allReports = (reportsList || getLeadershipReportsShared());
         const viewedReportIds = getInboxViewedReportIds(userKey);
-        unreadCount = allReports.filter(r =>
-          isSenderOfReport(currentUser, r) &&
-          (r.managerFeedback || r.leaderFeedback) &&
-          !viewedReportIds.has(String(r.id))
-        ).length;
+        unreadCount = allReports.filter(r => {
+          if (!isSenderOfReport(currentUser, r)) return false;
+          const hasFb = (typeof hasReportAnyFeedback === 'function')
+            ? hasReportAnyFeedback(r)
+            : Boolean(String(r.managerFeedback || '').trim() || String(r.leaderFeedback || '').trim());
+          if (!hasFb) return false;
+          if (typeof isInboxFeedbackViewed === 'function') {
+            return !isInboxFeedbackViewed(r, currentUser, viewedReportIds);
+          }
+          return !viewedReportIds.has(String(r.id));
+        }).length;
       } else {
         // QUẢN LÝ / BAN GIÁM ĐỐC:
         // Đếm chính xác số lượng báo cáo gửi đến trong hộp thư mà Quản lý CHƯA ĐỌC
@@ -64982,6 +64992,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const roleInfo = getPersonalWorkspaceReportingRole(user);
         let query = supabase.from('leadership_reports').select(LEADERSHIP_REPORTS_COLUMNS).order('submission_date', { ascending: false });
         query = roleInfo.isStaff ? query.eq('sender_id', String(user.id)).limit(100) : query.limit(500);
+        const _inboxStateLoadPromise = (typeof ensureUserInboxStateLoaded === 'function')
+          ? Promise.resolve(ensureUserInboxStateLoaded(user, { fetchIfMissing: true })).catch(() => false)
+          : Promise.resolve(true);
         const { data, error } = await query;
         if (!isCurrent()) return false;
         if (error) throw error;
@@ -65047,6 +65060,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             if (typeof renderPersonalWorkspaceUI === 'function') renderPersonalWorkspaceUI();
           }
         }
+        await _inboxStateLoadPromise;
+        if (!isCurrent()) return false;
         const _inboxModalForRender = document.getElementById('leadershipReportsBoxModal');
         if (_inboxModalForRender && !_inboxModalForRender.classList.contains('hidden')) {
           populateRpBoxDeptFilter();
@@ -65561,6 +65576,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       _pwCloudVerifiedForSession = false;
       _pwOutgoingCloudVerifiedForSession = false;
       _pwReportsCloudVerifiedForSession = false;
+      if (typeof resetUserInboxReadStateSession === 'function') resetUserInboxReadStateSession();
       const modal = document.getElementById('personalTaskReminderModal');
       if (modal) modal.classList.add('hidden');
       if (opts && opts.hideNotebookToast) {
@@ -65639,7 +65655,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const delegSummary = (!requireVerified || _pwOutgoingCloudVerifiedForSession)
         ? rawDelegSummary
         : { ...rawDelegSummary, outgoingAlertItems: [], outgoingAwaitingReceipt: [], outgoingUnreadUpdates: [] };
-      const unreadInboxRecords = (!requireVerified || _pwReportsCloudVerifiedForSession)
+      const _inboxReadReadyForAuto = (typeof isUserInboxReadStateReady === 'function')
+        ? isUserInboxReadStateReady(currentUser)
+        : true;
+      const unreadInboxRecords = (!requireVerified || (_pwReportsCloudVerifiedForSession && _inboxReadReadyForAuto))
         ? ((typeof getUnreadInboxSenderRecords === 'function') ? getUnreadInboxSenderRecords(currentUser) : [])
         : [];
       const hasUnreadInbox = unreadInboxRecords.length > 0;
@@ -67770,6 +67789,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         userKey = (currentUser && (currentUser.id || currentUser.username)) || 'default';
       }
       const keyStr = String(userKey);
+      if (typeof getEffectiveInboxState === 'function') {
+        try {
+          const eff = getEffectiveInboxState(keyStr);
+          if (eff && eff.readSet instanceof Set) return eff.readSet;
+        } catch (e) { }
+      }
       try {
         const raw = localStorage.getItem(INBOX_READ_REPORTS_KEY_PREFIX + keyStr) || '';
         const prev = _inboxReadIdsMemCache.get(keyStr);
@@ -67801,29 +67826,48 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function isRpBoxReportRead(reportId, user = currentUser, optionalReport = null, optionalReadSet = null) {
       if (!reportId || !user) return true;
+      const idStr = String(reportId);
       const rep = optionalReport || ((typeof _findLeadershipReportSharedById === 'function')
-        ? _findLeadershipReportSharedById(reportId)
-        : getLeadershipReportsShared().find(r => r && String(r.id) === String(reportId)));
+        ? _findLeadershipReportSharedById(idStr)
+        : getLeadershipReportsShared().find(r => r && String(r.id) === idStr));
       if (rep && isSenderOfReport(user, rep)) return true;
       const userKey = user.id || user.username || 'default';
+      const deliveryKey = (typeof getInboxDeliveryKey === 'function') ? getInboxDeliveryKey(idStr, user, rep) : idStr;
+      // Ưu tiên 1: Ngoại lệ người dùng chủ động đánh dấu CHƯA ĐỌC luôn thắng mọi suy luận
+      if (typeof hasActiveInboxUnreadOverride === 'function' && hasActiveInboxUnreadOverride(idStr, deliveryKey, user)) {
+        return false;
+      }
+      // Ưu tiên 2: Trạng thái ĐÃ ĐỌC hiệu lực (Cloud + hàng đợi offline + localStorage dự phòng)
       const readSet = optionalReadSet || _getInboxReadReportIdsCached(userKey);
-      return readSet.has(String(reportId));
+      if (readSet.has(deliveryKey) || readSet.has(idStr)) return true;
+      // Ưu tiên 3: Bằng chứng thư cũ đã hoàn thành xử lý đúng cấp tiếp nhận (chỉ suy luận, không ghi đè Cloud)
+      if (rep && typeof hasProcessedEvidenceForDelivery === 'function' && hasProcessedEvidenceForDelivery(rep, user)) {
+        return true;
+      }
+      return false;
     }
 
     function setRpBoxReportReadStatus(reportId, isRead, user = currentUser) {
       if (!reportId || !user) return;
-      const userKey = user.id || user.username || 'default';
-      const readSet = getInboxReadReportIds(userKey);
       const idStr = String(reportId);
-      const alreadyHas = readSet.has(idStr);
+      const rep = (typeof _findLeadershipReportSharedById === 'function')
+        ? _findLeadershipReportSharedById(idStr)
+        : getLeadershipReportsShared().find(r => r && String(r.id) === idStr);
       const desired = !!isRead;
-      if (alreadyHas !== desired) {
-        if (desired) {
-          readSet.add(idStr);
-        } else {
-          readSet.delete(idStr);
+      if (typeof enqueueInboxOperation === 'function') {
+        const deliveryKey = (typeof getInboxDeliveryKey === 'function') ? getInboxDeliveryKey(idStr, user, rep) : idStr;
+        enqueueInboxOperation(user, {
+          kind: desired ? 'read' : 'unread',
+          key: deliveryKey,
+          legacyId: idStr
+        });
+      } else {
+        const userKey = user.id || user.username || 'default';
+        const readSet = getInboxReadReportIds(userKey);
+        if (readSet.has(idStr) !== desired) {
+          if (desired) readSet.add(idStr); else readSet.delete(idStr);
+          saveInboxReadReportIds(readSet, userKey);
         }
-        saveInboxReadReportIds(readSet, userKey);
       }
       updateInboxUnreadBadgeCount();
     }
@@ -67836,7 +67880,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!reportId || !currentUser) return;
       const rep = getLeadershipReportsShared().find(r => r && String(r.id) === String(reportId));
       if (rep && isSenderOfReport(currentUser, rep)) return;
-      const currentRead = isRpBoxReportRead(reportId, currentUser);
+      const currentRead = isRpBoxReportRead(reportId, currentUser, rep);
       const newRead = !currentRead;
       setRpBoxReportReadStatus(reportId, newRead, currentUser);
       showToast(newRead ? "✓ Đã đánh dấu báo cáo là ĐÃ ĐỌC" : "✉ Đã đánh dấu báo cáo là CHƯA ĐỌC");
@@ -67845,20 +67889,28 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function markAllRpBoxReportsAsRead() {
       if (!currentUser) return;
-      const userKey = currentUser.id || currentUser.username || 'default';
       const records = getRpBoxSenderRecords(true);
-      const readSet = getInboxReadReportIds(userKey);
-      let count = 0;
+      const targetEntries = [];
       records.forEach(rec => {
         if (rec && rec.report && rec.report.id && !isSenderOfReport(currentUser, rec.report)) {
           const idStr = String(rec.report.id);
-          if (!readSet.has(idStr)) {
-            readSet.add(idStr);
-            count++;
-          }
+          const deliveryKey = (typeof getInboxDeliveryKey === 'function')
+            ? getInboxDeliveryKey(idStr, currentUser, rec.report)
+            : idStr;
+          targetEntries.push({ key: deliveryKey, legacyId: idStr });
         }
       });
-      saveInboxReadReportIds(readSet, userKey);
+      if (targetEntries.length > 0 && typeof enqueueInboxOperation === 'function') {
+        enqueueInboxOperation(currentUser, {
+          kind: 'readMany',
+          keys: targetEntries
+        });
+      } else if (targetEntries.length > 0) {
+        const userKey = currentUser.id || currentUser.username || 'default';
+        const readSet = getInboxReadReportIds(userKey);
+        targetEntries.forEach(t => readSet.add(t.legacyId));
+        saveInboxReadReportIds(readSet, userKey);
+      }
       updateInboxUnreadBadgeCount();
       showToast('✓ Đã đánh dấu tất cả báo cáo là ĐÃ ĐỌC!');
       renderLeadershipReportsBoxUI();
@@ -67871,6 +67923,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function getInboxViewedReportIds(userKey) {
+      if (typeof getEffectiveInboxState === 'function') {
+        try {
+          const eff = getEffectiveInboxState(userKey);
+          if (eff && eff.viewedSet instanceof Set) return new Set(eff.viewedSet);
+        } catch (e) { }
+      }
       try {
         const raw = localStorage.getItem(INBOX_VIEWED_REPORTS_KEY_PREFIX + userKey);
         if (raw) return new Set(JSON.parse(raw));
@@ -67902,10 +67960,26 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
         const allReports = getLeadershipReportsShared();
         const viewedIds = getInboxViewedReportIds(userKey);
+        const feedbackKeys = [];
         allReports.forEach(r => {
-          if (r && r.id) viewedIds.add(String(r.id));
+          if (!r || !r.id) return;
+          const idStr = String(r.id);
+          viewedIds.add(idStr);
+          if (typeof isSenderOfReport === 'function' && isSenderOfReport(currentUser, r) &&
+              typeof hasReportAnyFeedback === 'function' && hasReportAnyFeedback(r)) {
+            const fbKey = getInboxFeedbackKey(r);
+            if (fbKey) feedbackKeys.push(fbKey);
+            viewedIds.add(fbKey);
+          }
         });
         saveInboxViewedReportIds(viewedIds, userKey);
+        if (feedbackKeys.length > 0 && typeof enqueueInboxOperation === 'function') {
+          enqueueInboxOperation(currentUser, {
+            kind: 'viewFeedback',
+            feedbackKeys: feedbackKeys,
+            at: new Date(nowTs).toISOString()
+          });
+        }
       } catch (e) { }
 
       const badge = document.getElementById('pwInboxUnreadBadge');
@@ -67913,6 +67987,927 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         badge.innerText = '0';
         badge.classList.add('hidden');
       }
+    }
+
+    // =========================================================================
+    // ĐỒNG BỘ TRẠNG THÁI ĐÃ ĐỌC / CHƯA ĐỌC HỘP THƯ BÁO CÁO ĐA THIẾT BỊ (v471)
+    // - Lưu riêng 1 dòng __user_inbox_state_<uid> (type: 'system_config') trong
+    //   bảng personal_tasks -> 100% tương thích RLS Pha 2B, vô hình với v470 cũ,
+    //   tự động đồng bộ qua trigger pt_u:<uid> và KHÔNG ghi vào leadership_reports.
+    // - CAS bằng cột title ('inbox_state_v1:rev:<rev>:<etag>') + hàng đợi offline
+    //   + ngoại lệ unread riêng để không bao giờ bị máy cũ ghi đè.
+    // =========================================================================
+    const INBOX_STATE_ROW_PREFIX = '__user_inbox_state_';
+    const INBOX_STATE_CACHE_PREFIX = 'ops_inbox_state_v471_';
+    const INBOX_STATE_PENDING_PREFIX = 'ops_inbox_pending_v471_';
+    const INBOX_STATE_MIGRATED_PREFIX = 'ops_inbox_migrated_v471_';
+    const INBOX_STATE_DEVICE_KEY = 'ops_inbox_device_id_v1';
+    const INBOX_STATE_SCHEMA_VERSION = 1;
+    const INBOX_STATE_MAX_BYTES = 128 * 1024;
+    const INBOX_STATE_SOFT_BYTES = 64 * 1024;
+
+    let _inboxReadStateStatus = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
+    let _inboxReadStateUid = '';
+    let _inboxReadStateEpoch = -1;
+    let _inboxReadStateLoadPromise = null;
+    let _inboxReadStateLoadKey = '';
+    let _inboxReadStateFlushPromise = null;
+    let _inboxReadStateRetryTimer = null;
+    let _inboxReadStateRetryAttempt = 0;
+    let _inboxReadStateRefreshInFlight = false;
+    let _inboxReadStateRefreshQueued = false;
+    let _inboxConsolidationCacheRef = null;
+    let _inboxConsolidationCacheKey = '';
+    let _inboxConsolidationCacheIndex = null;
+    const _inboxStateMemCache = new Map();
+
+    function _getInboxDeviceId() {
+      try {
+        let devId = localStorage.getItem(INBOX_STATE_DEVICE_KEY);
+        if (devId && /^[a-zA-Z0-9_-]{8,64}$/.test(devId)) return devId;
+        const rand = (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function')
+          ? Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b => b.toString(16).padStart(2, '0')).join('')
+          : (Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+        devId = 'dev_' + rand;
+        localStorage.setItem(INBOX_STATE_DEVICE_KEY, devId);
+        return devId;
+      } catch (e) {
+        if (!globalThis.__dvkhInboxTempDeviceId) {
+          globalThis.__dvkhInboxTempDeviceId = 'dev_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        }
+        return globalThis.__dvkhInboxTempDeviceId;
+      }
+    }
+
+    function _genInboxEtag() {
+      if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+        return Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+      return Date.now().toString(16) + Math.random().toString(16).slice(2, 10);
+    }
+
+    function _getInboxUserUid(userOrKey) {
+      if (userOrKey && typeof userOrKey === 'object') {
+        const rawId = userOrKey.id !== undefined && userOrKey.id !== null ? String(userOrKey.id).trim() : '';
+        if (rawId) return rawId;
+        const u = (typeof cleanReportUsername === 'function') ? cleanReportUsername(userOrKey.username) : String(userOrKey.username || '').trim().toLowerCase();
+        return u || 'default';
+      }
+      const s = String(userOrKey || '').trim();
+      if (s) return s;
+      if (currentUser) return _getInboxUserUid(currentUser);
+      return 'default';
+    }
+
+    function getInboxStateRowId(userOrKey = currentUser) {
+      const uid = _getInboxUserUid(userOrKey);
+      return INBOX_STATE_ROW_PREFIX + uid;
+    }
+
+    function _getInboxLegacyUserKeys(user = currentUser) {
+      const keys = new Set();
+      if (!user) return [];
+      if (user.id !== undefined && user.id !== null && String(user.id).trim()) keys.add(String(user.id).trim());
+      if (user.username && String(user.username).trim()) keys.add(String(user.username).trim());
+      if (user.username && typeof cleanReportUsername === 'function') {
+        const cu = cleanReportUsername(user.username);
+        if (cu) keys.add(cu);
+      }
+      return Array.from(keys);
+    }
+
+    function _emptyInboxStateDoc() {
+      return {
+        v: INBOX_STATE_SCHEMA_VERSION,
+        etag: '',
+        rev: 0,
+        read: [],
+        unread: {},
+        viewedAt: {},
+        ack: {},
+        updatedAt: ''
+      };
+    }
+
+    function _normalizeInboxStateDoc(raw) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+      const v = Number(raw.v || 1);
+      if (!Number.isFinite(v) || v > INBOX_STATE_SCHEMA_VERSION) {
+        return { unsupportedVersion: true, v };
+      }
+      const read = Array.isArray(raw.read)
+        ? Array.from(new Set(raw.read.map(x => String(x || '').trim()).filter(Boolean)))
+        : [];
+      const unread = {};
+      if (raw.unread && typeof raw.unread === 'object' && !Array.isArray(raw.unread)) {
+        Object.keys(raw.unread).forEach(k => {
+          const entry = raw.unread[k];
+          if (!k || !entry || typeof entry !== 'object' || Array.isArray(entry)) return;
+          const clean = {};
+          Object.keys(entry).forEach(dev => {
+            const pair = entry[dev];
+            if (Array.isArray(pair) && pair.length >= 2) {
+              clean[String(dev)] = [Number(pair[0]) || 0, Number(pair[1]) || 0];
+            }
+          });
+          if (Object.keys(clean).length > 0) unread[String(k)] = clean;
+        });
+      }
+      const viewedAt = {};
+      if (raw.viewedAt && typeof raw.viewedAt === 'object' && !Array.isArray(raw.viewedAt)) {
+        Object.keys(raw.viewedAt).forEach(k => {
+          if (k && raw.viewedAt[k]) viewedAt[String(k)] = String(raw.viewedAt[k]);
+        });
+      }
+      const ack = {};
+      if (raw.ack && typeof raw.ack === 'object' && !Array.isArray(raw.ack)) {
+        Object.keys(raw.ack).forEach(dev => {
+          const seq = Number(raw.ack[dev]);
+          if (dev && Number.isFinite(seq) && seq >= 0) ack[String(dev)] = seq;
+        });
+      }
+      return {
+        v: INBOX_STATE_SCHEMA_VERSION,
+        etag: typeof raw.etag === 'string' ? raw.etag : '',
+        rev: Math.max(0, Number(raw.rev) || 0),
+        read,
+        unread,
+        viewedAt,
+        ack,
+        updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : ''
+      };
+    }
+
+    function _parseInboxStateRowContent(contentStr, titleStr) {
+      if (contentStr === null || contentStr === undefined || String(contentStr).trim() === '') {
+        return { ok: true, doc: _emptyInboxStateDoc(), title: String(titleStr || '') };
+      }
+      try {
+        const parsed = typeof contentStr === 'string' ? JSON.parse(contentStr) : contentStr;
+        const norm = _normalizeInboxStateDoc(parsed);
+        if (!norm) return { ok: false, reason: 'corrupt' };
+        if (norm.unsupportedVersion) return { ok: false, reason: 'unsupported_version', v: norm.v };
+        return { ok: true, doc: norm, title: String(titleStr || '') };
+      } catch (e) {
+        return { ok: false, reason: 'corrupt' };
+      }
+    }
+
+    function _hashInboxText(str) {
+      const s = String(str || '').trim();
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(36) + '_' + s.length;
+    }
+
+    function hasReportAnyFeedback(report) {
+      if (!report) return false;
+      return Boolean(
+        String(report.managerFeedback || '').trim() ||
+        String(report.leaderFeedback || report.leader_feedback || '').trim()
+      );
+    }
+
+    function getInboxFeedbackKey(report) {
+      if (!report || report.id == null) return '';
+      const idStr = String(report.id).trim();
+      const mgr = String(report.managerFeedback || '').trim();
+      const ldr = String(report.leaderFeedback || report.leader_feedback || '').trim();
+      if (!mgr && !ldr) return '';
+      const parts = [idStr];
+      if (mgr) parts.push('m:' + _hashInboxText(mgr));
+      if (ldr) parts.push('l:' + _hashInboxText(ldr));
+      return 'fb:' + parts.join(':');
+    }
+
+    function isInboxFeedbackViewed(report, user = currentUser, optionalViewedSet = null) {
+      if (!report || report.id == null || !user) return true;
+      const idStr = String(report.id).trim();
+      const fbKey = getInboxFeedbackKey(report);
+      if (!fbKey) return true;
+      const userKey = _getInboxUserUid(user);
+      const viewedSet = optionalViewedSet || getInboxViewedReportIds(userKey);
+      const idPrefix = 'fb:' + idStr + ':';
+      let hasModernFbRecord = false;
+      for (const vk of viewedSet) {
+        if (vk === fbKey) return true;
+        if (typeof vk === 'string' && vk.startsWith(idPrefix)) hasModernFbRecord = true;
+      }
+      if (hasModernFbRecord) return false;
+      return viewedSet.has(idStr);
+    }
+
+    function _isLeadershipScopeForReport(user, report) {
+      if (!user || !report) return false;
+      const isSuper = (typeof isDirectorOrAdmin === 'function' && isDirectorOrAdmin(user.role, user.username))
+        || (typeof isDeputyDirector === 'function' && isDeputyDirector(user.role, user.username));
+      if (!isSuper) return false;
+      const isSummary = (typeof isRpBoxSummaryReport === 'function')
+        ? isRpBoxSummaryReport(report)
+        : (report.reportType === 'manager_summary' || String(report.id || '').startsWith('lr_summary_'));
+      const st = String(report.status || '').trim();
+      const tl = String(report.targetLevel || '').trim();
+      if (isSummary || tl === 'leadership' || st === 'forwarded_to_leadership' || st === 'leadership_approved') {
+        return true;
+      }
+      return false;
+    }
+
+    function getInboxDeliveryKey(reportId, user = currentUser, optionalReport = null) {
+      const idStr = String(reportId || '').trim();
+      if (!idStr) return '';
+      const rep = optionalReport || ((typeof _findLeadershipReportSharedById === 'function')
+        ? _findLeadershipReportSharedById(idStr)
+        : getLeadershipReportsShared().find(r => r && String(r.id) === idStr));
+      if (!user || !rep) return idStr;
+      if (_isLeadershipScopeForReport(user, rep)) {
+        const fwd = String(rep.forwardedAt || '').trim();
+        const fwdTag = fwd ? ':' + fwd.slice(0, 19).replace(/[^0-9A-Za-z]/g, '') : '';
+        return 'L:' + idStr + fwdTag;
+      }
+      return 'M:' + idStr;
+    }
+
+    function _isReportConsolidatedByCurrentUser(report, user) {
+      if (!report || !report.id || !user) return false;
+      if (typeof buildRpBoxConsolidationIndex !== 'function' || typeof resolveRpBoxConsolidationStatus !== 'function') {
+        return false;
+      }
+      try {
+        const sharedSnap = (typeof _getLeadershipReportsSharedSnapshot === 'function')
+          ? _getLeadershipReportsSharedSnapshot()
+          : null;
+        const userKey = _getInboxUserUid(user);
+        let idx = null;
+        if (sharedSnap && sharedSnap === _inboxConsolidationCacheRef && _inboxConsolidationCacheKey === userKey && _inboxConsolidationCacheIndex) {
+          idx = _inboxConsolidationCacheIndex;
+        } else {
+          idx = buildRpBoxConsolidationIndex(sharedSnap ? sharedSnap : getLeadershipReportsShared(), user);
+          if (sharedSnap) {
+            _inboxConsolidationCacheRef = sharedSnap;
+            _inboxConsolidationCacheKey = userKey;
+            _inboxConsolidationCacheIndex = idx;
+          }
+        }
+        const items = Array.isArray(report.items) ? report.items : (report.items && Array.isArray(report.items.tasks) ? report.items.tasks : []);
+        for (let i = 0; i < items.length; i++) {
+          if (!items[i]) continue;
+          const st = resolveRpBoxConsolidationStatus(report, items[i], i, idx);
+          if (st && st.isConsolidated && st.canOpenHistory) return true;
+        }
+      } catch (e) { }
+      return false;
+    }
+
+    function hasProcessedEvidenceForDelivery(report, user = currentUser) {
+      if (!report || !user) return false;
+      const isMgrOrAbove = (typeof isUserReportManagerOrLeadership === 'function')
+        ? isUserReportManagerOrLeadership(user)
+        : false;
+      if (!isMgrOrAbove) return false;
+      const st = String(report.status || '').trim();
+      const hasMgrFb = Boolean(String(report.managerFeedback || '').trim());
+      const hasLdrFb = Boolean(String(report.leaderFeedback || report.leader_feedback || '').trim());
+      const isLeaderScope = _isLeadershipScopeForReport(user, report);
+      if (isLeaderScope) {
+        // Cấp lãnh đạo: CHỈ coi là đã xử lý khi đã duyệt hoặc đã có chỉ đạo lãnh đạo.
+        // KHÔNG suy luận đã đọc từ forwarded_to_leadership hay managerFeedback (vì đó là thư mới vừa trình lên!).
+        return st === 'leadership_approved' || hasLdrFb;
+      }
+      // Cấp quản lý: thư đã được tổng hợp, đã chuyển cấp, đã duyệt hoặc đã ghi ý kiến quản lý/lãnh đạo
+      if (st === 'forwarded_to_leadership' || st === 'leadership_approved') return true;
+      if (hasMgrFb || hasLdrFb) return true;
+      if (_isReportConsolidatedByCurrentUser(report, user)) return true;
+      return false;
+    }
+
+    function _readCachedInboxStateDoc(uid) {
+      try {
+        const raw = localStorage.getItem(INBOX_STATE_CACHE_PREFIX + uid);
+        if (!raw) return _emptyInboxStateDoc();
+        const parsed = JSON.parse(raw);
+        const norm = _normalizeInboxStateDoc(parsed);
+        return (norm && !norm.unsupportedVersion) ? norm : _emptyInboxStateDoc();
+      } catch (e) {
+        return _emptyInboxStateDoc();
+      }
+    }
+
+    function _writeCachedInboxStateDoc(uid, doc) {
+      try {
+        localStorage.setItem(INBOX_STATE_CACHE_PREFIX + uid, JSON.stringify(doc));
+        _inboxStateMemCache.delete(String(uid));
+      } catch (e) { }
+    }
+
+    function _readInboxPendingOps(uid) {
+      try {
+        const raw = localStorage.getItem(INBOX_STATE_PENDING_PREFIX + uid);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function _writeInboxPendingOps(uid, ops) {
+      try {
+        const key = INBOX_STATE_PENDING_PREFIX + uid;
+        if (!ops || ops.length === 0) {
+          localStorage.removeItem(key);
+        } else {
+          localStorage.setItem(key, JSON.stringify(ops));
+        }
+        _inboxStateMemCache.delete(String(uid));
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function _cloneInboxStateDoc(doc) {
+      return {
+        v: doc.v || INBOX_STATE_SCHEMA_VERSION,
+        etag: doc.etag || '',
+        rev: Number(doc.rev) || 0,
+        read: Array.isArray(doc.read) ? doc.read.slice() : [],
+        unread: JSON.parse(JSON.stringify(doc.unread || {})),
+        viewedAt: Object.assign({}, doc.viewedAt || {}),
+        ack: Object.assign({}, doc.ack || {}),
+        updatedAt: doc.updatedAt || ''
+      };
+    }
+
+    function _clearObservedUnreadForKey(unreadMap, key, op) {
+      if (!key || !unreadMap || !unreadMap[key]) return;
+      const bucket = unreadMap[key];
+      Object.keys(bucket).forEach(dev => {
+        const pair = bucket[dev];
+        const markRev = Array.isArray(pair) ? (Number(pair[0]) || 0) : 0;
+        const markSeq = Array.isArray(pair) ? (Number(pair[1]) || 0) : 0;
+        const sameDevOlder = (dev === op.deviceId && markSeq <= (Number(op.seq) || 0));
+        const observedBeforeOp = markRev <= (Number(op.baseRev) || 0);
+        if (sameDevOlder || observedBeforeOp) {
+          delete bucket[dev];
+        }
+      });
+      if (Object.keys(bucket).length === 0) delete unreadMap[key];
+    }
+
+    function applyInboxOperation(doc, op, assignRev = null) {
+      if (!doc || !op || !op.kind) return false;
+      const devId = String(op.deviceId || 'local');
+      const seq = Number(op.seq) || 0;
+      if (seq > 0 && Number(doc.ack[devId] || 0) >= seq) return false;
+      const nextRev = assignRev !== null ? assignRev : ((Number(doc.rev) || 0) + 1);
+      const readSet = new Set(doc.read || []);
+      let changed = false;
+
+      if (op.kind === 'read') {
+        const k = String(op.key || '').trim();
+        const legacyId = String(op.legacyId || '').trim();
+        if (k) {
+          _clearObservedUnreadForKey(doc.unread, k, op);
+          if (!readSet.has(k)) { readSet.add(k); changed = true; }
+          if (legacyId && legacyId !== k) {
+            _clearObservedUnreadForKey(doc.unread, legacyId, op);
+          }
+          changed = true;
+        }
+      } else if (op.kind === 'readMany') {
+        const list = Array.isArray(op.keys) ? op.keys : [];
+        list.forEach(entry => {
+          const k = typeof entry === 'string' ? entry.trim() : String(entry?.key || '').trim();
+          const legacyId = typeof entry === 'object' ? String(entry?.legacyId || '').trim() : '';
+          if (!k) return;
+          _clearObservedUnreadForKey(doc.unread, k, op);
+          readSet.add(k);
+          if (legacyId && legacyId !== k) _clearObservedUnreadForKey(doc.unread, legacyId, op);
+          changed = true;
+        });
+      } else if (op.kind === 'unread') {
+        const k = String(op.key || '').trim();
+        const legacyId = String(op.legacyId || '').trim();
+        if (k) {
+          readSet.delete(k);
+          if (legacyId && legacyId !== k) readSet.delete(legacyId);
+          if (!doc.unread[k]) doc.unread[k] = {};
+          doc.unread[k][devId] = [nextRev, seq];
+          changed = true;
+        }
+      } else if (op.kind === 'viewFeedback') {
+        const fKeys = Array.isArray(op.feedbackKeys) ? op.feedbackKeys : (op.feedbackKey ? [op.feedbackKey] : []);
+        const at = op.at || new Date().toISOString();
+        fKeys.forEach(fk => {
+          const s = String(fk || '').trim();
+          if (s && !doc.viewedAt[s]) {
+            doc.viewedAt[s] = at;
+            changed = true;
+          }
+        });
+      } else if (op.kind === 'importLegacy') {
+        const rIds = Array.isArray(op.readIds) ? op.readIds : [];
+        rIds.forEach(rid => {
+          const s = String(rid || '').trim();
+          if (!s) return;
+          // KHÔNG ghi đè ngoại lệ chưa đọc đã có trên Cloud (hoặc của khóa M:/L: tương ứng)
+          const hasExplicitUnread = Boolean(
+            (doc.unread && doc.unread[s] && Object.keys(doc.unread[s]).length > 0) ||
+            (doc.unread && doc.unread['M:' + s] && Object.keys(doc.unread['M:' + s]).length > 0)
+          );
+          if (!hasExplicitUnread && !readSet.has(s)) {
+            readSet.add(s);
+            changed = true;
+          }
+        });
+        const vIds = Array.isArray(op.viewedIds) ? op.viewedIds : [];
+        const at = op.at || new Date().toISOString();
+        vIds.forEach(vid => {
+          const s = String(vid || '').trim();
+          if (s && !doc.viewedAt[s]) {
+            doc.viewedAt[s] = at;
+            changed = true;
+          }
+        });
+      }
+
+      doc.read = Array.from(readSet);
+      if (seq > 0 && seq > Number(doc.ack[devId] || 0)) {
+        doc.ack[devId] = seq;
+      }
+      return changed;
+    }
+
+    function compactInboxState(doc) {
+      if (!doc || typeof doc !== 'object') return doc;
+      // Loại bỏ trùng lặp trước
+      doc.read = Array.from(new Set((doc.read || []).filter(Boolean)));
+      // Loại bỏ khóa đã có ngoại lệ unread do cùng thiết bị sau đó (chỉ dọn nếu chắc chắn thừa)
+      try {
+        const size = JSON.stringify(doc).length;
+        if (size > INBOX_STATE_SOFT_BYTES) {
+          const deleted = (typeof getDeletedLeadershipReportIds === 'function') ? getDeletedLeadershipReportIds() : new Set();
+          if (deleted && deleted.size > 0) {
+            doc.read = doc.read.filter(k => {
+              const rawId = k.replace(/^[ML]:/, '').split(':')[0];
+              return !deleted.has(rawId);
+            });
+          }
+          // Giữ tối đa 1500 khóa read mới nhất nếu vẫn quá lớn (TUYỆT ĐỐI không xóa unread hoặc ack)
+          if (JSON.stringify(doc).length > INBOX_STATE_SOFT_BYTES && doc.read.length > 1500) {
+            doc.read = doc.read.slice(doc.read.length - 1500);
+          }
+        }
+      } catch (e) { }
+      return doc;
+    }
+
+    function getEffectiveInboxState(userOrKey = currentUser) {
+      const uid = _getInboxUserUid(userOrKey);
+      const doc = _cloneInboxStateDoc(_readCachedInboxStateDoc(uid));
+      const pending = _readInboxPendingOps(uid);
+      pending.forEach(op => applyInboxOperation(doc, op));
+      const readSet = new Set(doc.read || []);
+      // Loại bỏ khỏi readSet mọi khóa đang có ngoại lệ unread còn hiệu lực
+      Object.keys(doc.unread || {}).forEach(k => {
+        if (doc.unread[k] && Object.keys(doc.unread[k]).length > 0) {
+          readSet.delete(k);
+          const rawId = k.replace(/^[ML]:/, '').split(':')[0];
+          if (rawId && rawId !== k) {
+            // Chỉ bỏ rawId nếu cả khóa chính đang ở trạng thái chưa đọc
+            readSet.delete(rawId);
+          }
+        }
+      });
+      const viewedSet = new Set(Object.keys(doc.viewedAt || {}));
+      // Khi chưa migrate xong trên thiết bị này, vẫn kế thừa đọc cục bộ cũ v470 để không nháy popup giả
+      const migrated = (() => {
+        try { return localStorage.getItem(INBOX_STATE_MIGRATED_PREFIX + uid) === '1'; } catch (e) { return false; }
+      })();
+      if (!migrated) {
+        const legacyUserKeys = (userOrKey && typeof userOrKey === 'object') ? _getInboxLegacyUserKeys(userOrKey) : [uid];
+        legacyUserKeys.forEach(lk => {
+          try {
+            const rawR = localStorage.getItem(INBOX_READ_REPORTS_KEY_PREFIX + lk);
+            if (rawR) {
+              JSON.parse(rawR).forEach(id => {
+                const s = String(id || '').trim();
+                const hasUnread = Boolean(
+                  (doc.unread[s] && Object.keys(doc.unread[s]).length > 0) ||
+                  (doc.unread['M:' + s] && Object.keys(doc.unread['M:' + s]).length > 0)
+                );
+                if (s && !hasUnread) readSet.add(s);
+              });
+            }
+            const rawV = localStorage.getItem(INBOX_VIEWED_REPORTS_KEY_PREFIX + lk);
+            if (rawV) {
+              JSON.parse(rawV).forEach(id => { if (id) viewedSet.add(String(id)); });
+            }
+          } catch (e) { }
+        });
+      }
+      return { uid, doc, readSet, unreadMap: doc.unread || {}, viewedSet, pendingCount: pending.length };
+    }
+
+    function hasActiveInboxUnreadOverride(reportId, deliveryKey, user = currentUser) {
+      if (!reportId || !user) return false;
+      const eff = getEffectiveInboxState(user);
+      const u = eff.unreadMap || {};
+      const keys = [deliveryKey, String(reportId)].filter(Boolean);
+      for (const k of keys) {
+        if (u[k] && Object.keys(u[k]).length > 0) return true;
+      }
+      return false;
+    }
+
+    function isUserInboxReadStateReady(user = currentUser) {
+      if (!user) return false;
+      const uid = _getInboxUserUid(user);
+      const epoch = (typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0;
+      return _inboxReadStateStatus === 'ready' && _inboxReadStateUid === uid && _inboxReadStateEpoch === epoch;
+    }
+
+    function resetUserInboxReadStateSession() {
+      _inboxReadStateStatus = 'idle';
+      _inboxReadStateUid = '';
+      _inboxReadStateEpoch = -1;
+      _inboxReadStateLoadPromise = null;
+      _inboxReadStateLoadKey = '';
+      _inboxReadStateRetryAttempt = 0;
+      _inboxReadStateRefreshQueued = false;
+      _inboxConsolidationCacheRef = null;
+      _inboxConsolidationCacheKey = '';
+      _inboxConsolidationCacheIndex = null;
+      if (_inboxReadStateRetryTimer) {
+        clearTimeout(_inboxReadStateRetryTimer);
+        _inboxReadStateRetryTimer = null;
+      }
+    }
+
+    function _nextInboxOpSeq(uid) {
+      const devId = _getInboxDeviceId();
+      const doc = _readCachedInboxStateDoc(uid);
+      const pending = _readInboxPendingOps(uid);
+      let maxSeq = Number(doc.ack[devId] || 0);
+      pending.forEach(op => {
+        if (op && op.deviceId === devId) maxSeq = Math.max(maxSeq, Number(op.seq) || 0);
+      });
+      return maxSeq + 1;
+    }
+
+    function enqueueInboxOperation(user, opBody) {
+      if (!user || !opBody || !opBody.kind) return false;
+      const uid = _getInboxUserUid(user);
+      const doc = _readCachedInboxStateDoc(uid);
+      const pending = _readInboxPendingOps(uid);
+      const op = Object.assign({
+        deviceId: _getInboxDeviceId(),
+        seq: _nextInboxOpSeq(uid),
+        baseRev: Number(doc.rev) || 0,
+        at: new Date().toISOString()
+      }, opBody);
+      pending.push(op);
+      const saved = _writeInboxPendingOps(uid, pending);
+      if (!saved && typeof showToast === 'function') {
+        showToast('Bộ nhớ thiết bị đầy: chưa lưu được hàng đợi đồng bộ trạng thái hộp thư.', true);
+      }
+      if (typeof supabase !== 'undefined' && supabase && navigator.onLine !== false) {
+        flushInboxPendingOperations(user);
+      } else {
+        scheduleInboxRetry(user);
+      }
+      return saved;
+    }
+
+    function scheduleInboxRetry(user = currentUser) {
+      if (!user || _inboxReadStateRetryTimer) return;
+      const uid = _getInboxUserUid(user);
+      const epoch = (typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0;
+      const delays = [1500, 3000, 6000, 12000, 24000, 60000];
+      const base = delays[Math.min(_inboxReadStateRetryAttempt, delays.length - 1)];
+      const jitter = Math.floor(Math.random() * 400);
+      _inboxReadStateRetryAttempt = Math.min(_inboxReadStateRetryAttempt + 1, delays.length - 1);
+      _inboxReadStateRetryTimer = setTimeout(() => {
+        _inboxReadStateRetryTimer = null;
+        if (!currentUser || _getInboxUserUid(currentUser) !== uid || epoch !== ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0)) return;
+        if (navigator.onLine === false) {
+          scheduleInboxRetry(currentUser);
+          return;
+        }
+        const pending = _readInboxPendingOps(uid);
+        if (pending.length > 0) {
+          flushInboxPendingOperations(currentUser);
+        } else if (_inboxReadStateStatus !== 'ready') {
+          ensureUserInboxStateLoaded(currentUser, { force: true });
+        }
+      }, base + jitter);
+    }
+
+    async function fetchUserInboxStateFromSupabase(user = currentUser) {
+      if (!supabase || !user) return { ok: false, reason: 'offline' };
+      const uid = _getInboxUserUid(user);
+      const rowId = getInboxStateRowId(user);
+      try {
+        const { data, error } = await supabase
+          .from('personal_tasks')
+          .select('id, user_id, username, type, title, content, updated_at')
+          .eq('id', rowId)
+          .eq('user_id', uid)
+          .maybeSingle();
+        if (error) return { ok: false, reason: 'db_error', error };
+        if (!data) return { ok: true, exists: false, doc: _emptyInboxStateDoc(), title: '' };
+        const parsed = _parseInboxStateRowContent(data.content, data.title);
+        if (!parsed.ok) return { ok: false, reason: parsed.reason, rawRow: data };
+        return { ok: true, exists: true, doc: parsed.doc, title: parsed.title, updatedAt: data.updated_at || '' };
+      } catch (e) {
+        return { ok: false, reason: 'network', error: e };
+      }
+    }
+
+    async function flushInboxPendingOperations(user = currentUser) {
+      if (!supabase || !user) return { ok: false, reason: 'offline' };
+      if (_inboxReadStateFlushPromise) return _inboxReadStateFlushPromise;
+      const uid = _getInboxUserUid(user);
+      const rowId = getInboxStateRowId(user);
+      const epoch = (typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0;
+      const isSameSession = () => Boolean(currentUser && _getInboxUserUid(currentUser) === uid && epoch === ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0));
+
+      _inboxReadStateFlushPromise = (async () => {
+        try {
+          const maxAttempts = 5;
+          for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            if (!isSameSession()) return { ok: false, reason: 'session_changed' };
+            const pending = _readInboxPendingOps(uid);
+            if (pending.length === 0) {
+              _inboxReadStateRetryAttempt = 0;
+              return { ok: true, synced: 0 };
+            }
+            const fetched = await fetchUserInboxStateFromSupabase(user);
+            if (!isSameSession()) return { ok: false, reason: 'session_changed' };
+            if (!fetched.ok) {
+              scheduleInboxRetry(user);
+              return fetched;
+            }
+            const nextDoc = _cloneInboxStateDoc(fetched.doc);
+            const nextRev = (Number(nextDoc.rev) || 0) + 1;
+            const nextEtag = _genInboxEtag();
+            const nowIso = new Date().toISOString();
+            pending.forEach(op => applyInboxOperation(nextDoc, op, nextRev));
+            nextDoc.rev = nextRev;
+            nextDoc.etag = nextEtag;
+            nextDoc.updatedAt = nowIso;
+            compactInboxState(nextDoc);
+            const serialized = JSON.stringify(nextDoc);
+            if (serialized.length > INBOX_STATE_MAX_BYTES) {
+              return { ok: false, reason: 'size_limit' };
+            }
+            const nextTitle = 'inbox_state_v1:rev:' + nextRev + ':' + nextEtag;
+
+            let committed = false;
+            if (fetched.exists) {
+              const { data: updatedRows, error: updErr } = await supabase
+                .from('personal_tasks')
+                .update({
+                  title: nextTitle,
+                  content: serialized,
+                  updated_at: nowIso
+                })
+                .eq('id', rowId)
+                .eq('user_id', uid)
+                .eq('type', 'system_config')
+                .eq('title', fetched.title)
+                .select('id');
+              if (updErr) {
+                scheduleInboxRetry(user);
+                return { ok: false, reason: 'update_error', error: updErr };
+              }
+              committed = Array.isArray(updatedRows) && updatedRows.length === 1;
+            } else {
+              const { error: insErr } = await supabase
+                .from('personal_tasks')
+                .insert([{
+                  id: rowId,
+                  user_id: uid,
+                  username: String(user.username || ''),
+                  user_fullname: String(user.fullName || user.full_name || user.username || ''),
+                  department: String(user.department || ''),
+                  type: 'system_config',
+                  title: nextTitle,
+                  content: serialized,
+                  is_important: false,
+                  status: 'pending',
+                  is_completed: false,
+                  selected_for_report: false,
+                  created_at: nowIso,
+                  updated_at: nowIso
+                }]);
+              if (!insErr) {
+                committed = true;
+              } else if (insErr.code === '23505' || /duplicate key/i.test(String(insErr.message || ''))) {
+                continue;
+              } else {
+                scheduleInboxRetry(user);
+                return { ok: false, reason: 'insert_error', error: insErr };
+              }
+            }
+
+            if (committed) {
+              _writeCachedInboxStateDoc(uid, nextDoc);
+              // Chỉ gỡ những thao tác đã thực sự được gói vào lần ghi vừa rồi (giữ nguyên thao tác mới bấm trong lúc chờ mạng)
+              const sentKeys = new Set(pending.map(op => op.deviceId + ':' + op.seq));
+              const remaining = _readInboxPendingOps(uid).filter(op => !sentKeys.has(op.deviceId + ':' + op.seq));
+              _writeInboxPendingOps(uid, remaining);
+              const didImportLegacy = pending.some(op => op && op.kind === 'importLegacy');
+              if (didImportLegacy) {
+                try { localStorage.setItem(INBOX_STATE_MIGRATED_PREFIX + uid, '1'); } catch (e) { }
+              }
+              _inboxReadStateRetryAttempt = 0;
+              if (remaining.length > 0) continue;
+              if (isSameSession()) {
+                updateInboxUnreadBadgeCount();
+              }
+              return { ok: true, doc: nextDoc, rev: nextRev };
+            }
+            // CAS conflict -> đọc lại và thử hợp nhất lại
+          }
+          scheduleInboxRetry(user);
+          return { ok: false, reason: 'cas_exhausted' };
+        } finally {
+          _inboxReadStateFlushPromise = null;
+        }
+      })();
+      return _inboxReadStateFlushPromise;
+    }
+
+    async function migrateLegacyInboxState(user = currentUser, cloudDoc = null) {
+      if (!user) return false;
+      const uid = _getInboxUserUid(user);
+      try {
+        if (localStorage.getItem(INBOX_STATE_MIGRATED_PREFIX + uid) === '1') return true;
+      } catch (e) { return false; }
+
+      const legacyRead = new Set();
+      const legacyViewed = new Set();
+      _getInboxLegacyUserKeys(user).forEach(lk => {
+        try {
+          const rRaw = localStorage.getItem(INBOX_READ_REPORTS_KEY_PREFIX + lk);
+          if (rRaw) JSON.parse(rRaw).forEach(id => { if (id) legacyRead.add(String(id)); });
+          const vRaw = localStorage.getItem(INBOX_VIEWED_REPORTS_KEY_PREFIX + lk);
+          if (vRaw) JSON.parse(vRaw).forEach(id => { if (id) legacyViewed.add(String(id)); });
+        } catch (e) { }
+      });
+
+      const base = cloudDoc || _readCachedInboxStateDoc(uid);
+      const baseReadSet = new Set(base.read || []);
+      const baseViewed = base.viewedAt || {};
+      const missingRead = Array.from(legacyRead).filter(id => {
+        if (baseReadSet.has(id)) return false;
+        const hasUnread = Boolean(
+          (base.unread && base.unread[id] && Object.keys(base.unread[id]).length > 0) ||
+          (base.unread && base.unread['M:' + id] && Object.keys(base.unread['M:' + id]).length > 0)
+        );
+        return !hasUnread;
+      });
+      const missingViewed = Array.from(legacyViewed).filter(id => !baseViewed[id]);
+
+      if (missingRead.length === 0 && missingViewed.length === 0) {
+        try { localStorage.setItem(INBOX_STATE_MIGRATED_PREFIX + uid, '1'); } catch (e) { }
+        return true;
+      }
+      const pending = _readInboxPendingOps(uid);
+      const hasPendingLegacy = pending.some(op => op && op.kind === 'importLegacy');
+      if (!hasPendingLegacy) {
+        enqueueInboxOperation(user, {
+          kind: 'importLegacy',
+          readIds: missingRead,
+          viewedIds: missingViewed
+        });
+      }
+      const res = await flushInboxPendingOperations(user);
+      return Boolean(res && res.ok);
+    }
+
+    async function ensureUserInboxStateLoaded(user = currentUser, opts = {}) {
+      if (!user) return false;
+      const uid = _getInboxUserUid(user);
+      const epoch = (typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0;
+      const loadKey = uid + '@' + epoch;
+      if (!opts.force && _inboxReadStateStatus === 'ready' && _inboxReadStateUid === uid && _inboxReadStateEpoch === epoch) {
+        return true;
+      }
+      if (!opts.force && _inboxReadStateLoadPromise && _inboxReadStateLoadKey === loadKey) {
+        return _inboxReadStateLoadPromise;
+      }
+      if (!supabase) {
+        _inboxReadStateStatus = 'error';
+        _inboxReadStateUid = uid;
+        _inboxReadStateEpoch = epoch;
+        return false;
+      }
+      _inboxReadStateStatus = 'loading';
+      _inboxReadStateUid = uid;
+      _inboxReadStateEpoch = epoch;
+      _inboxReadStateLoadKey = loadKey;
+
+      const promise = (async () => {
+        try {
+          const fetched = await fetchUserInboxStateFromSupabase(user);
+          if (!currentUser || _getInboxUserUid(currentUser) !== uid || epoch !== ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0)) {
+            return false;
+          }
+          if (!fetched.ok) {
+            _inboxReadStateStatus = 'error';
+            scheduleInboxRetry(user);
+            return false;
+          }
+          _writeCachedInboxStateDoc(uid, fetched.doc);
+          const pending = _readInboxPendingOps(uid);
+          if (pending.length > 0) {
+            await flushInboxPendingOperations(user);
+          }
+          if (!currentUser || _getInboxUserUid(currentUser) !== uid || epoch !== ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0)) {
+            return false;
+          }
+          await migrateLegacyInboxState(user, _readCachedInboxStateDoc(uid));
+          if (!currentUser || _getInboxUserUid(currentUser) !== uid || epoch !== ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0)) {
+            return false;
+          }
+          _inboxReadStateStatus = 'ready';
+          _inboxReadStateRetryAttempt = 0;
+          return true;
+        } catch (e) {
+          if (_inboxReadStateLoadKey === loadKey) {
+            _inboxReadStateStatus = 'error';
+            scheduleInboxRetry(user);
+          }
+          return false;
+        } finally {
+          if (_inboxReadStateLoadKey === loadKey) _inboxReadStateLoadPromise = null;
+        }
+      })();
+      _inboxReadStateLoadPromise = promise;
+      return promise;
+    }
+
+    async function refreshInboxStateFromSyncPulse(user = currentUser) {
+      if (!supabase || !user) return false;
+      if (_inboxReadStateRefreshInFlight) {
+        _inboxReadStateRefreshQueued = true;
+        return false;
+      }
+      const uid = _getInboxUserUid(user);
+      const epoch = (typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0;
+      _inboxReadStateRefreshInFlight = true;
+      try {
+        const prevRaw = (() => { try { return localStorage.getItem(INBOX_STATE_CACHE_PREFIX + uid) || ''; } catch (e) { return ''; } })();
+        const fetched = await fetchUserInboxStateFromSupabase(user);
+        if (!currentUser || _getInboxUserUid(currentUser) !== uid || epoch !== ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0)) {
+          return false;
+        }
+        if (!fetched.ok) return false;
+        const nextRaw = JSON.stringify(fetched.doc);
+        if (nextRaw !== prevRaw) {
+          _writeCachedInboxStateDoc(uid, fetched.doc);
+          _inboxReadStateStatus = 'ready';
+          _inboxReadStateUid = uid;
+          _inboxReadStateEpoch = epoch;
+          updateInboxUnreadBadgeCount();
+          const modal = document.getElementById('leadershipReportsBoxModal');
+          if (modal && !modal.classList.contains('hidden') && typeof renderLeadershipReportsBoxUI === 'function') {
+            renderLeadershipReportsBoxUI();
+          }
+        }
+        const pending = _readInboxPendingOps(uid);
+        if (pending.length > 0) {
+          await flushInboxPendingOperations(user);
+        }
+        return true;
+      } catch (e) {
+        return false;
+      } finally {
+        _inboxReadStateRefreshInFlight = false;
+        if (_inboxReadStateRefreshQueued) {
+          _inboxReadStateRefreshQueued = false;
+          if (currentUser && _getInboxUserUid(currentUser) === uid && epoch === ((typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0)) {
+            refreshInboxStateFromSyncPulse(currentUser);
+          }
+        }
+      }
+    }
+
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('online', () => {
+        if (!currentUser) return;
+        const uid = _getInboxUserUid(currentUser);
+        if (_readInboxPendingOps(uid).length > 0) {
+          flushInboxPendingOperations(currentUser);
+        } else if (_inboxReadStateStatus !== 'ready') {
+          ensureUserInboxStateLoaded(currentUser, { force: true });
+        }
+      });
     }
 
     // TỰ ĐỘNG DỌN DẸP DỨT ĐIỂM BÁO CÁO RÁC & ĐƯA LỊCH SỬ VỀ TRỐNG
@@ -74091,6 +75086,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const dialog = document.getElementById('leadershipReportsBoxDialog');
       const body = dialog?.querySelector?.('[data-rp-part="list-body"]');
       if (body) dialog.scrollTop = body.scrollTop = 0;
+      if (typeof ensureUserInboxStateLoaded === 'function') {
+        Promise.resolve(ensureUserInboxStateLoaded(currentUser, { force: false }))
+          .then(() => { if (typeof refreshInboxStateFromSyncPulse === 'function') refreshInboxStateFromSyncPulse(currentUser); })
+          .catch(() => { });
+      }
       fetchLeadershipReportsFromSupabase(false);
     }
 
@@ -77888,7 +78888,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (persisted === 'failed') return false;
       reconcileRpBoxConsolidationState(sharedReports);
       const savedToCloud = persisted === 'cloud';
-
+      if (typeof setRpBoxReportReadStatus === 'function') {
+        deptReports.forEach(r => { if (r && r.id) setRpBoxReportReadStatus(r.id, true); });
+      }
       renderLeadershipReportsBoxUI();
       showToast(savedToCloud
         ? '🎉 Đã tạo Báo cáo Tổng hợp Bộ phận ' + targetDept + ' và chuyển lên Ban Lãnh đạo thành công!'
@@ -77957,6 +78959,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
         } catch (e) { }
 
+        if (typeof setRpBoxReportReadStatus === 'function') setRpBoxReportReadStatus(rep.id, true);
         renderLeadershipReportsBoxUI();
         if (_pendingLeaderFeedbackReportId !== reportId || inputEl?.value.trim() !== fb) return;
         closeLeaderFeedbackModal();
@@ -77994,6 +78997,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
         } catch (e) { }
 
+        if (typeof setRpBoxReportReadStatus === 'function') setRpBoxReportReadStatus(rep.id, true);
         renderLeadershipReportsBoxUI();
         showToast(savedToCloud ? 'Đã phê duyệt báo cáo.' : 'Đã lưu phê duyệt trên thiết bị, đang chờ đồng bộ.');
       }
@@ -81710,7 +82714,7 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       return themeId === 'tet-2027-c' ? 'Ứng dụng đã cài đặt' : 'Đang Chạy Trên Ứng Dụng (App)';
     }
 
-    const APP_VERSION = 'v470';
+    const APP_VERSION = 'v471';
     if (typeof window !== 'undefined') window.APP_VERSION = APP_VERSION;
 
     function syncMenuAppVersion() {
