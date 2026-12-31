@@ -13,6 +13,7 @@ const ROOT_ALLOWLIST = [
   '.nojekyll',
   'index.html',
   'sw.js',
+  'period-control.js',
   'manifest.json',
   'favicon.ico',
   'favicon.png',
