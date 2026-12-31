@@ -86,13 +86,13 @@
               var tiCss = document.createElement('link');
               tiCss.id = 'tetInteriorCss';
               tiCss.rel = 'stylesheet';
-              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=467';
+              tiCss.href = 'assets/tet-interior/v1/tet-interior.css?r=468';
               headEl.appendChild(tiCss);
             }
             if (!document.getElementById('tetInteriorJs')) {
               var tiJs = document.createElement('script');
               tiJs.id = 'tetInteriorJs';
-              tiJs.src = 'assets/tet-interior/v1/tet-interior.js?r=467';
+              tiJs.src = 'assets/tet-interior/v1/tet-interior.js?r=468';
               tiJs.defer = true;
               headEl.appendChild(tiJs);
             }
@@ -213,8 +213,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v467')) {
-                sessionStorage.setItem('ops_sw_reloaded_v467', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v468')) {
+                sessionStorage.setItem('ops_sw_reloaded_v468', '1');
                 window.location.reload();
                 return;
               }
@@ -7527,6 +7527,8 @@
     }
 
     /* PERIOD_LOCK_ICON_CONTROL_V342 */
+    #mainPeriodFilterContainer .tet-filter-only { display: none; }
+
     .report-period-controls {
       display: flex;
       align-items: center;
@@ -22607,7 +22609,7 @@
                 </span>
                 <span class="hm-app-label">
                   <span id="menuInstallAppTitle">Ứng dụng</span>
-                  <span id="menuInstallAppVersion" class="hm-app-version">v467</span>
+                  <span id="menuInstallAppVersion" class="hm-app-version">v468</span>
                 </span>
                 <span id="menuInstallAppDesc" hidden>Thêm vào màn hình chính</span>
                 <span id="menuInstallAppBadge" class="hm-badge">Cài đặt</span>
@@ -22710,7 +22712,16 @@
         <!-- BỘ LỌC ĐA KỲ BÁO CÁO & THANH ĐIỀU HƯỚNG BẢNG (CÓ THÊM Ô TÌM KIẾM NHÂN SỰ) -->
         <div id="mainPeriodFilterContainer"
           class="bg-white border border-slate-200 p-2.5 sm:p-3 rounded-2xl flex flex-col gap-2.5 shadow-2xs">
-          <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="report-filter-row flex flex-wrap items-center justify-between gap-2">
+            <div class="tet-filter-only" id="tetFilterHeading" data-view="overview">
+              <svg class="tet-filter-corner" aria-hidden="true" focusable="false" viewBox="0 0 96 26">
+                <use href="#ti-brocade-top" width="96" height="26"></use>
+              </svg>
+              <svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="2" y="14" width="5" height="8" rx="1.6"/><rect x="9.5" y="8" width="5" height="14" rx="1.6"/><rect x="17" y="2" width="5" height="20" rx="1.6"/>
+              </svg>
+              <span id="tetFilterScope" class="truncate" aria-live="polite">Tổng quan Ban DVKH</span>
+            </div>
             <div class="report-period-controls">
               <!-- 1. KỲ BÁO CÁO: ĐỒNG BỘ 100% CHIỀU CAO H-10 & BỐ CỤC 2 DÒNG VỚI BỘ LỌC BÊN PHẢI -->
               <div id="periodSelectCard"
@@ -22721,9 +22732,12 @@
                     <i class="fa-solid fa-calendar-days"></i>
                   </span>
                   <div class="min-w-0 flex flex-col leading-tight">
-                    <label for="reportPeriodSelect"
+                    <label id="reportPeriodLabel" for="reportPeriodSelect"
                       class="text-[9.5px] font-bold text-slate-500 uppercase tracking-wider select-none cursor-pointer">Kỳ
-                      báo cáo:</label>
+                      báo cáo<span class="report-original">:</span></label>
+                    <span class="tet-filter-only" id="tetPeriodCaption" aria-hidden="true">
+                      <span id="tetPeriodValue"></span><span id="tetPeriodStatus" hidden></span>
+                    </span>
                     <select id="reportPeriodSelect" onchange="onPeriodChange()"
                       class="appearance-none bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer p-0 m-0 border-0 leading-tight pr-4 truncate">
                     </select>
@@ -22763,9 +22777,10 @@
                     </span>
                     <div class="min-w-0 flex flex-col leading-tight">
                       <span class="text-[9.5px] font-bold text-slate-500 uppercase tracking-wider select-none">Bộ
-                        phận:</span>
-                      <span id="filterDeptPickerText"
+                        phận<span class="report-original">:</span></span>
+                      <span id="filterDeptPickerText" data-all="true"
                         class="truncate font-bold text-slate-800 max-w-[140px] sm:max-w-[200px]">Tất cả ban DVKH</span>
+                      <span class="tet-filter-only tet-all-label">Tất cả bộ phận</span>
                     </div>
                   </div>
                   <i id="filterDeptPickerChevron"
@@ -22796,16 +22811,19 @@
                 <button type="button" id="filterStaffPickerBtn" onclick="toggleDashboardStaffPickerMenu(event)"
                   class="h-10 bg-white hover:bg-slate-50 border border-slate-200 hover:border-emerald-400 rounded-xl px-2.5 text-xs text-slate-800 font-bold focus:ring-2 focus:ring-emerald-400/30 focus:border-emerald-500 focus:outline-none transition shadow-2xs flex items-center justify-between gap-2 cursor-pointer text-left">
                   <div class="flex items-center gap-2 min-w-0">
+                    <i class="tet-filter-only fa-regular fa-user" aria-hidden="true"></i>
                     <span id="filterStaffPickerAvatarBox"
                       class="w-6 h-6 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 text-white flex items-center justify-center shrink-0 text-[10px] font-black shadow-2xs">
                       🌟
                     </span>
                     <div class="min-w-0 flex flex-col leading-tight">
-                      <span class="text-[9.5px] font-bold text-slate-500 uppercase tracking-wider select-none">Họ và
+                      <span class="text-[9.5px] font-bold text-slate-500 uppercase tracking-wider select-none report-original">Họ và
                         tên:</span>
-                      <span id="filterStaffPickerText"
+                      <span class="tet-filter-only tet-field-label">Nhân sự</span>
+                      <span id="filterStaffPickerText" data-all="true"
                         class="truncate font-bold text-emerald-800 max-w-[140px] sm:max-w-[200px]">Tất cả nhân
                         viên</span>
+                      <span class="tet-filter-only tet-all-label">Tất cả nhân sự</span>
                     </div>
                   </div>
                   <i id="filterStaffPickerChevron"
@@ -22841,9 +22859,9 @@
                       <i class="fa-solid fa-magnifying-glass"></i>
                     </span>
                     <div class="min-w-0 flex flex-col leading-tight flex-1">
-                      <span class="text-[9.5px] font-bold text-slate-500 uppercase tracking-wider select-none">Tìm
+                      <span class="text-[9.5px] font-bold text-slate-500 uppercase tracking-wider select-none report-original">Tìm
                         kiếm:</span>
-                      <input type="text" id="adminStaffSearchInput" oninput="onAdminStaffSearchInput(this.value)"
+                      <input type="text" id="adminStaffSearchInput" aria-label="Tìm kiếm nhân sự" oninput="onAdminStaffSearchInput(this.value)"
                         onfocus="onAdminStaffSearchFocus()" onkeydown="onAdminStaffSearchKeydown(event)"
                         oncompositionstart="onAdminStaffSearchCompositionStart()"
                         oncompositionend="onAdminStaffSearchCompositionEnd(this.value)"
@@ -22879,19 +22897,24 @@
               </div>
 
               <!-- 4. NÚT TOÀN BAN DVKH: ĐỒNG BỘ CHIỀU CAO & BO GÓC -->
-              <button type="button" onclick="selectViewAllCompanyStaff()"
+              <button type="button" id="filterAllStaffBtn" onclick="selectViewAllCompanyStaff()"
                 class="h-10 px-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 hover:text-emerald-800 border border-slate-200 hover:border-emerald-400 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs active:scale-95 cursor-pointer shrink-0">
                 <span
                   class="w-6 h-6 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0 text-xs shadow-2xs">
                   <i class="fa-solid fa-users"></i>
                 </span>
-                <span class="max-sm:hidden sm:inline">Toàn ban DVKH</span>
+                <span class="max-sm:hidden sm:inline report-original">Toàn ban DVKH</span>
+                <i class="tet-filter-only fa-solid fa-table-cells" aria-hidden="true"></i>
+                <span class="tet-filter-only">Xem bảng toàn ban</span>
+              </button>
+              <button type="button" class="tet-filter-only" id="tetFilterOverviewBtn" onclick="returnToDirectorOverview()">
+                <i class="fa-solid fa-chart-column" aria-hidden="true"></i>Về tổng quan
               </button>
             </div>
           </div>
 
           <!-- Hàng 2: Đối tượng đang xem & Nút nhảy ngày thông minh -->
-          <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+          <div class="report-filter-context flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
             <div id="staffTitleContainer" class="flex items-center gap-2 min-w-0 flex-wrap">
               <span id="staffTitleDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 flex-shrink-0"></span>
               <span class="text-xs sm:text-sm font-bold text-slate-700 truncate">
@@ -29910,8 +29933,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const NOEL_INTERIOR_JS_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/noel-interior.js?r=433';
     const NOEL_AUDIO_SRC = 'assets/noel-window/' + NOEL_WINDOW_VERSION + '/audio/jingle-bells.mp3?r=338';
     const TET_INTERIOR_VERSION = 'v1';
-    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=467';
-    const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=467';
+    const TET_INTERIOR_CSS_HREF = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.css?r=468';
+    const TET_INTERIOR_JS_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/tet-interior.js?r=468';
     const TET_AUDIO_SRC = 'assets/tet-interior/' + TET_INTERIOR_VERSION + '/audio/nhactet.mp3?r=357';
 
     (function installNoelAudioController(win, doc) {
@@ -31089,6 +31112,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const resolved = resolveLoginThemeId(themeId);
       const wantNoel = resolved === 'noel-advent';
       const wantTet = resolved === 'tet-2027-c';
+      const staffSearch = doc.getElementById?.('adminStaffSearchInput');
+      if (staffSearch) staffSearch.placeholder = wantTet ? 'Tìm theo tên…' : 'Tìm kiếm nhân sự...';
 
       if (!wantNoel) {
         if (typeof window !== 'undefined' && window.NoelAudioController && typeof window.NoelAudioController.stopAndRelease === 'function') {
@@ -36578,6 +36603,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function updateDashboardDeptPickerUI(deptName) {
       const textEl = document.getElementById('filterDeptPickerText');
+      if (textEl) textEl.dataset.all = String(!deptName || deptName === 'TẤT CẢ');
       const iconBox = document.getElementById('filterDeptPickerIconBox');
       if (!deptName || deptName === "TẤT CẢ") {
         if (textEl) {
@@ -36733,6 +36759,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function updateDashboardStaffPickerUI(staffValue, staffFullName) {
       const textEl = document.getElementById('filterStaffPickerText');
       const avBox = document.getElementById('filterStaffPickerAvatarBox');
+      if (textEl) textEl.dataset.all = String(!staffValue || staffValue === 'TẤT CẢ');
       if (!staffValue || staffValue === "TẤT CẢ") {
         if (textEl) textEl.innerText = "Tất cả nhân viên";
         if (avBox) {
@@ -37242,6 +37269,27 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     /**
      * ĐIỀU KHIỂN NÚT KHÓA SỔ & GỠ BỎ HOÀN TOÀN THUỘC TÍNH TITLE ĐỂ TRÁNH 2 TOOLTIP ĐÈ NHAU
      */
+    // Nhãn gọn của mẫu A. Danh sách kỳ và thao tác khóa sổ vẫn do điều khiển gốc xử lý.
+    function updateTetPeriodCaption(select, now) {
+      const value = document.getElementById('tetPeriodValue');
+      const badge = document.getElementById('tetPeriodStatus');
+      if (!value || !badge) return;
+      const [month, year] = String(select?.value || '').split('_').map(Number);
+      if (!(month >= 1 && month <= 12 && year)) {
+        value.textContent = '';
+        badge.hidden = true;
+        return;
+      }
+      const vn = getVietnamDateParts(now);
+      const age = (vn.year - year) * 12 + vn.month - month;
+      value.textContent = 'Tháng ' + String(month).padStart(2, '0') + '/' + year;
+      badge.textContent = age === 0 ? 'Hiện tại' :
+        (age === 1 && vn.day < 5 && !currentPeriodLocked ? 'Mở đến 04' : '');
+      badge.hidden = !badge.textContent;
+      const label = document.getElementById('reportPeriodLabel');
+      if (label) label.dataset.periodNote = badge.textContent;
+    }
+
     function updatePeriodLockUI(isLocked, opts = {}) {
       currentPeriodLocked = Boolean(isLocked);
       const controlCard = document.getElementById('periodLockControlCard');
@@ -37257,6 +37305,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       const now = (opts && opts.now) || (typeof getPeriodClosingNoticeNow === 'function' ? getPeriodClosingNoticeNow() : new Date());
+      updateTetPeriodCaption(select, now);
       const showLock = typeof shouldShowPeriodLockControl === 'function'
         ? shouldShowPeriodLockControl(currentSelectedYear, currentSelectedMonth, currentPeriodLocked, { now })
         : currentPeriodLocked;
@@ -39823,6 +39872,16 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
      * ÁP DỤNG BỘ LỌC MA TRẬN:
      * Loại bỏ điều kiện gộp dư thừa khiến tài khoản Quản lý luôn bị hiển thị
      */
+    // Giữ tên và trạng thái thanh lọc đồng bộ kể cả khi đổi giao diện giữa phiên.
+    function setTetFilterScope(view, name) {
+      const heading = document.getElementById('tetFilterHeading');
+      const scope = document.getElementById('tetFilterScope');
+      if (!heading || !scope) return;
+      heading.dataset.view = view;
+      scope.textContent = name;
+      scope.title = name;
+    }
+
     function updateMatrixScopeHeading() {
       let titleName = "";
       if (_analyticsMatrixFocus) {
@@ -39838,6 +39897,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         titleName = currentSelectedStaff;
       }
       document.getElementById('displayViewingStaffName').innerText = titleName;
+      if (_analyticsMatrixFocus) {
+        setTetFilterScope('focus', 'Chi tiết công việc');
+      } else if (currentSelectedStaff === 'TẤT CẢ' && currentSelectedDept === 'TẤT CẢ') {
+        setTetFilterScope(isBoardOfDirectors(currentUser) ? 'all' : 'detail', 'Bảng chi tiết toàn ban');
+      } else {
+        setTetFilterScope('detail', currentSelectedStaff === 'TẤT CẢ' ? currentSelectedDept : titleName);
+      }
 
       const resetBtn = document.getElementById('btnResetFollowUpFilter');
       if (resetBtn) {
@@ -39974,6 +40040,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
      * đẩy toàn bộ 3 bảng Đôn đốc, Thi đua và Nhịp độ phát sinh lên sát ngay dưới dòng kỳ báo cáo
      */
     function renderMatrixDirectorEmptyState(data) {
+      setTetFilterScope('overview', 'Tổng quan Ban DVKH');
       // 1. ẨN HOÀN TOÀN KHỐI BẢNG MA TRẬN (#matrixCard) ĐỂ KHÔNG CHIẾM DIỆN TÍCH VÀ KHÔNG DƯ THỪA THÔNG TIN
       const matrixCard = document.getElementById('matrixCard');
       if (matrixCard) matrixCard.classList.add('hidden');
@@ -53099,6 +53166,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const resetBtn = document.getElementById('btnResetFollowUpFilter');
         const dotEl = document.getElementById('staffTitleDot');
 
+        setTetFilterScope('focus', 'Chi tiết công việc');
         if (titleEl) {
           if (isGrp) {
             titleEl.innerHTML = `<span class="inline-flex items-center gap-1.5 text-amber-900 font-black"><i class="fa-solid fa-users text-amber-600"></i>${escapeHtml(displayName)}</span> <span class="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 ml-1">Nhóm gộp • ${totalTasksCount} đầu việc</span>`;
@@ -81642,7 +81710,7 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       return themeId === 'tet-2027-c' ? 'Ứng dụng đã cài đặt' : 'Đang Chạy Trên Ứng Dụng (App)';
     }
 
-    const APP_VERSION = 'v467';
+    const APP_VERSION = 'v468';
     if (typeof window !== 'undefined') window.APP_VERSION = APP_VERSION;
 
     function syncMenuAppVersion() {
