@@ -96,10 +96,15 @@
       <text x="44" y="71" text-anchor="middle" font-family="Cambria, 'Times New Roman', serif" font-size="17" font-weight="700" fill="#fff0ba">Phúc</text>
     </symbol>
     <symbol id="ti-lixi-btn-icon" viewBox="0 0 24 24">
-      <rect x="5" y="2.5" width="14" height="19" rx="2.2" fill="#b4242d" stroke="#8b1d26" stroke-width="1.2"/>
-      <path d="M5.6 6.2 12 10l6.4-3.8" fill="none" stroke="#ffd885" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="12" cy="14" r="3" fill="#ffd885"/>
-      <circle cx="12" cy="14" r="1.2" fill="#9e222b"/>
+      <rect x="5" y="2.8" width="14" height="18.4" rx="2.6" fill="#C62845"/>
+      <path d="M5.5 6.9 12 10.7l6.5-3.8" fill="none" stroke="#FFE094" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="12" cy="14.5" r="2.6" fill="#FFE094"/>
+      <circle cx="12" cy="14.5" r="1.05" fill="#A91D37"/>
+    </symbol>
+    <symbol id="ti-lixi-btn-outline" viewBox="0 0 24 24">
+      <rect x="5" y="3" width="14" height="18" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M5.5 7.2 12 11l6.5-3.8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="12" cy="14.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.75"/>
     </symbol>
     <radialGradient id="ti-mai-petal" cx=".48" cy=".18" r=".9">
       <stop stop-color="#FFF9C7"/><stop offset=".48" stop-color="#FFDC59"/><stop offset=".84" stop-color="#FFBB1C"/><stop offset="1" stop-color="#E08F0C"/>
@@ -1430,11 +1435,8 @@
     icon.setAttribute('aria-hidden', 'true');
     icon.setAttribute('focusable', 'false');
     icon.innerHTML = `
-      <use href="#ti-lixi-btn-icon" x="0" y="0" width="24" height="24"/>
-      <g class="ti-lixi-toggle-slash" fill="none" stroke-linecap="round">
-        <path class="ti-lixi-toggle-slash-gap" d="M4 4l16 16" stroke-width="4"/>
-        <path d="M4 4l16 16" stroke="currentColor" stroke-width="1.65"/>
-      </g>
+      <use class="ti-lixi-icon-off" href="#ti-lixi-btn-outline" x="0" y="0" width="24" height="24"/>
+      <use class="ti-lixi-icon-on" href="#ti-lixi-btn-icon" x="0" y="0" width="24" height="24"/>
     `;
     const dot = doc.createElement('span');
     dot.className = 'ti-lixi-toggle-dot';
