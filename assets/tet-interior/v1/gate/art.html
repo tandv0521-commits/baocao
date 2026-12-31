@@ -30,7 +30,7 @@
 :host {
   color-scheme: dark;
   --slide-time: 0.96s;
-  --seal-size: min(32.9vw, 49svh);
+  --seal-size: min(32.9vw, 45svh);
   --serif: "Spring Cormorant", Georgia, serif;
 }
 *,
@@ -763,6 +763,7 @@
 }
 @media (16/25 < aspect-ratio < 4/3) {
   .gate {
+    --seal-size: min(53.9vw, 37svh);
     --heading-width: calc(0.82 * var(--seal-size));
     --seal-center: 49%;
   }
@@ -834,6 +835,72 @@
 .gate { --turn-time:3.2s; cursor:pointer; user-select:none; touch-action:manipulation; -webkit-tap-highlight-color:transparent }
 .gate.is-opening {cursor:default}
 .gate img {pointer-events:none; -webkit-user-drag:none}
+/* Keep the company mark above the split inscription and the destination under the key. */
+.gate-brand,
+.gate-caption {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 2;
+  pointer-events: none;
+  transition: opacity .28s ease;
+}
+.gate-brand {
+  top: calc((var(--seal-center) - .555 * var(--seal-size) - .39 * var(--heading-width)) / 2 + 1.65svh);
+  translate: -50% -50%;
+  width: min(13svh, 31vw, 176px);
+  height: auto;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #f9cd65, 0 .3vmin .8vmin #5c0904b0;
+}
+.gate-caption {
+  top: calc(var(--button-top) + var(--button-height) + clamp(9px, 1.9svh, 24px));
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  width: max-content;
+  max-width: 92vw;
+  margin: 0;
+  color: #fff2c6;
+  font: 600 clamp(12px, 1.95vmin, 20px) / 1.45 "Spring Be Vietnam", system-ui, sans-serif;
+  text-align: center;
+  text-shadow: 0 1px 2px #510300, 0 0 5px #630400, 0 0 10px #760600;
+}
+.gate-caption .system { text-align: right; }
+.gate-caption .separator { white-space: pre; }
+.gate-caption .unit { text-align: left; }
+.gate-caption::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -40% -5%;
+  background:
+    radial-gradient(ellipse 8% 60%, #810904 12%, #850806eb 48%, transparent),
+    radial-gradient(ellipse, #8a0e08e6 12%, #86090477 52%, transparent 72%);
+}
+.is-opening :is(.gate-brand,.gate-caption) { opacity: 0; }
+@media (max-aspect-ratio: 6/5) {
+  .gate-brand { width: min(16.5vw, 14svh, 154px); }
+}
+@media (max-aspect-ratio: 16/25) {
+  .gate-brand {
+    width: min(28vw, 14svh, 154px);
+    top: calc((var(--seal-center) - .555 * var(--seal-size) - .39 * var(--heading-width)) / 2 + 4.5svh);
+  }
+}
+@media (max-width: 540px) and (orientation: portrait) {
+  .gate-caption { display: block; font-size: clamp(12px, 3.35vw, 15px); }
+  .gate-caption .unit { display: block; text-align: center; }
+  .gate-caption::before {
+    inset: -24% -12%;
+    background: linear-gradient(90deg, transparent, #790600de 12%, #850806f5 50%, #790600de 88%, transparent);
+    mask-image: linear-gradient(transparent, black 22%, black 78%, transparent);
+  }
+  .gate-caption .separator { display: none; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .gate-brand { width: 12svh; top: 7.7svh; }
+  .gate-caption { top: calc(var(--button-top) + var(--button-height) + 2svh); font-size: clamp(10px,3.2svh,13px); }
+}
 </style>
 <div class="gate">
     <div class="gate-leaf gate-left" aria-hidden="true">
@@ -882,14 +949,16 @@
       <div class="gate-petals"><i></i><i></i><i></i><i></i><i></i></div>
       <img class="gate-cloud" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMjAgOTAiPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJnb2xkIiB4Mj0iLjI1IiB5Mj0iMSI+CiAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiNmZmY5YWMiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIuMzMiIHN0b3AtY29sb3I9IiNmZmU4NjciLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIuNjUiIHN0b3AtY29sb3I9IiNmMjlhMTgiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZmZkZDRjIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8cGF0aCBkPSJNNCA3MFExMyA1MyAzNiA1N0MyNyAzNCA1NSAyMCA3MyAzMiA4MiAtNyAxNDggMCAxNTUgNDIgMTgzIDI3IDE4NCA3MCAyMTYgNTRRMjA2IDc0IDE4MCA2OEMxNzIgODEgMTU1IDgxIDE0NSA3NFExMDcgOTYgODIgNzBDNjggODAgNTEgNzkgNDEgNzJRMjQgNjEgNCA3MFoiIGZpbGw9InVybCgjZ29sZCkiIHN0cm9rZT0iI2ZmZTc3MiIgc3Ryb2tlLXdpZHRoPSIyIi8+CiAgPHBhdGggZD0iTTM1IDU2QzQwIDY4IDY2IDY5IDY4IDU0UzUwIDM3IDQ5IDQ5UTUwIDU2IDU3IDU0TTc1IDMwUTcwIDQ4IDkyIDU1QzEzOSA3MSAxNTcgMjMgMTIyIDE3IDkzIDExIDg4IDQzIDEwOSA0NCAxMjkgNDcgMTMxIDI2IDExNyAyN1ExMDcgMjcgMTA5IDM1TTE0NSA3NEMxMjYgNTQgMTU1IDMzIDE2NiA1M1ExNzAgNjMgMTU5IDY1IiBmaWxsPSJub25lIiBzdHJva2U9IiNhZDJhMDciIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+Cjwvc3ZnPgo=" alt="">
     </div>
-    <button type="button" class="gate-open">
-      <span class="gate-label">MỞ CỔNG ĐÓN XUÂN</span>
+    <img class="gate-brand" src="tienphong_logo2.png" width="300" height="171" alt="Nhựa Tiền Phong">
+    <button type="button" class="gate-open" aria-describedby="springSystemName">
+      <span class="gate-label">VÀO BÁO CÁO DVKH</span>
       <span class="gate-lock" aria-hidden="true">
         <span class="lock-bolt"><span></span></span>
         <span class="lock-bolt"><span></span></span>
         <span class="lock-key"></span>
       </span>
     </button>
+    <p class="gate-caption" id="springSystemName"><span class="system">Hệ thống báo cáo công việc</span><span class="separator"> – </span><span class="unit">Ban Dịch vụ Khách hàng</span></p>
   </div>
 <!--
 Copyright 2015 the Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)

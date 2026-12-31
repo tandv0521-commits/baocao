@@ -66,7 +66,7 @@ test('only verified entries show the gate and both logout routes clean it up',()
 
 test('Tết artwork uses the two original leaves, responsive images, no replay, no extra scripts',()=>{
   assert.equal(fragment.match(/class="gate-leaf /g).length,2);
-  assert.match(fragment,/MỞ CỔNG ĐÓN XUÂN/);
+  assert.match(fragment,/VÀO BÁO CÁO DVKH/);
   assert.doesNotMatch(fragment,/<script|<iframe|<audio|id="replay"|data:image\/webp/);
   assert.match(fragment,/@media \(prefers-reduced-motion: reduce\)/);
   for(const file of ['wide.webp','standard.webp','portrait.webp']){
@@ -129,4 +129,18 @@ test('logout or changing theme cancels the animation without dismissing a later 
   assert.deepEqual(c.events,['play','unsubscribe','stop','play']);
   c.app.reset();
   assert.equal(c.dash.hasAttribute('inert'),false);
+});
+
+test('full and fallback gates identify the same company, application and unit',()=>{
+  for(const view of [fragment,controller]){
+    assert.match(view,/<img [^>]*src="tienphong_logo2\.png"[^>]*alt="Nhựa Tiền Phong"/);
+    assert.ok(view.includes('VÀO BÁO CÁO DVKH'));
+    assert.ok(view.replace(/<[^>]+>/g,'').includes('Hệ thống báo cáo công việc – Ban Dịch vụ Khách hàng'));
+    assert.doesNotMatch(view,/MỞ CỔNG ĐÓN XUÂN/);
+    const description=view.match(/aria-describedby="(spring\w+Name)"/)[1];
+    assert.ok(view.includes('id="'+description+'"'));
+  }
+  assert.ok(read('sw.js').includes("'./tienphong_logo2.png'"));
+  const version=html.match(/const APP_VERSION = 'v(\d+)'/)[1];
+  assert.ok(controller.includes('art.html?v='+version));
 });
