@@ -1791,6 +1791,226 @@ body[data-interior-theme="tet-2027-c"] {
   }
 }
 
+/* Mẫu A · chỉ dùng các bộ lọc nhân sự khi tài khoản đã có quyền xem. */
+:is(html, body)[data-interior-theme="tet-2027-c"] #mainWorkspaceView
+#mainPeriodFilterContainer:has(#adminFilterContainer:not(.hidden)) {
+  --ti-control-line: #D0DFDF;
+  --ti-control-hover-line: #8AC8B4;
+  --ti-control-hover: #FBFEFC;
+  --ti-brocade-red: #C61E2D;
+  --ti-brocade-gold: #D89216;
+  container: dvkh-filters / inline-size;
+  box-sizing: border-box;
+  align-self: center;
+  inline-size: min(100%, 1240px);
+  padding: 12px 14px;
+  gap: 9px;
+  background: #FFF;
+  border: 1px solid #DEEBE9;
+  border-radius: 15px;
+  box-shadow: 0 4px 12px rgb(32 74 69 / .035);
+  /* Menu gợi ý phải nằm trên các cột cố định của ma trận (z-index 60). */
+  z-index: 70;
+
+  & .report-filter-row {
+    display: grid;
+    grid-template-columns: 220px 222px minmax(0, 1.08fr) minmax(0, 1fr) minmax(0, 1.04fr) 162px;
+    grid-template-areas: "title period dept staff search action";
+    gap: 9px;
+  }
+  & #adminFilterContainer:not(.hidden) { display: contents; }
+  & #tetFilterHeading {
+    grid-area: title;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: 30px;
+    gap: 8px;
+    padding: 0 10px 0 6px;
+    margin-right: 4px;
+    border-right: 1px solid #DCE9E5;
+    font: 700 15px/1.35 'Be Vietnam Pro', sans-serif;
+    letter-spacing: -.35px;
+    color: #1B3338;
+  }
+  & #tetFilterHeading[data-view="detail"] #tetFilterScope {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    white-space: normal; overflow-wrap: anywhere; font-size: 13px;
+  }
+  & #tetFilterHeading svg { flex: none; color: var(--ti-jade-ink); }
+  & .tet-filter-corner { position: absolute; left: 6px; top: 2px; width: 49px; height: 13px; pointer-events: none; }
+  & .report-period-controls { grid-area: period; gap: 6px; }
+  & #filterDeptPickerWrapper { grid-area: dept; }
+  & #filterStaffPickerWrapper { grid-area: staff; }
+  & #adminStaffSearchWrapper { grid-area: search; }
+  & :is(#filterDeptPickerWrapper, #filterStaffPickerWrapper, #adminStaffSearchWrapper) { min-width: 0; }
+
+  & :is(#periodSelectCard, #filterDeptPickerBtn, #filterStaffPickerBtn, #adminStaffSearchWrapper > :first-child) {
+    width: 100%;
+    min-width: 0;
+    height: 40px;
+    padding-inline: 9px;
+    gap: 8px;
+    border-radius: 10px;
+    box-shadow: none;
+    font-size: 12px;
+    & > :first-child { gap: 8px; }
+  }
+  & #periodSelectCard { flex: 1 1 auto; }
+  & #periodSelectCard > .fa-chevron-down { margin: 0; }
+  & :is(.report-original, #filterStaffPickerAvatarBox, #filterAllStaffBtn > span:first-child,
+          #btnClearStaffSearch.invisible) { display: none; }
+  & :is(#periodSelectIconBox, #filterDeptPickerIconBox, #filterStaffPickerBtn .fa-user,
+          #adminStaffSearchWrapper > :first-child .flex > span:has(.fa-magnifying-glass)) {
+    display: inline-flex;
+    justify-content: center;
+    flex: none;
+    background: none;
+    border: 0;
+    color: var(--ti-jade-ink);
+    width: 17px;
+    height: auto;
+    font-size: 15px;
+    box-shadow: none;
+  }
+  & :is(label[for="reportPeriodSelect"], #filterDeptPickerBtn .uppercase, .tet-field-label) {
+    display: block;
+    text-transform: none;
+    font-size: 10px;
+    line-height: 1.25;
+    font-weight: 500;
+    letter-spacing: normal;
+    color: #587076;
+    margin-bottom: 1px;
+  }
+  & :is(#tetPeriodCaption, #filterDeptPickerText, #filterStaffPickerText, .tet-all-label, #adminStaffSearchInput) {
+    color: #1C3439;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
+    max-width: 100%;
+    min-width: 0;
+  }
+  & [data-all="true"]:is(#filterDeptPickerText, #filterStaffPickerText) { display: none; }
+  & [data-all="true"] + .tet-all-label { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  & #adminStaffSearchInput {
+    width: 100%;
+    &::placeholder { color: #728389; font-style: normal; font-weight: 400; }
+  }
+
+  /* Giữ select gốc, bao gồm bàn phím và danh sách kỳ trên điện thoại. */
+  & #periodSelectCard:has(#tetPeriodValue:not(:empty)) {
+    & #tetPeriodCaption { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    & #reportPeriodSelect { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+    & #tetPeriodStatus:not([hidden]) {
+      background: #E6F8EF;
+      color: #067353;
+      padding: 2px 4px;
+      border-radius: 5px;
+      font-size: 9.5px;
+    }
+  }
+
+  & #adminFilterContainer > :is(#filterAllStaffBtn, #tetFilterOverviewBtn) {
+    grid-area: action;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-width: 0;
+    height: 40px;
+    padding-inline: 8px;
+    border: 1px solid #BEE7D4;
+    border-radius: 10px;
+    background: #E7F7EF;
+    color: #09664E;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    box-shadow: none;
+
+    &:hover { background: #D8F3E6; }
+    & > .tet-filter-only { display: inline; }
+    & > i { font-size: 14px; }
+  }
+  & #filterAllStaffBtn { display: flex; }
+  &:has(#tetFilterHeading[data-view="all"]) {
+    & #filterAllStaffBtn, & #btnResetFollowUpFilter { display: none; }
+    & #adminFilterContainer > #tetFilterOverviewBtn { display: flex; }
+  }
+
+  /* Chỉ giữ hàng phụ khi có điều hướng, nút quay lại hoặc chi tiết đôn đốc. */
+  & .report-filter-context { gap: 8px; flex-wrap: wrap; padding-top: 8px; }
+  & #staffTitleContainer { max-width: 100%; }
+  & #staffTitleDot { display: none; }
+  &:not(:has(#tetFilterHeading[data-view="focus"])) {
+    & #staffTitleContainer > span { display: none; }
+    & #staffTitleContainer:not(:has(button:not(.hidden))) { display: none; }
+    & .report-filter-context:not(:has(button:not(.hidden):is(#btnResetFollowUpFilter, #btnReturnToMyDept), #matrixDateNavGroup:not(.hidden))) {
+      display: none;
+    }
+  }
+  &:has(#tetFilterHeading[data-view="all"]) #staffTitleContainer { display: none; }
+  &:has(#tetFilterHeading:is([data-view="all"], [data-view="overview"])) .report-filter-context:has(#matrixDateNavGroup.hidden) { display: none; }
+  & #matrixDateNavGroup { min-width: 0; flex-shrink: 1; flex-wrap: wrap; justify-content: flex-end; }
+  & #staffTitleContainer > #btnResetFollowUpFilter {
+    color: #09664E !important;
+    background: #E7F7EF !important;
+    border-color: #BEE7D4 !important;
+    box-shadow: none !important;
+    &:hover { background: #D8F3E6 !important; }
+  }
+
+  & :is(#filterDeptPickerMenu, #filterStaffPickerMenu, #adminStaffSuggestMenu) { max-width: 100cqi; }
+
+  @media (max-width: 1219px) { max-width: 896px; }
+  @media (max-width: 859px) { max-width: 640px; padding: 13px 11px 11px; }
+
+  @container dvkh-filters (max-width: 1129px) {
+    & .report-filter-row {
+      grid-template-areas: "title title period period" "dept staff search action";
+      grid-template-columns: minmax(0,1.12fr) minmax(0,1fr) minmax(0,1.1fr) 162px;
+    }
+    & #tetFilterHeading { border: 0; margin: 0; padding-right: 0; }
+    & .report-period-controls { width: 222px; justify-self: end; }
+  }
+  @container dvkh-filters (max-width: 785px) {
+    & .report-filter-row {
+      grid-template-columns: repeat(2,minmax(0,1fr));
+      grid-template-areas: "title period" "dept staff" "search action";
+      gap: 8px;
+    }
+    & #tetFilterHeading { font-size: 14px; gap: 6px; }
+    & #adminFilterContainer > :is(#filterAllStaffBtn, #tetFilterOverviewBtn) { width: 162px; justify-self: end; }
+    & #filterStaffPickerMenu { left: auto; right: 0; }
+    & #adminStaffSuggestMenu { right: auto; left: 0; }
+  }
+  @media (max-width: 550px) { padding: 15px 9px 10px; }
+  @container dvkh-filters (max-width: 490px) {
+    & .report-filter-row { grid-template-areas: "title title" "period action" "dept staff" "search search"; gap: 7px; }
+    & .report-period-controls { width: 100%; gap: 3px; }
+    & #adminFilterContainer > :is(#filterAllStaffBtn, #tetFilterOverviewBtn) {
+      width: 100%; font-size: 11px; gap: 5px; padding-inline: 3px;
+    }
+    & :is(#periodSelectCard, #filterDeptPickerBtn, #filterStaffPickerBtn, #adminStaffSearchWrapper > :first-child) {
+      gap: 5px; padding-inline: 7px;
+      & > :first-child { gap: 5px; }
+    }
+    & #periodSelectCard:has(#tetPeriodValue:not(:empty)) #tetPeriodStatus:not([hidden]) { display: none; }
+    & #periodSelectCard:has(#tetPeriodStatus:not([hidden])) label::after { content: " · " attr(data-period-note); color: #087155; font-size: 9px; }
+    & :is(#tetPeriodCaption, #filterDeptPickerText, #filterStaffPickerText, .tet-all-label) { font-size: 11.5px; }
+    & .report-period-controls:has(#periodLockControlCard:not([hidden])) #periodSelectIconBox { display: none; }
+    & #periodLockControlCard:not([hidden]) { flex-basis: 32px; inline-size: 32px; }
+    & #periodLockControlCard > :is(#periodLockBadge, #btnTogglePeriodLock) { inline-size: 100%; }
+  }
+  @container dvkh-filters (max-width: 330px) {
+    & :is(#periodSelectIconBox, #filterDeptPickerIconBox, #filterStaffPickerBtn .fa-user) { display: none; }
+    & #adminFilterContainer > button > i { display: none; }
+    & #periodSelectCard > .fa-chevron-down { display: none; }
+    & :is(#tetPeriodCaption, #filterDeptPickerText, #filterStaffPickerText, .tet-all-label) { font-size: 11px; }
+    & #periodSelectCard label { font-size: 9px; }
+  }
+}
+
 /* Theo dõi, thống kê sản lượng và nhịp độ. */
 :is(html, body)[data-interior-theme="tet-2027-c"] #analyticsSection {
   --ti-analytics-ink: var(--ti-heading);
