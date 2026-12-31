@@ -1833,7 +1833,7 @@ body[data-interior-theme="tet-2027-c"] {
     color: var(--ti-rose-ink);
   }
 
-  & :is(#followUpPendingBadge.bg-amber-100, #tabCountPending, #tabCountMild, #chartPeakDayBadge.bg-amber-50) {
+  & :is(#followUpPendingBadge.bg-amber-100, #chartPeakDayBadge.bg-amber-50) {
     color: var(--ti-amber-ink);
     background: var(--ti-amber-chip);
     border-color: var(--ti-amber-line);
@@ -1843,7 +1843,7 @@ body[data-interior-theme="tet-2027-c"] {
     background: var(--ti-pine-bg);
     border-color: var(--ti-pine-line);
   }
-  & :is(#followUpPendingBadge.bg-rose-100, #tabCountSevere) {
+  & #followUpPendingBadge.bg-rose-100 {
     color: var(--ti-rose-ink);
     background: var(--ti-rose-chip);
     border-color: var(--ti-rose-line);
@@ -1916,8 +1916,6 @@ body[data-interior-theme="tet-2027-c"] {
   & #competitionCardSubBanner :is(.text-emerald-600, .text-emerald-700) {
     color: var(--ti-pine);
   }
-  & #competitionCardSubBanner button > .fa-layer-group,
-  & #competitionCardSubBanner button > .fa-building-user { color: inherit; }
 
   & #analyticsControlGrid .followup-item-card {
     --ti-row-bg: var(--ti-row-jade-bg);
@@ -2137,50 +2135,139 @@ body[data-interior-theme="tet-2027-c"] {
   }
 }
 
-/* Flattened Dashboard Tabs & Analytics Progress/Dates */
-:is(html, body)[data-interior-theme="tet-2027-c"] #analyticsSection :is(#followUpTabsWrapper, #competitionCardSubBanner > div:has(> button)) {
-  background: var(--ti-neutral-bg);
-  box-shadow: inset 0 0 0 1px var(--ti-card-line);
+/* Đôn đốc và thống kê: hai thanh chọn dùng chung kiểu nhãn, số và trạng thái. */
+:is(html, body)[data-interior-theme="tet-2027-c"] #analyticsSection #analyticsControlGrid .analytics-tabs {
+  container: report-tabs / inline-size;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 13px;
+  background: #F1F6F5;
+  box-shadow: inset 0 0 0 1px #DFEBE7;
+
+  &.hidden { display: none !important; }
+
+  & > button {
+    --tab-ink: #425E61;
+    --tab-tint: #E0EBEA;
+    min-inline-size: 0;
+    min-block-size: 36px;
+    gap: 7px;
+    padding: 6px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    box-shadow: none;
+    font-size: 11.5px;
+    line-height: 1.3;
+    font-weight: 650;
+    color: #3E5759;
+    transition: background-color .16s ease, box-shadow .16s ease, color .16s ease;
+  }
+
+  & > #tabBtnSevere {
+    --tab-ink: #AB2541;
+    --tab-tint: #FFE4EB;
+  }
+  & > #tabBtnMild {
+    --tab-ink: var(--ti-gold-ink);
+    --tab-tint: #FFEDBF;
+  }
+  & > button:has(> .fa-medal) {
+    --tab-ink: var(--ti-jade-ink);
+    --tab-tint: #D8F3E6;
+  }
+
+  & > button > i {
+    color: var(--tab-ink);
+    font-size: 11px;
+  }
+
+  & .analytics-tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-inline-size: 23px;
+    min-block-size: 18px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--tab-tint);
+    color: var(--tab-ink);
+    font-size: 10.5px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  & .analytics-tab-count::before,
+  & .analytics-tab-count::after { content: none; }
+
+  @media (hover: hover) {
+    & > button[aria-pressed="false"]:hover {
+      color: #163E38;
+      background: #FFF;
+      box-shadow: 0 1px 3px rgb(13 68 54 / .1);
+    }
+  }
+
+  & > button[aria-pressed="true"] {
+    color: #FFF;
+    background: linear-gradient(180deg, #08795F, #006B50);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 2px 4px rgb(0 90 65 / .16);
+    font-weight: 750;
+
+    & > i { color: inherit; }
+    & .analytics-tab-count {
+      color: #006044;
+      background: #E7FFF4;
+    }
+  }
+
+  & > button:focus-visible {
+    outline: 2px solid var(--ti-focus-ink);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & > button { transition: none; }
+  }
+
+  /* Dựa vào chiều rộng thực của từng thẻ khi giao diện có một hoặc hai cột. */
+  @container report-tabs (max-width: 540px) {
+    & > button {
+      font-size: 11px;
+      gap: 4px;
+      padding-inline: 3px;
+    }
+    & > button > i { display: none; }
+    & .analytics-tab-count { padding-inline: 5px; font-size: 10px; }
+  }
+  @container report-tabs (max-width: 420px) {
+    & > button {
+      flex-direction: column;
+      gap: 3px;
+      padding: 6px 2px;
+      font-size: 10.5px;
+      white-space: normal;
+    }
+    & > button > span:first-of-type {
+      white-space: normal;
+      text-wrap: balance;
+    }
+  }
+
+  /* Cỡ chữ chung cho hai thanh, kể cả khi bộ lọc bên trái dùng kiểu thu gọn. */
+  @media (max-width: 639px) {
+    & > button { font-size: 10.5px !important; gap: 3px !important; }
+    & > button > i { display: none; }
+    & .analytics-tab-count { font-size: 10px !important; padding-inline: 5px !important; }
+  }
 }
+
 :is(html, body)[data-interior-theme="tet-2027-c"] #analyticsSection #competitionCardSubBanner:not(.border-0) {
   background: var(--ti-neutral-bg);
   border-color: var(--ti-card-line);
   color: var(--ti-neutral-ink);
-}
-:is(html, body)[data-interior-theme="tet-2027-c"] #analyticsSection :is(#followUpTabsWrapper, #competitionCardSubBanner > div:has(> button)) > button {
-  background: var(--ti-neutral-bg);
-  border: 1px solid transparent;
-  color: var(--ti-neutral-ink);
-}
-@media (max-width: 639px) {
-  :is(html, body)[data-interior-theme="tet-2027-c"] #analyticsSection #followUpTabsWrapper > button {
-    min-width: 0;
-    padding-inline: 4px !important;
-    gap: 3px !important;
-    font-size: 9.5px !important;
-  }
-}
-:is(html, body)[data-interior-theme="tet-2027-c"] #analyticsSection :is(#followUpTabsWrapper, #competitionCardSubBanner > div:has(> button)) > button > i {
-  color: inherit;
-}
-:is(html, body)[data-interior-theme="tet-2027-c"] #analyticsSection :is(#followUpTabsWrapper, #competitionCardSubBanner > div:has(> button)) > button:hover {
-  background: var(--ti-neutral-hover);
-  border-color: var(--ti-neutral-hairline);
-}
-:is(html, body)[data-interior-theme="tet-2027-c"] #analyticsSection :is(#followUpTabsWrapper, #competitionCardSubBanner > div:has(> button)) > button:focus-visible {
-  outline: 2px solid var(--ti-focus-ink);
-  outline-offset: 1px;
-}
-:is(html, body)[data-interior-theme="tet-2027-c"] #analyticsSection :is(#followUpTabsWrapper, #competitionCardSubBanner > div:has(> button)) > button.bg-white {
-  background: var(--ti-neutral-hover);
-  border-color: var(--ti-neutral-control);
-  color: var(--ti-neutral-ink);
-  box-shadow: inset 0 -1px 0 var(--ti-neutral-ink);
-}
-:is(html, body)[data-interior-theme="tet-2027-c"] #analyticsSection :is(#followUpTabsWrapper, #competitionCardSubBanner > div:has(> button)) > button.bg-white > :is(#tabCountPending, #tabCountSevere, #tabCountMild) {
-  background: var(--ti-neutral-ink);
-  border-color: var(--ti-neutral-ink);
-  color: var(--ti-white);
 }
 :is(html, body)[data-interior-theme="tet-2027-c"] #analyticsSection .fu-date,
 :is(html, body)[data-interior-theme="tet-2027-c"] #analyticsControlGrid .fu-date {
