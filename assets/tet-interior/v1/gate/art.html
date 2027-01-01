@@ -105,14 +105,7 @@
   width: max(2px, 0.42vmin);
   background: linear-gradient(90deg, #ab5409, #ffd661 53%, #fff4b2 72%, #d57a12 89%, #863603);
   box-shadow: 0 0 0.7vmin #5f070060;
-  /* Interrupt just the brass seam behind the lettering, leaving the wood visible. */
-  --seam: linear-gradient(to bottom, black calc(var(--caption-top) - 8px),
-    transparent var(--caption-top), transparent calc(var(--caption-top) + var(--caption-height)),
-    black calc(var(--caption-top) + var(--caption-height) + 8px));
-  -webkit-mask-image: var(--seam);
-  mask-image: var(--seam);
 }
-.is-opening .gate-leaf::after { -webkit-mask-image: none; mask-image: none; }
 .gate-left::after {
   right: 0;
 }
@@ -326,9 +319,11 @@
   aspect-ratio: 1;
   border-radius: 50%;
 }
-.gate-open:focus-visible {
-  outline: 2px solid #fffbc9;
-  outline-offset: 4px;
+.gate-open:focus { outline: none; }
+.stage[data-keyboard] .gate-open:focus-visible .gate-label {
+  text-decoration: underline;
+  text-underline-offset: .24em;
+  text-decoration-color: #ffdd77;
 }
 @media (hover: hover) {
   .gate-open:enabled:hover {
@@ -873,7 +868,8 @@
 .gate-caption {
   top: var(--caption-top);
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: 1fr 1fr;
+  column-gap: clamp(18px, 3vmin, 36px);
   width: max-content;
   max-width: 92vw;
   margin: 0;
@@ -884,7 +880,7 @@
   text-shadow: none;
 }
 .gate-caption .system { text-align: right; }
-.gate-caption .separator { white-space: pre; padding-inline: .24em; color: #ffd06c; }
+.gate-caption .separator { position: absolute; clip-path: inset(50%); white-space: pre; }
 .gate-caption .unit { text-align: left; }
 .gate-caption .system::before,
 .gate-caption .unit::after {
@@ -924,8 +920,16 @@
     --caption-height: calc(2.9 * var(--caption-size));
   }
   .gate-caption { display: block; }
+  /* Keep the space between words on the brass joint, even on narrow phones. */
+  .gate-caption :is(.system,.unit) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: clamp(12px, 3.4vw, 20px);
+    white-space: nowrap;
+  }
+  .gate-caption span > span:first-child { text-align: right; }
+  .gate-caption span > span:last-child { text-align: left; }
   .gate-caption .system {
-    display: block;
     font-size: .76em;
     text-transform: uppercase;
     letter-spacing: .06em;
@@ -933,12 +937,10 @@
     color: #ffe091;
   }
   .gate-caption .unit {
-    display: block;
     margin-top: .18em;
     letter-spacing: .005em;
     text-align: center;
   }
-  .gate-caption .separator,
   .gate-caption .system::before, .gate-caption .unit::after { display: none; }
 }
 @media (max-height: 480px) and (orientation: landscape) {
@@ -1005,7 +1007,7 @@
         <span class="lock-key"></span>
       </span>
     </button>
-    <p class="gate-caption" id="springSystemName"><span class="system">Hệ thống báo cáo công việc</span><span class="separator"> – </span><span class="unit">Ban Dịch vụ Khách hàng</span></p>
+    <p class="gate-caption" id="springSystemName"><span class="system"><span>Hệ thống báo</span> <span>cáo công việc</span></span><span class="separator"> – </span><span class="unit"><span>Ban Dịch vụ</span> <span>Khách hàng</span></span></p>
   </div>
 <!--
 Copyright 2015 the Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)

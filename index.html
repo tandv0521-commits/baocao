@@ -10,31 +10,17 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <link rel="preload" href="tienphong_logo2.png" as="image">
   <style id="portalBootStyle">
-    html[data-login-boot] { background: #faf8f1; }
+    html[data-login-boot], html[data-login-boot] body { background: #faf8f1 !important; }
+    html[data-login-boot][data-interior-theme="tet-2027-c"],
+    html[data-login-boot][data-interior-theme="tet-2027-c"] body { background: #870309 !important; }
     html[data-login-boot] #loginScreen, html[data-login-boot] #mainDashboard {
       visibility: hidden !important; opacity: 0 !important; pointer-events: none !important;
     }
-    #portalBoot {
-      position: fixed; inset: 0; z-index: 2147483647;
-      display: grid; justify-items: center; align-content: center; gap: 16px;
-      background: #faf8f1; color: #155943; font: 600 14px/1.5 system-ui, sans-serif;
-      letter-spacing: .12em; visibility: hidden; opacity: 0; pointer-events: none;
-    }
-    html[data-login-boot] #portalBoot { visibility: visible; opacity: 1; pointer-events: auto; }
-    #portalBoot img { width: 104px; height: auto; }
-    #portalBoot button {
-      position: absolute; top: calc(50% + 94px); padding: 10px 18px; cursor: pointer;
-      color: #155943; border: 1px solid #b7cabe; border-radius: 10px; font: 500 14px system-ui;
-    }
-    #portalBoot::after {
-      content: ""; width: 112px; height: 2px; border-radius: 2px;
-      background: linear-gradient(90deg, #ebe5d5 25%, #ba893a, #ebe5d5 75%) 0 0 / 250% 100%;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      #portalBoot { transition: opacity .16s ease-out, visibility 0s .16s; }
-      html[data-login-boot] #portalBoot { transition: none; }
-      html[data-login-boot] #portalBoot::after { animation: portalProgress 1.2s ease-in-out infinite; }
-      @keyframes portalProgress { from { background-position-x: 100%; } to { background-position-x: 0%; } }
+    #portalRetry { display: none; }
+    html[data-login-boot] #portalRetry:not([hidden]) {
+      position: fixed; z-index: 2147483647; bottom: 10%; left: 50%; transform: translateX(-50%);
+      display: block; padding: 10px 18px; color: #155943; background: #fff;
+      border: 1px solid #b7cabe; border-radius: 10px; font: 500 14px system-ui; cursor: pointer;
     }
   </style>
   <script>
@@ -78,9 +64,199 @@
       }
     } catch (e) { }
   </script>
+  <script id="springGateController">
+    // Cổng xuân Đinh Mùi · đồ họa và chuyển động từ Congxuan/Cong-Xuan.html.
+    // One modal per verified entry. No persistent "already seen" flag.
+    window.SpringGate = (() => {
+      const root = './assets/tet-interior/v1/gate/';
+      let artPromise = null;
+      let active = null;
+
+      function prepare() {
+        if (artPromise) return artPromise;
+        const image = new Image();
+        image.fetchPriority = 'high';
+        image.src = root + (matchMedia('(max-aspect-ratio: 16/25)').matches ? 'portrait.webp' :
+          matchMedia('(min-aspect-ratio: 4/3)').matches ? 'wide.webp' : 'standard.webp');
+        image.decode?.().catch(() => {});
+        artPromise = fetch(root + 'art.html?v=479').then(async response => {
+          if (!response.ok || response.redirected) throw new Error('Thiếu mẫu cổng xuân');
+          // A static fragment only. Never run the standalone demo or its replay button.
+          const t = document.createElement('template');
+          t.innerHTML = await response.text();
+          const gate = t.content.querySelector('.gate');
+          const fonts = t.content.querySelector('style[data-fonts]');
+          const style = t.content.querySelector('style[data-art]');
+          if (!gate || !fonts || !style || !gate.querySelector('.gate-open') ||
+              gate.querySelectorAll('.gate-leaf').length !== 2 || gate.querySelector('script,iframe,object,embed,form')) {
+            throw new Error('Mẫu cổng xuân chưa sẵn sàng');
+          }
+          if (!document.getElementById('springGateFonts')) {
+            fonts.id = 'springGateFonts';
+            document.head.appendChild(fonts);
+          }
+          return { gate, style };
+        }).catch(() => { artPromise = null; return null; });
+        return artPromise;
+      }
+
+      // Match the brass key and the rotation of the two halves of the drum.
+      function spinDrum(gate, opening) {
+        const { delay:turn, duration:slide } = opening.effect.getTiming();
+        if (!turn) return;
+        const duration = turn + slide;
+        const split = turn / duration, unlock = 0.46, initial = 0.1;
+        const coast = (((1-initial)/(1-unlock))*(0.68/0.24)*slide)/turn;
+        for (const ring of gate.querySelectorAll('.seal-ring,.seal-teeth')) {
+          const degrees = ring.classList.contains('seal-ring') ? -270 : 151.2;
+          const rotate = fraction => 'rotate(' + degrees * fraction + 'deg)';
+          ring.animate([
+            { transform:rotate(0) },
+            { transform:rotate(initial), offset:unlock*split, easing:'cubic-bezier(.46,.06,.76,.32)' },
+            { transform:rotate(1), offset:split },
+            { transform:rotate(1+coast) }
+          ], {duration});
+        }
+      }
+
+      const shell = `
+        <style>
+          :host {display:block;width:100%;height:100%}
+          .welcome {position:fixed;inset:0;display:grid;align-content:center;justify-items:center;
+            background:radial-gradient(ellipse at center,#be2214,#740705 78%,#580703);
+            color:#ffdf85;font-family:Georgia,serif;text-align:center}
+          .welcome::before {content:"";position:absolute;inset:2vmin;border:3px double #dea047;pointer-events:none}
+          .welcome img {width:min(120px,30vw,18svh);height:auto;margin-bottom:clamp(8px,3svh,28px)}
+          .welcome small {font:500 clamp(12px,1.95vmin,20px)/1.5 "Be Vietnam Pro",sans-serif;letter-spacing:.015em;color:#ffedb5;max-width:86vw;margin-top:14px;text-wrap:balance}
+          .welcome span {font:600 clamp(11px,1.5vmin,18px) system-ui;letter-spacing:.34em}
+          .welcome strong {margin:10px 0 32px;font:italic 600 clamp(32px,6vmin,70px) Georgia,serif}
+          .welcome button {font:600 16px Georgia,serif;color:inherit;padding:14px 22px;
+            cursor:pointer;border-radius:8px;border:3px double #ffda7d;background:#870905}
+          .music {position:fixed;z-index:10;right:max(18px,env(safe-area-inset-right));
+            bottom:max(18px,env(safe-area-inset-bottom));display:grid;place-items:center;
+            width:44px;height:44px;padding:0;border-radius:50%;border:1px solid #ffdc86;
+            color:#ffe49b;background:linear-gradient(#a7190bee,#660808ee);
+            box-shadow:inset 0 0 0 3px #7b0709, inset 0 0 0 4px #db9847,0 2px 9px #3203019c;
+            cursor:pointer;touch-action:manipulation;transition:opacity .25s}
+          .music:hover {color:#fff9dc}
+          .music:focus-visible {outline:2px solid #ffda7d;outline-offset:4px}
+          .welcome button:focus {outline:none}
+          .stage[data-keyboard] .enter:focus-visible {text-decoration:underline;text-underline-offset:.24em}
+          .music[aria-pressed=true] .off,.music[aria-pressed=false] .on {display:none}
+          .music.fading {opacity:0;pointer-events:none}
+          @media(max-height:420px){.music{right:8px;bottom:8px}}
+        </style>
+        <div class="stage">
+          <div class="welcome"><img src="tienphong_logo2.png" width="300" height="171" alt="Nhựa Tiền Phong">
+            <span>MỪNG XUÂN</span><strong>Đinh Mùi 2027</strong>
+            <button type="button" class="enter" autofocus aria-describedby="springFallbackName">VÀO BÁO CÁO DVKH</button>
+            <small id="springFallbackName">Hệ thống báo cáo công việc – Ban Dịch vụ Khách hàng</small></div>
+        </div>
+        <button class="music" type="button" aria-pressed="false" aria-label="Nhạc xuân" title="Bật nhạc xuân">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>
+            <path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.4 5.6a9 9 0 0 1 0 12.8"/>
+            <path class="off" d="m16 10 5 5m0-5-5 5"/>
+          </svg>
+        </button>`;
+
+      function dismiss(entered = false) {
+        const session = active;
+        if (!session) return;
+        active = null;
+        clearTimeout(session.timer);
+        session.unsubscribe?.();
+        if (session.dialog.open) session.dialog.close();
+        session.dialog.remove();
+        document.documentElement.removeAttribute('data-spring-gate');
+        if (session.dashboard && !session.wasInert) session.dashboard.removeAttribute('inert');
+        if (!entered) window.TetAudioController?.stopAndRelease({immediate:true});
+      }
+      function show(epoch) {
+        if (active?.epoch === epoch) return;
+        if (active) dismiss();
+        const dialog = document.createElement('dialog');
+        dialog.id = 'springEntryGate';
+        dialog.lang = 'vi';
+        dialog.setAttribute('aria-label','Báo cáo DVKH – Cổng xuân Đinh Mùi 2027');
+        dialog.setAttribute('closedby','none');
+        const host = document.createElement('div');
+        dialog.appendChild(host);
+        const shadow = host.attachShadow({mode:'open'});
+        shadow.innerHTML = shell;
+        const stage = shadow.querySelector('.stage');
+        const music = shadow.querySelector('.music');
+        const dashboard = document.getElementById('mainDashboard');
+        const session = { dialog, epoch, dashboard, wasInert:dashboard?.hasAttribute('inert'), opening:false };
+        active = session;
+        dialog.addEventListener('cancel',event => event.preventDefault());
+        dialog.addEventListener('pointerdown',() => stage.removeAttribute('data-keyboard'));
+        dialog.addEventListener('keydown',event => {
+          if (event.key === 'Tab') stage.setAttribute('data-keyboard','');
+          event.stopPropagation();
+          if (event.key === 'Escape' || (event.repeat && ['Enter',' '].includes(event.key))) event.preventDefault();
+        });
+        document.documentElement.setAttribute('data-spring-gate','');
+        dashboard?.setAttribute('inert','');
+        document.body.appendChild(dialog);
+        if (typeof dialog.showModal === 'function') dialog.showModal();
+        else { dialog.setAttribute('open',''); dialog.setAttribute('aria-modal','true'); }
+
+        const audio = window.TetAudioController;
+        // Each new gate starts silent, including a return from the browser's page cache.
+        if (audio?.isWanted()) audio.stopAndRelease({immediate:true});
+        if (audio?.isReady()) {
+          session.unsubscribe = audio.subscribe(state => {
+            music.setAttribute('aria-pressed',String(state.wanted));
+            music.title = state.wanted ? 'Tắt nhạc xuân' : 'Bật nhạc xuân';
+          });
+          music.addEventListener('click', () => {
+            if (active !== session || session.opening) return;
+            audio.toggle();
+          });
+        } else music.remove();
+
+        function enter() {
+          if (active !== session || session.opening) return;
+          session.opening = true;
+          music.disabled = true;
+          music.classList.add('fading');
+          const finish = () => { if (active === session) dismiss(true); };
+          const gate = stage.querySelector('.gate');
+          if (!gate || matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
+          gate.querySelector('.gate-open').disabled = true;
+          gate.classList.toggle('mobile-opening',matchMedia('(max-width:700px),(max-width:1024px) and (max-height:540px)').matches);
+          gate.classList.add('is-opening');
+          // Interrupted CSS animations must never strand the user inside the gate.
+          session.timer = setTimeout(finish,4500);
+          gate.addEventListener('animationend',ev => {
+            if (ev.target === gate && ev.animationName === 'conceal') finish();
+          });
+          const opening = gate.getAnimations?.().find(a => a.animationName === 'conceal');
+          if (opening) {
+            opening.finished.then(finish,finish);
+            try { spinDrum(gate,opening); } catch {}
+          } else if (getComputedStyle(gate).animationName === 'none') finish();
+        }
+        stage.addEventListener('click',enter);
+        prepare().then(art => {
+          if (!art || active !== session || session.opening) return;
+          const gate = art.gate.cloneNode(true);
+          const focusButton = !shadow.activeElement || shadow.activeElement !== music;
+          stage.replaceChildren(art.style.cloneNode(true),gate);
+          if (focusButton) gate.querySelector('.gate-open').focus({preventScroll:true,focusVisible:false});
+        });
+      }
+
+      return Object.freeze({ show, prepare, reset:() => dismiss(false), isActive:() => Boolean(active) });
+    })();
+  </script>
   <script>
-    // v417 · Bắt đầu tải ảnh khi đã biết chủ đề, trước các script chặn phân tích HTML.
-    let tetLoginArtReady, tetLoginFormReady;
+    const SUPABASE_URL = "https://pyyjgtzwvkphoxcjvgpl.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_5oH-P1_iwO8MsLiGTZodYg_WuPw-l4f";
+    const LOGIN_THEME_SENTINEL_ID = '__sys_config_login_theme__';
+    let tetLoginArtReady;
     // Wait only for the work still needed to paint the first usable screen.
     function waitForPortalAsset(task, limit) {
       let timer;
@@ -104,7 +280,42 @@
       return tetLoginArtReady;
     }
 
-    // Chỉ chuẩn bị giao diện đang dùng, bỏ qua màn đăng nhập khi đang khôi phục phiên.
+    // Start the one public settings read before parsing the dashboard and loading the SDK.
+    // Only the normal session RPC can authenticate a user.
+    function warmTetEntry() {
+      if (document.documentElement.classList.contains('app-auto-login-pending')) {
+        window.SpringGate.prepare();
+      } else {
+        preloadTetLoginArt();
+      }
+    }
+    let bootThemeReceived = false;
+    async function requestBootTheme() {
+      const controller = new AbortController();
+      const url = new URL('/rest/v1/personal_tasks', SUPABASE_URL);
+      url.searchParams.set('select', 'title,content,updated_at');
+      url.searchParams.set('id', 'eq.' + LOGIN_THEME_SENTINEL_ID);
+      const read = fetch(url, {
+        headers: {apikey: SUPABASE_KEY}, signal: controller.signal,
+        credentials: 'omit', cache: 'no-store', priority: 'high'
+      }).then(response => response.ok ? response.json() : null);
+      const rows = await waitForPortalAsset(read, 3000);
+      controller.abort();
+      const row = Array.isArray(rows) ? rows[0] : null;
+      if (!row) return null;
+      bootThemeReceived = true;
+      try {
+        const config = typeof row.content === 'string' && row.content.trim().startsWith('{')
+          ? JSON.parse(row.content) : row.content;
+        if ((config?.themeId || config?.theme_id || config?.value || config || row.title) === 'tet-2027-c') {
+          warmTetEntry();
+        }
+      } catch (_) { /* parseSystemLoginThemeRecord validates the record before use. */ }
+      return row;
+    }
+    let bootThemeRequest = requestBootTheme().catch(() => null);
+
+    // Preload only the last known theme while the Admin selection is in flight.
     (function () {
       try {
         var raw = localStorage.getItem('ops_system_login_theme_v1');
@@ -116,7 +327,7 @@
         }
         var headEl = document.head || document.getElementsByTagName('head')[0];
         if (themeId === 'tet-2027-c') {
-          if (!document.documentElement.classList.contains('app-auto-login-pending')) preloadTetLoginArt();
+          warmTetEntry();
           if (headEl) {
             document.documentElement.setAttribute('data-interior-theme', 'tet-2027-c');
             if (!document.getElementById('tetInteriorCss')) {
@@ -245,13 +456,15 @@
     // file:// dùng trực tiếp các ảnh có phiên bản; Service Worker chỉ đăng ký qua HTTP(S).
     if ('serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
       var _hadSWController = Boolean(navigator.serviceWorker.controller);
-      navigator.serviceWorker.addEventListener('controllerchange', function () {
+      navigator.serviceWorker.addEventListener('controllerchange', async function () {
         if (_hadSWController) {
+          // Activation purges older builds. Avoid a second navigation when this page is already current.
+          try { if (await caches.has('baocao-dvkh-pwa-v479')) return; } catch (_) { }
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v478')) {
-                sessionStorage.setItem('ops_sw_reloaded_v478', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v479')) {
+                sessionStorage.setItem('ops_sw_reloaded_v479', '1');
                 window.location.reload();
                 return;
               }
@@ -263,7 +476,6 @@
         _hadSWController = true;
       });
       navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' })
-        .then(function (reg) { return reg.update(); })
         .catch(function () { });
     }
   </script>
@@ -297,12 +509,11 @@
     href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,700&family=Roboto+Condensed:wght@500;600;700;800&family=Roboto:wght@700;900&display=swap"
     rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="assets/tailwind.generated.css?v=314">
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous" referrerpolicy="no-referrer">
-  <!-- Thư viện Supabase JS Client độc lập -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" media="print" onload="this.media='all'" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous" referrerpolicy="no-referrer">
   <!-- Thư viện ExcelJS & FileSaver (defer để tối ưu tải trang tức thì cho màn hình đăng nhập) -->
-  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js" integrity="sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js" integrity="sha384-PlRSzpewlarQuj5alIadXwjNUX+2eNMKwr0f07ShWYLy8B6TjEbm7ZlcN/ScSbwy" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script defer fetchpriority="low" src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js" integrity="sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script defer fetchpriority="low" src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js" integrity="sha384-PlRSzpewlarQuj5alIadXwjNUX+2eNMKwr0f07ShWYLy8B6TjEbm7ZlcN/ScSbwy" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 
   <script id="pcClientDetectEarly">
     (function () {
@@ -3648,16 +3859,6 @@
       }
       #loginScreen[data-login-theme="tet-2027-c"] #loginScreenCanvas::-webkit-scrollbar {
         display: none;
-      }
-    }
-    /* Giữ bố cục lưới trong khi trình duyệt dựng khung, chỉ đổi độ trong suốt. */
-    #loginScreen[data-login-theme="tet-2027-c"][data-tet-loading] #loginScreenCanvas {
-      visibility: hidden;
-      opacity: 0;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      #loginScreen[data-login-theme="tet-2027-c"]:not([data-tet-loading]) #loginScreenCanvas {
-        transition: opacity 140ms ease-out;
       }
     }
     #loginScreen[data-login-theme="tet-2027-c"] #loginScreenCanvas #loginHeroCol {
@@ -21973,15 +22174,11 @@
 </head>
 
 <body spellcheck="false" class="bg-slate-100/60 text-slate-800 min-h-screen flex flex-col antialiased select-none custom-scroll">
-  <div id="portalBoot" role="status" aria-label="Đang tải Báo cáo DVKH">
-    <img src="tienphong_logo2.png" width="300" height="171" alt="Nhựa Tiền Phong" fetchpriority="high">
-    <span>BÁO CÁO DVKH</span>
-    <button type="button" hidden onclick="location.reload()">Tải lại trang</button>
-  </div>
+  <button id="portalRetry" type="button" hidden onclick="location.reload()">Tải lại trang</button>
   <script>
     setTimeout(() => {
       if (document.documentElement.hasAttribute('data-login-boot')) {
-        document.querySelector('#portalBoot button').hidden = false;
+        document.getElementById('portalRetry').hidden = false;
       }
     }, 10000);
   </script>
@@ -22034,9 +22231,6 @@
           }
           var ls = document.getElementById('loginScreen');
           if (ls) ls.setAttribute('data-login-theme', id);
-          if (ls && id === 'tet-2027-c' && !document.documentElement.classList.contains('app-auto-login-pending')) {
-            ls.setAttribute('data-tet-loading', '');
-          }
         } catch (e) { }
       })();
     </script>
@@ -22330,31 +22524,17 @@
 
     </div> <!-- /#loginScreenCanvas -->
     <script>
-      // Đã có đủ nhãn, ô nhập và nút. Không chờ tải bảng báo cáo hay phản hồi máy chủ.
-      function prepareTetLoginForm(initial) {
+      function prepareTetLoginForm() {
         const screen = document.getElementById('loginScreen');
-        if (screen.getAttribute('data-login-theme') !== 'tet-2027-c') return;
-        if (initial) {
-          if (!screen.hasAttribute('data-tet-loading')) return;
-        } else {
-          // Máy chưa có cấu hình lưu sẵn có thể nhận chủ đề lần đầu từ máy chủ.
-          // Giữ nguyên ô nhập đang dùng và không chạy lại hiệu ứng nếu đã tải ảnh.
-          if (tetLoginArtReady || screen.classList.contains('hidden') ||
-              document.documentElement.classList.contains('app-auto-login-pending') ||
-              screen.contains(document.activeElement)) return;
-          screen.setAttribute('data-tet-loading', '');
-        }
-
+        if (screen.getAttribute('data-login-theme') !== 'tet-2027-c' ||
+            document.documentElement.classList.contains('app-auto-login-pending') ||
+            screen.classList.contains('hidden')) return;
+        preloadTetLoginArt();
         const vn = new Date(Date.now() + 7 * 3600000);
         document.getElementById('loginPeriodPill').textContent =
           'Kỳ ' + String(vn.getUTCMonth() + 1).padStart(2, '0') + '/' + vn.getUTCFullYear();
-        const fonts = document.fonts && document.fonts.load
-          ? [400, 500, 600, 800].map(weight => document.fonts.load(weight + ' 16px "Be Vietnam Pro"', 'Đăng nhập'))
-          : [];
-        tetLoginFormReady = waitForPortalAsset(Promise.allSettled([preloadTetLoginArt(), ...fonts]), 850)
-          .then(() => screen.removeAttribute('data-tet-loading'));
       }
-      prepareTetLoginForm(true);
+      prepareTetLoginForm();
     </script>
   </div>
 
@@ -22670,7 +22850,7 @@
                 </span>
                 <span class="hm-app-label">
                   <span id="menuInstallAppTitle">Ứng dụng</span>
-                  <span id="menuInstallAppVersion" class="hm-app-version">v478</span>
+                  <span id="menuInstallAppVersion" class="hm-app-version">v479</span>
                 </span>
                 <span id="menuInstallAppDesc" hidden>Thêm vào màn hình chính</span>
                 <span id="menuInstallAppBadge" class="hm-badge">Cài đặt</span>
@@ -27911,198 +28091,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
   </div>
 
   <!-- ================= BẮT ĐẦU KHỐI JAVASCRIPT ================= -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="./period-control.js?v=474"></script>
   <script src="./report-sync.js?v=474"></script>
-  <script id="springGateController">
-    // Cổng xuân Đinh Mùi · đồ họa và chuyển động từ Congxuan/Cong-Xuan.html.
-    // One modal per verified entry. No persistent "already seen" flag.
-    window.SpringGate = (() => {
-      const root = './assets/tet-interior/v1/gate/';
-      let artPromise = null, panelReady = null;
-      let active = null;
-
-      function prepare() {
-        if (artPromise) return artPromise;
-        const image = new Image();
-        image.src = root + (matchMedia('(max-aspect-ratio: 16/25)').matches ? 'portrait.webp' :
-          matchMedia('(min-aspect-ratio: 4/3)').matches ? 'wide.webp' : 'standard.webp');
-        panelReady = image.decode?.().catch(() => null);
-        artPromise = fetch(root + 'art.html?v=478').then(async response => {
-          if (!response.ok || response.redirected) throw new Error('Thiếu mẫu cổng xuân');
-          // A static fragment only. Never run the standalone demo or its replay button.
-          const t = document.createElement('template');
-          t.innerHTML = await response.text();
-          const gate = t.content.querySelector('.gate');
-          const fonts = t.content.querySelector('style[data-fonts]');
-          const style = t.content.querySelector('style[data-art]');
-          if (!gate || !fonts || !style || !gate.querySelector('.gate-open') ||
-              gate.querySelectorAll('.gate-leaf').length !== 2 || gate.querySelector('script,iframe,object,embed,form')) {
-            throw new Error('Mẫu cổng xuân chưa sẵn sàng');
-          }
-          if (!document.getElementById('springGateFonts')) {
-            fonts.id = 'springGateFonts';
-            document.head.appendChild(fonts);
-          }
-          return { gate, style };
-        }).catch(() => { artPromise = null; return null; });
-        return artPromise;
-      }
-
-      // Match the brass key and the rotation of the two halves of the drum.
-      function spinDrum(gate, opening) {
-        const { delay:turn, duration:slide } = opening.effect.getTiming();
-        if (!turn) return;
-        const duration = turn + slide;
-        const split = turn / duration, unlock = 0.46, initial = 0.1;
-        const coast = (((1-initial)/(1-unlock))*(0.68/0.24)*slide)/turn;
-        for (const ring of gate.querySelectorAll('.seal-ring,.seal-teeth')) {
-          const degrees = ring.classList.contains('seal-ring') ? -270 : 151.2;
-          const rotate = fraction => 'rotate(' + degrees * fraction + 'deg)';
-          ring.animate([
-            { transform:rotate(0) },
-            { transform:rotate(initial), offset:unlock*split, easing:'cubic-bezier(.46,.06,.76,.32)' },
-            { transform:rotate(1), offset:split },
-            { transform:rotate(1+coast) }
-          ], {duration});
-        }
-      }
-
-      const shell = `
-        <style>
-          :host {display:block;width:100%;height:100%}
-          .welcome {position:fixed;inset:0;display:grid;align-content:center;justify-items:center;
-            background:radial-gradient(ellipse at center,#be2214,#740705 78%,#580703);
-            color:#ffdf85;font-family:Georgia,serif;text-align:center}
-          .welcome::before {content:"";position:absolute;inset:2vmin;border:3px double #dea047;pointer-events:none}
-          .welcome img {width:min(120px,30vw,18svh);height:auto;margin-bottom:clamp(8px,3svh,28px)}
-          .welcome small {font:500 clamp(12px,1.95vmin,20px)/1.5 "Be Vietnam Pro",sans-serif;letter-spacing:.015em;color:#ffedb5;max-width:86vw;margin-top:14px;text-wrap:balance}
-          .welcome span {font:600 clamp(11px,1.5vmin,18px) system-ui;letter-spacing:.34em}
-          .welcome strong {margin:10px 0 32px;font:italic 600 clamp(32px,6vmin,70px) Georgia,serif}
-          .welcome button {font:600 16px Georgia,serif;color:inherit;padding:14px 22px;
-            cursor:pointer;border-radius:8px;border:3px double #ffda7d;background:#870905}
-          .music {position:fixed;z-index:10;right:max(18px,env(safe-area-inset-right));
-            bottom:max(18px,env(safe-area-inset-bottom));display:grid;place-items:center;
-            width:44px;height:44px;padding:0;border-radius:50%;border:1px solid #ffdc86;
-            color:#ffe49b;background:linear-gradient(#a7190bee,#660808ee);
-            box-shadow:inset 0 0 0 3px #7b0709, inset 0 0 0 4px #db9847,0 2px 9px #3203019c;
-            cursor:pointer;touch-action:manipulation;transition:opacity .25s}
-          .music:hover {color:#fff9dc}
-          .music:focus-visible,.welcome button:focus-visible {outline:2px solid #fff;outline-offset:4px}
-          .music[aria-pressed=true] .off,.music[aria-pressed=false] .on {display:none}
-          .music.fading {opacity:0;pointer-events:none}
-          @media(max-height:420px){.music{right:8px;bottom:8px}}
-        </style>
-        <div class="stage">
-          <div class="welcome"><img src="tienphong_logo2.png" width="300" height="171" alt="Nhựa Tiền Phong">
-            <span>MỪNG XUÂN</span><strong>Đinh Mùi 2027</strong>
-            <button type="button" class="enter" autofocus aria-describedby="springFallbackName">VÀO BÁO CÁO DVKH</button>
-            <small id="springFallbackName">Hệ thống báo cáo công việc – Ban Dịch vụ Khách hàng</small></div>
-        </div>
-        <button class="music" type="button" aria-pressed="false" aria-label="Nhạc xuân" title="Bật nhạc xuân">
-          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>
-            <path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.4 5.6a9 9 0 0 1 0 12.8"/>
-            <path class="off" d="m16 10 5 5m0-5-5 5"/>
-          </svg>
-        </button>`;
-
-      function dismiss(entered = false) {
-        const session = active;
-        if (!session) return;
-        active = null;
-        clearTimeout(session.timer);
-        session.unsubscribe?.();
-        if (session.dialog.open) session.dialog.close();
-        session.dialog.remove();
-        document.documentElement.removeAttribute('data-spring-gate');
-        if (session.dashboard && !session.wasInert) session.dashboard.removeAttribute('inert');
-        if (!entered) window.TetAudioController?.stopAndRelease({immediate:true});
-      }
-      function show(epoch) {
-        if (active?.epoch === epoch) return;
-        if (active) dismiss();
-        const dialog = document.createElement('dialog');
-        dialog.id = 'springEntryGate';
-        dialog.lang = 'vi';
-        dialog.setAttribute('aria-label','Báo cáo DVKH – Cổng xuân Đinh Mùi 2027');
-        dialog.setAttribute('closedby','none');
-        const host = document.createElement('div');
-        dialog.appendChild(host);
-        const shadow = host.attachShadow({mode:'open'});
-        shadow.innerHTML = shell;
-        const stage = shadow.querySelector('.stage');
-        const music = shadow.querySelector('.music');
-        const dashboard = document.getElementById('mainDashboard');
-        const session = { dialog, epoch, dashboard, wasInert:dashboard?.hasAttribute('inert'), opening:false };
-        active = session;
-        dialog.addEventListener('cancel',event => event.preventDefault());
-        dialog.addEventListener('keydown',event => {
-          event.stopPropagation();
-          if (event.key === 'Escape' || (event.repeat && ['Enter',' '].includes(event.key))) event.preventDefault();
-        });
-        document.documentElement.setAttribute('data-spring-gate','');
-        dashboard?.setAttribute('inert','');
-        document.body.appendChild(dialog);
-        if (typeof dialog.showModal === 'function') dialog.showModal();
-        else { dialog.setAttribute('open',''); dialog.setAttribute('aria-modal','true'); }
-
-        const audio = window.TetAudioController;
-        // Each new gate starts silent, including a return from the browser's page cache.
-        if (audio?.isWanted()) audio.stopAndRelease({immediate:true});
-        if (audio?.isReady()) {
-          session.unsubscribe = audio.subscribe(state => {
-            music.setAttribute('aria-pressed',String(state.wanted));
-            music.title = state.wanted ? 'Tắt nhạc xuân' : 'Bật nhạc xuân';
-          });
-          music.addEventListener('click', () => {
-            if (active !== session || session.opening) return;
-            audio.toggle();
-          });
-        } else music.remove();
-
-        function enter() {
-          if (active !== session || session.opening) return;
-          session.opening = true;
-          music.disabled = true;
-          music.classList.add('fading');
-          const finish = () => { if (active === session) dismiss(true); };
-          const gate = stage.querySelector('.gate');
-          if (!gate || matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
-          gate.querySelector('.gate-open').disabled = true;
-          gate.classList.toggle('mobile-opening',matchMedia('(max-width:700px),(max-width:1024px) and (max-height:540px)').matches);
-          gate.classList.add('is-opening');
-          // Interrupted CSS animations must never strand the user inside the gate.
-          session.timer = setTimeout(finish,4500);
-          gate.addEventListener('animationend',ev => {
-            if (ev.target === gate && ev.animationName === 'conceal') finish();
-          });
-          const opening = gate.getAnimations?.().find(a => a.animationName === 'conceal');
-          if (opening) {
-            opening.finished.then(finish,finish);
-            try { spinDrum(gate,opening); } catch {}
-          } else if (getComputedStyle(gate).animationName === 'none') finish();
-        }
-        stage.addEventListener('click',enter);
-        prepare().then(art => {
-          if (!art || active !== session || session.opening) return;
-          const gate = art.gate.cloneNode(true);
-          const focusButton = !shadow.activeElement || shadow.activeElement !== music;
-          stage.replaceChildren(art.style.cloneNode(true),gate);
-          if (focusButton) gate.querySelector('.gate-open').focus({preventScroll:true});
-        });
-      }
-
-      function ready() {
-        return Promise.allSettled([prepare(), panelReady]);
-      }
-      return Object.freeze({ show, prepare, ready, reset:() => dismiss(false), isActive:() => Boolean(active) });
-    })();
-  </script>
   <script>
     // ================= KHỞI TẠO CLIENT KẾT NỐI AN TOÀN =================
-    const SUPABASE_URL = "https://pyyjgtzwvkphoxcjvgpl.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_5oH-P1_iwO8MsLiGTZodYg_WuPw-l4f";
     const PORTAL_SESSION_TOKEN_KEY = 'ops_portal_session_token_v1';
     let _tabBoundSessionToken = '';
     let _tabSessionDetached = false;
@@ -31403,7 +31396,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     const DEFAULT_LOGIN_THEME_ID = 'sac-nuoc-ban-mai';
     const LOGIN_THEME_STORAGE_KEY = 'ops_system_login_theme_v1';
     const LOGIN_THEME_SETTINGS_KEY = 'login_theme';
-    const LOGIN_THEME_SENTINEL_ID = '__sys_config_login_theme__';
     const LOGIN_THEME_SENTINEL_OWNER = '__system_config__';
     const LOGIN_THEME_SENTINEL_TYPE = 'system_config';
 
@@ -31568,8 +31560,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function readCachedLoginThemeState() {
       try {
         const raw = localStorage.getItem(LOGIN_THEME_STORAGE_KEY);
-        const rec = parseSystemLoginThemeRecord(raw);
-        if (rec) return rec;
+        const data = raw?.trim().startsWith('{') ? JSON.parse(raw) : raw;
+        const rec = parseSystemLoginThemeRecord(data);
+        if (rec) return { ...rec, checkedAt: Number(data.checkedAt) || 0 };
       } catch (e) { }
       return { themeId: DEFAULT_LOGIN_THEME_ID, revision: 0, updatedBy: '', updatedAt: '' };
     }
@@ -31577,7 +31570,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     function writeCachedLoginThemeState(state) {
       try {
         localStorage.setItem(LOGIN_THEME_STORAGE_KEY, JSON.stringify({
-          v: 1,
+          v: 1, checkedAt: Date.now(),
           themeId: resolveLoginThemeId(state && state.themeId),
           revision: Number(state && state.revision) || 0,
           updatedBy: String((state && state.updatedBy) || ''),
@@ -31623,10 +31616,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (plate && !plate.hasAttribute('src')) plate.src = plate.dataset.src;
         }
         if (ls.getAttribute('data-login-theme') !== id) {
-          ls.removeAttribute('data-tet-loading');
           ls.setAttribute('data-login-theme', id);
           if (id === 'tet-2027-c' && typeof prepareTetLoginForm === 'function' && doc === document) {
-            prepareTetLoginForm(false);
+            prepareTetLoginForm();
           }
         }
         const bg = doc.getElementById('loginBgImage');
@@ -31757,10 +31749,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     async function readCloudLoginTheme(signal) {
-      if (typeof supabase === 'undefined' || !supabase) return null;
+      const first = bootThemeRequest;
+      bootThemeRequest = null;
+      if (!first && (typeof supabase === 'undefined' || !supabase)) return null;
       let rec = null;
       try {
-        if (_systemSettingsTableStatus !== 'missing') {
+        if (!first && _systemSettingsTableStatus !== 'missing') {
           const { data, error } = await supabase
             .from('system_settings')
             .select('key, value, revision, updated_by, updated_at')
@@ -31774,7 +31768,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
         }
         if (!rec) {
-          const { data, error } = await supabase
+          const { data, error } = first ? {data: await first} : await supabase
             .from('personal_tasks')
             .select('id, title, content, updated_at')
             .eq('id', LOGIN_THEME_SENTINEL_ID)
@@ -32052,10 +32046,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     updateLoginScale();
     const _initialCachedTheme = readCachedLoginThemeState();
     _confirmedLoginThemeState = Object.assign({}, _initialCachedTheme, { verifiedFromCloud: false });
-    // A cached theme is a preload hint. Do not paint the default before the Admin setting arrives.
+    // A recently confirmed Tết theme may render immediately. Never flash an old 365-day form.
     if (_initialCachedTheme.themeId !== DEFAULT_LOGIN_THEME_ID) applyLoginThemeUI(_initialCachedTheme.themeId);
     initTet2027ThemeClock();
-    const initialLoginThemeReady = fetchSystemLoginThemeFromCloud().catch(() => null).then(() => {
+    const themeCacheAge = Date.now() - _initialCachedTheme.checkedAt;
+    const recentTet = _initialCachedTheme.themeId === 'tet-2027-c' &&
+      themeCacheAge >= 0 && themeCacheAge < 5 * 60 * 1000;
+    const themeRefresh = fetchSystemLoginThemeFromCloud().catch(() => null);
+    const initialLoginThemeReady = (recentTet && !bootThemeReceived ? Promise.resolve() : themeRefresh).then(() => {
       const id = _confirmedLoginThemeState.themeId;
       if (document.getElementById('loginScreen')?.getAttribute('data-login-theme') !== id ||
           (id === DEFAULT_LOGIN_THEME_ID && !_confirmedLoginThemeState.verifiedFromCloud)) {
@@ -32063,37 +32061,16 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
     });
 
-    async function preparePortalEntry() {
-      await initialLoginThemeReady;
-      if (_confirmedLoginThemeState.themeId === 'tet-2027-c') {
-        await waitForPortalAsset(window.SpringGate.ready(), 700);
-      }
-    }
-
-    let portalRevealing = false;
-    async function revealPortal() {
+    function revealPortal() {
       const root = document.documentElement;
+      if (!root.hasAttribute('data-login-boot')) return;
       const screen = document.getElementById('loginScreen');
-      if (portalRevealing || !root.hasAttribute('data-login-boot')) return;
-      portalRevealing = true;
-      try {
-        if (screen && !screen.classList.contains('hidden')) {
-          const theme = screen.getAttribute('data-login-theme');
-          if (theme === 'tet-2027-c') {
-            // A restored session can fail with no login art requested yet.
-            if (!tetLoginFormReady) prepareTetLoginForm(false);
-            await (tetLoginFormReady || waitForPortalAsset(preloadTetLoginArt(), 850));
-          } else if (theme === DEFAULT_LOGIN_THEME_ID) {
-            await waitForPortalAsset(document.getElementById('snbmStudioPlate')?.decode?.(), 650);
-          }
-        }
-      } finally {
-        screen?.removeAttribute('inert');
-        root.removeAttribute('data-login-boot');
-        if (!currentUser && screen && !screen.classList.contains('hidden') &&
-            document.activeElement === document.body && window.matchMedia('(hover:hover) and (pointer:fine)').matches) {
-          document.getElementById('loginUsernameInput')?.focus({preventScroll:true});
-        }
+      if (screen?.getAttribute('data-login-theme') === 'tet-2027-c') prepareTetLoginForm();
+      screen?.removeAttribute('inert');
+      root.removeAttribute('data-login-boot');
+      if (!currentUser && screen && !screen.classList.contains('hidden') &&
+          document.activeElement === document.body && window.matchMedia('(hover:hover) and (pointer:fine)').matches) {
+        document.getElementById('loginUsernameInput')?.focus({preventScroll:true});
       }
     }
 
@@ -32104,7 +32081,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         initialLoginThemeReady.then(revealPortal);
       }
       if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initAppOnLoad, { once: true });
+        // All markup is available at interactive, before the deferred Excel export libraries finish.
+        document.addEventListener('readystatechange', initAppOnLoad, { once: true });
       } else {
         initAppOnLoad();
       }
@@ -32475,7 +32453,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           _bootSessionVerifyInFlight = true;
           verifyEpoch = _authSessionEpoch;
           const { data, error } = await invokeRpcWithTimeout('rpc_auth_verify_session', { p_token: token }, 6000);
-          if (data?.valid && data.user) await preparePortalEntry();
+          if (data?.valid && data.user) await initialLoginThemeReady;
           if (currentUser || verifyEpoch !== _authSessionEpoch || getPortalSessionToken() !== token || getSharedPortalSessionToken() !== token) {
             if (!currentUser && getSharedPortalSessionToken() !== token) {
               _tabSessionDetached = true;
@@ -38847,7 +38825,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           showLoginErrorGeneral("Đăng nhập không thành công", escapeHtml((authRes && authRes.message) || "Vui lòng kiểm tra lại thông tin đăng nhập!"));
           return;
         }
-        await preparePortalEntry();
+        await initialLoginThemeReady;
 
         const srvUser = authRes.user;
         const user = {
@@ -82865,7 +82843,7 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       return themeId === 'tet-2027-c' ? 'Ứng dụng đã cài đặt' : 'Đang Chạy Trên Ứng Dụng (App)';
     }
 
-    const APP_VERSION = 'v478';
+    const APP_VERSION = 'v479';
     if (typeof window !== 'undefined') window.APP_VERSION = APP_VERSION;
 
     function syncMenuAppVersion() {
