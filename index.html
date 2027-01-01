@@ -79,7 +79,7 @@
         image.src = root + (matchMedia('(max-aspect-ratio: 16/25)').matches ? 'portrait.webp' :
           matchMedia('(min-aspect-ratio: 4/3)').matches ? 'wide.webp' : 'standard.webp');
         image.decode?.().catch(() => {});
-        artPromise = fetch(root + 'art.html?v=479').then(async response => {
+        artPromise = fetch(root + 'art.html?v=480').then(async response => {
           if (!response.ok || response.redirected) throw new Error('Thiếu mẫu cổng xuân');
           // A static fragment only. Never run the standalone demo or its replay button.
           const t = document.createElement('template');
@@ -459,12 +459,12 @@
       navigator.serviceWorker.addEventListener('controllerchange', async function () {
         if (_hadSWController) {
           // Activation purges older builds. Avoid a second navigation when this page is already current.
-          try { if (await caches.has('baocao-dvkh-pwa-v479')) return; } catch (_) { }
+          try { if (await caches.has('baocao-dvkh-pwa-v480')) return; } catch (_) { }
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v479')) {
-                sessionStorage.setItem('ops_sw_reloaded_v479', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v480')) {
+                sessionStorage.setItem('ops_sw_reloaded_v480', '1');
                 window.location.reload();
                 return;
               }
@@ -7559,7 +7559,7 @@
       }
     }
 
-    /* === PERIOD_CLOSING_NOTICE_V293_CSS === */
+    /* Nhắc khóa sổ theo tài khoản, ngày 01–04 theo giờ Việt Nam. */
     #periodClosingNoticeBanner.pcn-banner {
       position: relative;
       display: flex;
@@ -7717,35 +7717,56 @@
       display: none !important;
     }
 
-    #periodClosingNoticeBanner .pcn-dismiss-btn {
-      min-width: 36px;
-      min-height: 36px;
-      padding: 0;
-      border-radius: 10px;
-      border: 1px solid transparent;
-      background: transparent;
+    #periodClosingNoticeBanner .pcn-toggle {
+      display: inline-grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
       color: inherit;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      font-size: 14px;
-      transition: background-color 150ms ease, border-color 150ms ease;
     }
-
-    #periodClosingNoticeBanner .pcn-dismiss-btn:hover {
-      background-color: rgba(103, 69, 11, 0.10);
-      border-color: rgba(103, 69, 11, 0.18);
+    #periodClosingNoticeBanner .pcn-toggle:hover { background: #9a500c12; }
+    #periodClosingNoticeBanner .pcn-toggle[aria-expanded="false"] svg { transform: rotate(180deg); }
+    #periodClosingNoticeBanner .pcn-details[hidden],
+    #periodClosingNoticeBanner .pcn-dates:empty { display: none; }
+    #periodClosingNoticeBanner .pcn-dates {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 7px;
     }
-
-    #periodClosingNoticeBanner[data-urgency="final"] .pcn-dismiss-btn:hover {
-      background-color: rgba(124, 45, 18, 0.10);
-      border-color: rgba(124, 45, 18, 0.20);
+    #periodClosingNoticeBanner .pcn-date {
+      min-height: 30px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: #fffdfa;
+      border: 1px solid #e6bd81;
+      color: #813d09;
+      font-size: 12px;
+      line-height: 1.25;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
     }
-
-    #periodClosingNoticeBanner .pcn-dismiss-btn:focus-visible {
+    #periodClosingNoticeBanner .pcn-date:hover { background: #ffedcb; border-color: #b96612; }
+    #periodClosingNoticeBanner .pcn-date:focus-visible,
+    #periodClosingNoticeBanner .pcn-toggle:focus-visible {
       outline: 2px solid currentColor;
       outline-offset: 2px;
+    }
+    #periodClosingNoticeBanner[data-kind="complete"]:not([data-urgency="final"]) {
+      background: #f1fbf6;
+      color: #09523d;
+      border-color: #b2e1c9;
+      border-left-color: #10815b;
+    }
+    #periodClosingNoticeBanner[data-kind="complete"]:not([data-urgency="final"]) :is(.pcn-title,.pcn-desc) { color: inherit; }
+    #periodClosingNoticeBanner[data-kind="complete"] .pcn-icon {
+      color: #087754;
+      background: #dcf6e9;
+      border-color: #b2e1c9;
+    }
+    @media (pointer: coarse) {
+      #periodClosingNoticeBanner .pcn-date { min-height: 38px; min-width: 52px; }
     }
 
     @media (max-width: 639px) {
@@ -7759,18 +7780,12 @@
       #periodClosingNoticeBanner .pcn-main {
         align-items: flex-start;
         gap: 10px;
-        padding-right: 44px;
+        padding-right: 0;
       }
 
-      #periodClosingNoticeBanner .pcn-icon {
-        width: 32px;
-        height: 32px;
-        border-radius: 10px;
-        font-size: 13px;
-        margin-top: 1px;
-      }
-
-      #periodClosingNoticeBanner .pcn-dismiss-btn {
+      #periodClosingNoticeBanner .pcn-title-row { padding-right: 36px; }
+      #periodClosingNoticeBanner .pcn-icon { display: none; }
+      #periodClosingNoticeBanner .pcn-toggle {
         position: absolute;
         top: 6px;
         right: 6px;
@@ -22850,7 +22865,7 @@
                 </span>
                 <span class="hm-app-label">
                   <span id="menuInstallAppTitle">Ứng dụng</span>
-                  <span id="menuInstallAppVersion" class="hm-app-version">v479</span>
+                  <span id="menuInstallAppVersion" class="hm-app-version">v480</span>
                 </span>
                 <span id="menuInstallAppDesc" hidden>Thêm vào màn hình chính</span>
                 <span id="menuInstallAppBadge" class="hm-badge">Cài đặt</span>
@@ -22922,7 +22937,7 @@
           </div>
         </div>
 
-        <!-- PERIOD_CLOSING_NOTICE_V293_HTML -->
+        <!-- Nhắc khóa sổ tháng trước -->
         <section id="periodClosingNoticeBanner" role="status" aria-live="polite"
           aria-label="Thông báo thời hạn khóa sổ kỳ tháng trước" data-urgency="upcoming" class="pcn-banner hidden">
           <div class="pcn-main">
@@ -22934,18 +22949,22 @@
                 <strong id="periodClosingNoticeTitle" class="pcn-title"></strong>
                 <span id="periodClosingNoticePill" class="pcn-pill"></span>
               </div>
-              <p id="periodClosingNoticeDesc" class="pcn-desc"></p>
+              <div class="pcn-details" id="periodClosingDetails">
+                <p id="periodClosingNoticeDesc" class="pcn-desc"></p>
+                <div id="periodClosingDates" class="pcn-dates"></div>
+              </div>
             </div>
           </div>
           <div class="pcn-actions">
             <button type="button" id="periodClosingNoticeCtaBtn" class="pcn-cta-btn hidden"
-              onclick="openClosingPrevMonthFromNotice()">
+              onclick="actOnClosingNotice()">
               <i id="periodClosingNoticeCtaIcon" class="fa-solid fa-calendar-check" aria-hidden="true"></i>
               <span id="periodClosingNoticeCtaText"></span>
             </button>
-            <button type="button" id="periodClosingNoticeDismissBtn" class="pcn-dismiss-btn"
-              onclick="dismissPeriodClosingNotice()" aria-label="Ẩn nhắc nhở hôm nay" title="Ẩn nhắc nhở hôm nay">
-              <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            <button type="button" id="periodClosingToggle" class="pcn-toggle" aria-controls="periodClosingDetails"
+              aria-expanded="true" onclick="toggleClosingNotice()" aria-label="Thu gọn thông báo" title="Thu gọn thông báo">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5-5 5 5"/></svg>
             </button>
           </div>
         </section>
@@ -35831,6 +35850,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function invalidateMatrixCatalogCache(includeTasks = true) {
       _matrixCatalogInvalidationGen++;
+      invalidateClosingNotice();
       if (!_matrixCatalogCache) return;
       _matrixCatalogCache.fetchedAt = 0;
       if (includeTasks) {
@@ -36914,9 +36934,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       renderDashboardStaffPicker(dashboardStaffListCache);
     }
 
-    // === PERIOD_CLOSING_NOTICE_V293_JS ===
+    // Nhắc khóa sổ chỉ tồn tại trong phiên và chỉ dùng kết quả của đúng tài khoản.
     let _pcnMidnightTimer = null;
     let _pcnListenersBound = false;
+    let closingNotice = null;
 
     function getPeriodClosingNoticeNow() {
       try {
@@ -36983,19 +37004,157 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
     if (typeof window !== 'undefined') window.getVietnamDateParts = getVietnamDateParts;
 
-    function getPeriodClosingNoticeAccountKey(user) {
-      if (!user) return '';
-      const raw = user.id !== undefined && user.id !== null && String(user.id).trim() !== ''
-        ? user.id
-        : (user.username || '');
-      return String(raw).trim().toLowerCase();
+    function closingNoticeKey(user, year, month) {
+      return [_authSessionEpoch, matrixUid(user?.id), year, month, periodControl.revision(year, month)].join('/');
     }
 
-    function getPeriodClosingNoticeDismissKey(user, vnIsoDate) {
-      const acct = getPeriodClosingNoticeAccountKey(user);
-      if (!acct || !vnIsoDate) return '';
-      return `ops_period_notice_dismissed:${acct}:${vnIsoDate}`;
+    // Match the daily progress panel. A warehouse lead can have both a personal
+    // and a shared row. Work on one must not hide a missing day on the other.
+    function summarizeClosingDays(matrix, user, writes) {
+      const uid = matrixUid(user?.id);
+      const year = Number(matrix.queryYear), month = Number(matrix.queryMonth);
+      const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      if (!uid || !Array.isArray(matrix.staffGroups) || matrix.dayCols?.length !== days ||
+          !matrix.dayCols.every((dc, i) => dc.dayNum === i + 1)) throw Error('Chưa đủ cột ngày');
+      const personal = [], shared = [];
+      for (const group of matrix.staffGroups) {
+        if (matrixUid(group.userId) !== uid || isStaffGroupLockedOrPaused(group, matrix)) continue;
+        if (group.isShared && !group.isPersonalInShared) {
+          if (canCurrentUserEditMatrixRow(group, null, user)) shared.push(...group.tasks);
+        } else personal.push(...group.tasks);
+      }
+      const pending = new Set(Object.values(writes).filter(w => w && !w.synced &&
+        matrixUid(w.actorUserId ?? w.userId) === uid && w.dayNum >= 1 && w.dayNum <= days
+      ).map(w => Number(w.dayNum)));
+      const missing = [];
+      for (const dc of matrix.dayCols) {
+        if (pending.has(dc.dayNum)) continue;
+        const own = personal.length && !readReportingDay(personal, dc).loggedTasksCount;
+        const team = shared.length && !readReportingDay(shared, dc).loggedTasksCount;
+        if (own || team) missing.push({day:dc.dayNum, label:dc.label,
+          scope: own && team ? 'Cá nhân và tổ kho' : team ? 'Tổ kho' : 'Cá nhân'});
+      }
+      return {missing, pending:pending.size, assigned:!!(personal.length || shared.length), days};
     }
+
+    // Share the matrix catalog and normal cell resolution. Only read reports for
+    // this account and its tasks, including historical rows no longer assigned.
+    async function readClosingMatrix(state, user, catalog, signal) {
+      const {prevYear:year, prevMonth:month} = state;
+      const uid = matrixUid(user.id);
+      if (!/^\d+$/.test(uid)) throw Error('Thiếu mã nhân viên');
+      const sharedLead = isSharedGroupDeptClient(user.department) && isWarehouseLead(user, user.department);
+      const depts = new Map(catalog.depts.map(d => [String(d.id), d.name]));
+      const targets = catalog.tasks.filter(task => matrixUid(task.assigned_user_id) === uid ||
+        (sharedLead && parseTaskScope(task.guide) !== 'personal' &&
+          isDeptEquivalent(depts.get(String(task.department_id)) || '', user.department)));
+      const ids = targets.map(t => String(t.id));
+      if (ids.some(id => !/^\d+$/.test(id))) throw Error('Mã công việc không hợp lệ');
+      const filter = 'user_id.eq.' + uid + (ids.length ? ',task_id.in.(' + ids.join(',') + ')' : '');
+      const prefix = year + '-' + String(month).padStart(2, '0') + '-';
+      const dayCols = matrixDayColumns(year, month, 0);
+      const [reports, userStatusHistoryMap] = await Promise.all([
+        fetchAllMonthlyDailyReports(prefix + '01', prefix + dayCols.length, signal, filter),
+        loadUserStatusHistoryFromCloud(false)
+      ]);
+      if (signal.aborted) return null;
+      const relevant = new Set([...ids, ...reports.map(row => String(row.task_id))]);
+      const tasks = catalog.tasks.filter(t => relevant.has(String(t.id))).map(t => ({...t}));
+      return assemblePeriodMatrix({year, month, dayCols, isPastPeriod:true, tasks, reports,
+        dbUsers:catalog.users, dbDepts:catalog.depts, userStatusHistoryMap, forNotice:true});
+    }
+
+    function clearClosingNotice() {
+      if (!closingNotice) return;
+      clearTimeout(closingNotice.timer);
+      closingNotice.controller?.abort();
+      closingNotice = null;
+    }
+
+    function invalidateClosingNotice(year, month, remote = false) {
+      const notice = closingNotice;
+      if (!notice || (year && (notice.year !== Number(year) || notice.month !== Number(month)))) return;
+      if (notice.oversight) return;
+      // Bursts from other users must not keep cancelling this user's initial read.
+      if (remote && (notice.status === 'loading' || notice.status === 'catalog')) {
+        notice.recheck = true;
+        return;
+      }
+      if (remote && notice.status === 'waiting') return;
+      const delay = remote ? Math.max(450, (notice.checkedAt || 0) + 15000 - Date.now()) : 450;
+      notice.controller?.abort();
+      clearTimeout(notice.timer);
+      notice.recheck = false;
+      notice.status = 'waiting';
+      // Coalesce edits, acknowledgements and realtime invalidations into one read.
+      notice.timer = setTimeout(() => {
+        if (notice !== closingNotice) return;
+        notice.status = 'idle';
+        refreshPeriodClosingNotice({bindLifecycle:false});
+      }, delay);
+    }
+
+    function requestClosingProgress(state, notice, source) {
+      const user = currentUser, token = getPortalSessionToken();
+      const {year, month} = notice;
+      const live = () => closingNotice === notice && currentUser && !_tabSessionDetached &&
+        notice.key === closingNoticeKey(currentUser, year, month) && token &&
+        token === getPortalSessionToken() && token === getSharedPortalSessionToken();
+      if (!live()) return;
+      const full = source && Number(source.queryMonth) === month && Number(source.queryYear) === year;
+      if (!full && notice.status !== 'idle' && !(source && notice.needsCatalog)) return;
+      clearTimeout(notice.timer);
+      notice.controller?.abort();
+      const controller = notice.controller = new AbortController();
+      const catalog = _matrixCatalogCache;
+      const ready = catalog && catalog.epoch === _authSessionEpoch && catalog.tasksFetchedAt &&
+        Array.isArray(catalog.tasks) && Array.isArray(catalog.users) && Array.isArray(catalog.depts);
+      notice.needsCatalog = !full && !ready;
+      notice.status = notice.needsCatalog ? 'catalog' : 'loading';
+      const finish = (summary) => {
+        if (!live() || controller.signal.aborted) return;
+        clearTimeout(notice.timer);
+        controller.abort();
+        notice.status = summary ? 'ready' : 'error';
+        notice.summary = summary;
+        notice.checkedAt = Date.now();
+        refreshPeriodClosingNotice({bindLifecycle:false});
+        if (summary && notice.recheck && closingNotice === notice) invalidateClosingNotice(year, month, true);
+      };
+      notice.timer = setTimeout(() => finish(null), 10000);
+      // The first dashboard fetch supplies the catalog. Do not start another full download.
+      if (!full && !ready) return;
+      const data = full ? Promise.resolve(source) : readClosingMatrix(state, user, catalog, controller.signal);
+      data.then(matrix => {
+        if (!live() || controller.signal.aborted || !matrix) return;
+        finish(summarizeClosingDays(matrix, user, getLocalMatrixWritesMap(year, month)));
+      }).catch(() => finish(null));
+    }
+
+    function closingNoticeCopy(state, summary, failed) {
+      const {prevPeriodLabel:period, deadlineShort:deadline, isPrevLocked:locked} = state;
+      const due = locked ? 'Kỳ đã khóa, chỉ có thể xem lại.' : 'Hạn cuối ngày ' + deadline + '.';
+      const review = 'Rà soát kỳ ' + period;
+      const base = {kind:'review', title:'Kỳ ' + period + ' · Rà soát báo cáo', ctaLabel:review,
+        desc:'Vui lòng kiểm tra số liệu tổng hợp. ' + due};
+      if (state.isOversightRole) return base;
+      if (!summary) return {...base, kind:failed ? 'error' : 'loading',
+        title:'Kỳ ' + period + (locked ? ' đã khóa sổ' : ' sắp khóa sổ'),
+        desc:(failed ? 'Chưa kiểm tra được ngày báo cáo. ' : 'Đang kiểm tra báo cáo của bạn. ') + due};
+      const {missing, pending, assigned, days} = summary;
+      const wait = pending ? pending + ' ngày đang chờ đồng bộ. ' : '';
+      if (missing.length) {
+        return {...base, kind:'missing', title:'Kỳ ' + period + ' · Bạn còn thiếu ' + missing.length + ' ngày báo cáo',
+          desc:wait + (locked ? '' : 'Chọn ngày cần bổ sung. ') + due,
+          ctaLabel:locked ? review : 'Bổ sung ' + missing[0].label};
+      }
+      if (pending) return {...base, kind:'pending', title:'Kỳ ' + period + ' · ' + pending + ' ngày chờ đồng bộ',
+        desc:'Vui lòng kiểm tra kết nối và xác nhận dữ liệu đã lưu. ' + due};
+      if (!assigned) return {...base, desc:'Không có đầu việc được giao cho bạn trong kỳ này. ' + due};
+      return {...base, kind:'complete', title:'Kỳ ' + period + ' · Bạn đã báo cáo đủ ' + days + '/' + days + ' ngày',
+        desc:'Vui lòng rà soát lại số liệu để bảo đảm chính xác. ' + due};
+    }
+
 
     function isPrevPeriodLockedForNotice(prevMonth, prevYear, vnDay) {
       return periodControl.override(prevYear, prevMonth) ?? (Number(vnDay) >= 5);
@@ -37015,14 +37174,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const isPrevLocked = Object.prototype.hasOwnProperty.call(params, 'isPrevLocked')
         ? Boolean(params.isPrevLocked)
         : isPrevPeriodLockedForNotice(prevMonth, prevYear, vn.day);
-      const dismissKey = getPeriodClosingNoticeDismissKey(user, vn.isoDate);
-      let isDismissed = false;
-      if (Object.prototype.hasOwnProperty.call(params, 'isDismissed')) {
-        isDismissed = Boolean(params.isDismissed);
-      } else if (dismissKey) {
-        try { isDismissed = localStorage.getItem(dismissKey) === '1'; } catch (e) { }
-      }
-
       const base = {
         visible: false,
         reason: '',
@@ -37033,7 +37184,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         prevPeriodLabel,
         deadlineShort,
         lockDateShort,
-        dismissKey,
+        isPrevLocked,
         urgency: vn.day === 4 ? 'final' : 'upcoming',
         isFinalDay: vn.day === 4,
         daysLeft: Math.max(0, 5 - vn.day),
@@ -37049,64 +37200,15 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!user) return { ...base, reason: 'no_user' };
       if (vn.day < 1 || vn.day > 4) return { ...base, reason: 'outside_window' };
       if (isPersonalWorkspaceOpen) return { ...base, reason: 'personal_workspace' };
-      if (isPrevLocked) return { ...base, reason: 'prev_locked' };
-      if (isDismissed) return { ...base, reason: 'dismissed' };
 
       const selM = Number(params.selectedMonth !== undefined ? params.selectedMonth : currentSelectedMonth);
       const selY = Number(params.selectedYear !== undefined ? params.selectedYear : currentSelectedYear);
       const isViewingPrevPeriod = (selM === prevMonth && selY === prevYear);
       const isOversightRole = Boolean(typeof isDirectorOrAdmin === 'function' && isDirectorOrAdmin(user.role, user.username));
-      const isFinalDay = vn.day === 4;
-      const daysLeft = 5 - vn.day;
-      const pillText = isFinalDay ? 'Hạn cuối hôm nay' : `Còn ${daysLeft} ngày`;
-
-      let title = '';
-      let desc = '';
-      let showCta = false;
-      let ctaLabel = '';
-
-      if (!isViewingPrevPeriod) {
-        title = isFinalDay
-          ? `Hạn cuối hôm nay · Kỳ ${prevPeriodLabel}`
-          : `Kỳ ${prevPeriodLabel} sắp khóa sổ`;
-        if (isFinalDay) {
-          desc = isOversightRole
-            ? `Sổ kỳ ${prevPeriodLabel} tự động khóa lúc 00:00 ngày ${lockDateShort}. Vui lòng rà soát số liệu tổng hợp trong ngày ${deadlineShort}.`
-            : `Sổ kỳ ${prevPeriodLabel} tự động khóa lúc 00:00 ngày ${lockDateShort}. Vui lòng hoàn tất và lưu báo cáo trong ngày ${deadlineShort}.`;
-        } else {
-          desc = isOversightRole
-            ? `Sổ kỳ ${prevPeriodLabel} mở đến hết ngày ${deadlineShort} (tự khóa lúc 00:00 ngày ${lockDateShort}). Vui lòng rà soát số liệu kỳ này trước hạn.`
-            : `Sổ kỳ ${prevPeriodLabel} mở đến hết ngày ${deadlineShort} (tự khóa lúc 00:00 ngày ${lockDateShort}). Vui lòng hoàn tất báo cáo trước hạn.`;
-        }
-        showCta = true;
-        ctaLabel = isOversightRole ? `Rà soát kỳ ${prevPeriodLabel}` : `Mở kỳ ${prevPeriodLabel}`;
-      } else {
-        title = isFinalDay
-          ? `Kỳ ${prevPeriodLabel} · Hạn cuối hôm nay`
-          : `Kỳ ${prevPeriodLabel} · Hạn cập nhật ${deadlineShort}`;
-        if (isFinalDay) {
-          desc = isOversightRole
-            ? `Đang mở kỳ tháng cũ. Hoàn tất rà soát số liệu tổng hợp trước 00:00 ngày ${lockDateShort}.`
-            : `Đang mở kỳ tháng cũ. Hoàn tất và lưu báo cáo còn thiếu trước 00:00 ngày ${lockDateShort}.`;
-        } else {
-          desc = isOversightRole
-            ? `Đang mở kỳ tháng cũ. Kiểm tra số liệu tổng hợp kỳ này trước 00:00 ngày ${lockDateShort}.`
-            : `Đang mở kỳ tháng cũ. Kiểm tra và lưu các báo cáo còn thiếu trước 00:00 ngày ${lockDateShort}.`;
-        }
-        showCta = false;
-      }
-
       return {
-        ...base,
-        visible: true,
-        reason: 'active',
-        isOversightRole,
-        isViewingPrevPeriod,
-        showCta,
-        ctaLabel,
-        title,
-        pillText,
-        desc
+        ...base, visible:true, reason:'active', isOversightRole, isViewingPrevPeriod,
+        key:closingNoticeKey(user, prevYear, prevMonth),
+        pillText:isPrevLocked ? 'Đã khóa sổ' : vn.day === 4 ? 'Hạn cuối hôm nay' : 'Còn ' + (5 - vn.day) + ' ngày'
       };
     }
 
@@ -37166,13 +37268,18 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
     function _onPeriodClosingNoticeVisibilityOrPageShow() {
       if (document.hidden) return;
+      if (closingNotice && (closingNotice.status === 'error' ||
+          (closingNotice.status === 'ready' && Date.now() - closingNotice.checkedAt > 60000))) closingNotice.status = 'idle';
       handlePeriodClosingNoticeClockTick();
 
     }
 
-    function _onPeriodClosingNoticeStorageSync(e) {
-      if (!e || !e.key) return;
-      if (e.key.startsWith('ops_period_notice_dismissed:')) refreshPeriodClosingNotice({ bindLifecycle: false });
+    function retryClosingNotice() {
+      if (closingNotice?.status === 'error') {
+        closingNotice.status = 'idle';
+        refreshPeriodClosingNotice({bindLifecycle:false});
+        if (closingNotice?.status === 'catalog') loadMatrixData(true);
+      }
     }
 
     function ensurePeriodClosingNoticeListeners() {
@@ -37180,7 +37287,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       _pcnListenersBound = true;
       document.addEventListener('visibilitychange', _onPeriodClosingNoticeVisibilityOrPageShow);
       window.addEventListener('pageshow', _onPeriodClosingNoticeVisibilityOrPageShow);
-      window.addEventListener('storage', _onPeriodClosingNoticeStorageSync);
+      window.addEventListener('online', retryClosingNotice);
     }
 
     function refreshPeriodClosingNotice(opts = {}) {
@@ -37195,50 +37302,48 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         isPersonalWorkspaceOpen
       });
 
-      if (banner) {
-        if (!state.visible) {
-          banner.classList.add('hidden');
-          banner.classList.remove('pcn-has-cta');
-          banner.setAttribute('aria-hidden', 'true');
-          banner.dataset.urgency = state.urgency || 'upcoming';
-          banner.dataset.prevPeriod = state.prevPeriodValue || '';
-          banner.dataset.vnDate = state.vn ? state.vn.isoDate : '';
-        } else {
-          const iconEl = document.getElementById('periodClosingNoticeIcon');
-          const titleEl = document.getElementById('periodClosingNoticeTitle');
-          const pillEl = document.getElementById('periodClosingNoticePill');
-          const descEl = document.getElementById('periodClosingNoticeDesc');
-          const ctaBtn = document.getElementById('periodClosingNoticeCtaBtn');
-          const ctaIcon = document.getElementById('periodClosingNoticeCtaIcon');
-          const ctaText = document.getElementById('periodClosingNoticeCtaText');
-
-          banner.dataset.urgency = state.urgency;
-          banner.dataset.prevPeriod = state.prevPeriodValue;
-          banner.dataset.vnDate = state.vn.isoDate;
-          banner.removeAttribute('aria-hidden');
-
-          if (iconEl) {
-            iconEl.className = state.isFinalDay ? 'fa-solid fa-triangle-exclamation' : 'fa-solid fa-hourglass-half';
-          }
-          if (titleEl && titleEl.textContent !== state.title) titleEl.textContent = state.title;
-          if (pillEl && pillEl.textContent !== state.pillText) pillEl.textContent = state.pillText;
-          if (descEl && descEl.textContent !== state.desc) descEl.textContent = state.desc;
-
-          if (ctaBtn && ctaText) {
-            if (state.showCta && state.ctaLabel) {
-              ctaText.textContent = state.ctaLabel;
-              if (ctaIcon) {
-                ctaIcon.className = state.isOversightRole ? 'fa-solid fa-magnifying-glass-chart' : 'fa-solid fa-calendar-check';
-              }
-              ctaBtn.classList.remove('hidden');
-              banner.classList.add('pcn-has-cta');
-            } else {
-              ctaBtn.classList.add('hidden');
-              banner.classList.remove('pcn-has-cta');
-            }
-          }
-          banner.classList.remove('hidden');
+      if (!state.visible) {
+        if (state.reason !== 'personal_workspace') clearClosingNotice();
+        banner?.classList.add('hidden');
+        banner?.setAttribute('aria-hidden', 'true');
+      } else if (banner) {
+        if (closingNotice?.key !== state.key) {
+          clearClosingNotice();
+          closingNotice = {key:state.key, year:state.prevYear, month:state.prevMonth, status:'idle',
+            oversight:state.isOversightRole, collapsed:false, showAll:false, summary:null};
         }
+        const notice = closingNotice;
+        if (!state.isOversightRole) requestClosingProgress(state, notice, opts.matrix);
+        const copy = closingNoticeCopy(state, notice.summary, notice.status === 'error');
+        Object.assign(state, copy);
+        banner.dataset.urgency = state.urgency;
+        banner.dataset.kind = copy.kind;
+        banner.dataset.prevPeriod = state.prevPeriodValue;
+        banner.dataset.vnDate = state.vn.isoDate;
+        const set = (id, value) => {
+          const el = document.getElementById('periodClosingNotice' + id);
+          if (el.textContent !== value) el.textContent = value;
+        };
+        set('Title', copy.title);
+        set('Pill', state.pillText);
+        set('Desc', copy.desc);
+        set('CtaText', copy.ctaLabel);
+        const icon = {complete:'circle-check', missing:'calendar-day', pending:'cloud-arrow-up',
+          review:'clipboard-check', error:'triangle-exclamation', loading:'hourglass-half'};
+        document.getElementById('periodClosingNoticeIcon').className = 'fa-solid fa-' +
+          (state.isPrevLocked ? 'lock' : icon[copy.kind]);
+        document.getElementById('periodClosingNoticeCtaIcon').className =
+          !state.isPrevLocked && copy.kind === 'missing' ? 'fa-solid fa-pen-to-square' : 'fa-solid fa-calendar-check';
+        const toggle = document.getElementById('periodClosingToggle');
+        toggle.setAttribute('aria-expanded', String(!notice.collapsed));
+        toggle.title = notice.collapsed ? 'Mở rộng thông báo' : 'Thu gọn thông báo';
+        toggle.setAttribute('aria-label', toggle.title);
+        document.getElementById('periodClosingDetails').hidden = notice.collapsed;
+        document.getElementById('periodClosingNoticeCtaBtn').classList.toggle('hidden', notice.collapsed);
+        banner.classList.toggle('pcn-has-cta', !notice.collapsed);
+        renderClosingDates(state, notice);
+        banner.removeAttribute('aria-hidden');
+        banner.classList.remove('hidden');
       }
 
       if (opts.bindLifecycle !== false && currentUser) {
@@ -37248,50 +37353,67 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return state;
     }
 
-    function openClosingPrevMonthFromNotice() {
-      const state = getPeriodClosingNoticeState();
-      if (!state.visible || state.isViewingPrevPeriod) {
-        refreshPeriodClosingNotice({ bindLifecycle: false });
-        return false;
+    function renderClosingDates(state, notice) {
+      const host = document.getElementById('periodClosingDates');
+      const missing = notice.summary?.missing || [];
+      const signature = JSON.stringify([notice.key, notice.status === 'error', notice.showAll, state.isPrevLocked, missing]);
+      if (host.dataset.rendered === signature) return;
+      host.dataset.rendered = signature;
+      host.replaceChildren();
+      const add = (label, title, click) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'pcn-date';
+        button.textContent = label;
+        button.title = title;
+        button.setAttribute('aria-label', title);
+        button.onclick = click;
+        host.appendChild(button);
+        return button;
+      };
+      if (notice.status === 'error') add('Thử lại', 'Kiểm tra lại báo cáo', retryClosingNotice);
+      for (const item of missing.slice(0, notice.showAll ? missing.length : 5)) {
+        const title = (state.isPrevLocked ? 'Xem ngày ' : 'Bổ sung ngày ') + item.label + ' · ' + item.scope;
+        add(item.label, title, () => actOnClosingNotice(item.day, notice.key));
       }
-      const select = document.getElementById('reportPeriodSelect');
-      if (!select) return false;
-      const targetVal = state.prevPeriodValue;
-      let hasOption = Array.from(select.options || []).some(o => o.value === targetVal);
-      if (!hasOption) {
-        const pad = n => String(n).padStart(2, '0');
-        const opt = document.createElement('option');
-        opt.value = targetVal;
-        opt.textContent = `Tháng ${pad(state.prevMonth)} / ${state.prevYear} (Mở đến hết ngày 04)`;
-        opt.dataset.locked = 'false';
-        if (select.options.length > 0 && select.options[0].value !== targetVal) {
-          select.insertBefore(opt, select.options[1] || null);
-        } else {
-          select.appendChild(opt);
-        }
+      if (missing.length > 5) {
+        const label = notice.showAll ? 'Thu bớt' : '+' + (missing.length - 5) + ' ngày';
+        const more = add(label, notice.showAll ? 'Thu bớt ngày' : 'Xem tất cả ngày thiếu', () => {
+          notice.showAll = !notice.showAll;
+          renderClosingDates(state, notice);
+          host.children[5]?.focus({preventScroll:true});
+        });
+        more.setAttribute('aria-expanded', String(notice.showAll));
       }
-      if (select.value !== targetVal) {
-        select.value = targetVal;
-      }
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-      return true;
     }
 
-    function dismissPeriodClosingNotice() {
-      const vn = getVietnamDateParts(getPeriodClosingNoticeNow());
-      const key = getPeriodClosingNoticeDismissKey(currentUser, vn.isoDate);
-      if (key) {
-        try { localStorage.setItem(key, '1'); } catch (e) { }
+    function toggleClosingNotice() {
+      if (!closingNotice) return;
+      closingNotice.collapsed = !closingNotice.collapsed;
+      refreshPeriodClosingNotice({bindLifecycle:false});
+    }
+
+    function actOnClosingNotice(day, key = closingNotice?.key) {
+      const state = getPeriodClosingNoticeState();
+      const token = getPortalSessionToken();
+      if (!token || token !== getSharedPortalSessionToken() || _tabSessionDetached ||
+          !state.visible || key !== state.key || key !== closingNotice?.key) {
+        refreshPeriodClosingNotice({bindLifecycle:false});
+        return;
       }
-      const banner = document.getElementById('periodClosingNoticeBanner');
-      if (banner) {
-        banner.classList.add('hidden');
-        banner.classList.remove('pcn-has-cta');
-        banner.setAttribute('aria-hidden', 'true');
+      const missing = closingNotice.summary?.missing || [];
+      const target = day ? missing.find(d => d.day === day) : missing[0];
+      if (day && !target) return;
+      const {prevYear:year, prevMonth:month} = state;
+      if (target && !state.isPrevLocked && !state.isOversightRole && !checkPeriodLockedState(month, year)) {
+        return openDayEntryModal({year, month, day:target.day});
       }
+      navigateMatrixToDate({year, month, day:target?.day || 1});
+      document.getElementById('mainPeriodFilterContainer')?.scrollIntoView({block:'start'});
     }
 
     function disposePeriodClosingNotice() {
+      clearClosingNotice();
       if (_pcnMidnightTimer) {
         clearTimeout(_pcnMidnightTimer);
         _pcnMidnightTimer = null;
@@ -37299,7 +37421,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (_pcnListenersBound) {
         document.removeEventListener('visibilitychange', _onPeriodClosingNoticeVisibilityOrPageShow);
         window.removeEventListener('pageshow', _onPeriodClosingNoticeVisibilityOrPageShow);
-        window.removeEventListener('storage', _onPeriodClosingNoticeStorageSync);
+        window.removeEventListener('online', retryClosingNotice);
         _pcnListenersBound = false;
       }
       const banner = document.getElementById('periodClosingNoticeBanner');
@@ -40646,6 +40768,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       });
 
       if (normalized.length === 0) {
+        invalidateClosingNotice();
         clearMatrixPreview();
         _matrixAllPeriodInvalidationGen += 1;
         if (typeof _pendingMatrixCacheStorage !== 'undefined' && _pendingMatrixCacheStorage) _pendingMatrixCacheStorage.clear();
@@ -40670,6 +40793,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       normalized.forEach(({ year: y, month: m, key }) => {
+        invalidateClosingNotice(y, m, true);
         if (y === Number(currentSelectedYear) && m === Number(currentSelectedMonth)) {
           const owner = keepMonitorPreview && matrixPreviewKey();
           if (!owner) {
@@ -41688,6 +41812,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           }
         }
         periodControl.mark(year, month, options?.deferStorage ? 250 : 0);
+        invalidateClosingNotice(year, month);
       } catch (e) {
         try {
           const fKey = getLocalMatrixWritesStorageKey(year, month);
@@ -41850,6 +41975,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (changed) {
           _localMatrixWritesMemCache.set(storageKey, cur);
           _localMatrixWritesVersion++;
+          invalidateClosingNotice(year, month);
           if (typeof _mergeDiskUnsyncedIntoLedgerMap === 'function') _mergeDiskUnsyncedIntoLedgerMap(storageKey, cur, batchRemovedTs);
           const wroteNow = (typeof _writeLedgerMapToLocalStorage === 'function')
             ? _writeLedgerMapToLocalStorage(storageKey, cur)
@@ -41978,6 +42104,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (mutated) {
           _localMatrixWritesMemCache.set(storageKey, curMap);
           _localMatrixWritesVersion++;
+          invalidateClosingNotice(year, month);
           if (typeof _mergeDiskUnsyncedIntoLedgerMap === 'function') _mergeDiskUnsyncedIntoLedgerMap(storageKey, curMap, batchRemovedTs);
           const wroteNow = (typeof _writeLedgerMapToLocalStorage === 'function')
             ? _writeLedgerMapToLocalStorage(storageKey, curMap)
@@ -42594,7 +42721,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
     }
 
-    async function fetchAllMonthlyDailyReports(startDate, endDate, signal = null) {
+    async function fetchAllMonthlyDailyReports(startDate, endDate, signal = null, noticeFilter = '') {
       const PAGE_SIZE = 1000;
       const MAX_PAGES = 50; // Hỗ trợ tới 50.000 bản ghi/tháng
       let allRows = [];
@@ -42611,12 +42738,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           .lte('report_date', endDate)
           .order('updated_at', { ascending: true })
           .order('id', { ascending: true });
+        if (noticeFilter) q = q.or(noticeFilter);
         if (signal && typeof q.abortSignal === 'function') {
           q = q.abortSignal(signal);
         }
         const { data, error } = await q.range(offset, offset + PAGE_SIZE - 1);
 
         if (error) throw error;
+        if (noticeFilter && !Array.isArray(data)) throw Error('Chưa nhận được dữ liệu báo cáo');
         const batch = data || [];
         allRows = allRows.concat(batch);
         if (batch.length < PAGE_SIZE) break;
@@ -42801,6 +42930,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       });
     }
 
+    function matrixDayColumns(year, month, today) {
+      const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      const mm = String(month).padStart(2, '0');
+      return Array.from({length:days}, (_, i) => ({
+        dayNum:i + 1, colIndex:i + 1, label:String(i + 1).padStart(2, '0') + '/' + mm, isToday:i + 1 === today
+      }));
+    }
+
     async function _executeMatrixFetchFromSupabase(month, year, flightSignal) {
       const fetchEpoch = (typeof _authSessionEpoch !== 'undefined') ? _authSessionEpoch : 0;
       const fetchCatGen = (typeof _matrixCatalogInvalidationGen !== 'undefined') ? _matrixCatalogInvalidationGen : 0;
@@ -42820,25 +42957,13 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           fetchToken && liveTok === fetchToken && sharedTok === fetchToken
         );
       };
-      const daysInMonth = new Date(Date.UTC(Number(year), Number(month), 0)).getUTCDate();
-      const dayCols = [];
       const vnToday = getVietnamDateParts();
       const curM = vnToday.month;
       const curY = vnToday.year;
       const isCurrentPeriod = (curM === month && curY === year);
       const isPastPeriod = (year < curY) || (year === curY && month < curM);
-      const todayDayNum = vnToday.day;
-
-      for (let d = 1; d <= daysInMonth; d++) {
-        const dStr = (d < 10 ? '0' : '') + d;
-        const mStr = (month < 10 ? '0' : '') + month;
-        dayCols.push({
-          dayNum: d,
-          label: `${dStr}/${mStr}`,
-          colIndex: d,
-          isToday: isCurrentPeriod && (d === todayDayNum)
-        });
-      }
+      const dayCols = matrixDayColumns(year, month, isCurrentPeriod ? vnToday.day : 0);
+      const daysInMonth = dayCols.length;
 
       const mFormatted = (month < 10 ? '0' : '') + month;
       const startDate = `${year}-${mFormatted}-01`;
@@ -42926,6 +43051,41 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
       }
 
+      const matrixResult = assemblePeriodMatrix({year, month, dayCols, isPastPeriod, dbUsers, dbDepts, tasks, reports, userStatusHistoryMap});
+      Object.defineProperty(matrixResult, '_reportRevision', { value:reportSnapshot.revision });
+      Object.defineProperty(matrixResult, '_reportWrites', { value:reportSnapshot.writes });
+      Object.defineProperty(matrixResult, '_reportsChangedDuringLoad', { value:matrixReportSync?.changedSince(reportSnapshot) });
+
+      const isFetchStillFresh = Boolean(
+        isFetchSameActiveSession() && fetchLockRev === periodControl.revision(year, month) &&
+        fetchCatGen === ((typeof _matrixCatalogInvalidationGen !== 'undefined') ? _matrixCatalogInvalidationGen : 0) &&
+        fetchPerGen === ((typeof getMatrixPeriodInvalidationGen === 'function') ? getMatrixPeriodInvalidationGen(Number(year), Number(month)) : 0)
+      );
+      if (typeof _stampMatrixCacheFreshness === 'function') {
+        _stampMatrixCacheFreshness(matrixResult, {
+          _periodInvalidationGen: fetchPerGen,
+          _catalogInvalidationGen: fetchCatGen,
+          _sessionEpoch: fetchEpoch,
+          _matrixInvalidated: !isFetchStillFresh
+        });
+      }
+      // TỰ ĐỘNG BẢO LƯU NGUYÊN VẸN SNAPSHOT NẾU KỲ NÀY ĐÃ KHÓA SỔ (chỉ ghi khi fetch vẫn còn hiệu lực)
+      const isPeriodLockedInStorage = isPeriodEffectivelyLocked(year, month, { vn: vnToday });
+      if (isFetchStillFresh && isPeriodLockedInStorage && matrixResult.staffGroups.length > 0) {
+        try {
+          dvkhStore.setItem(_matrixCacheKey('snapshot', year, month), JSON.stringify(matrixResult));
+        } catch (e) { }
+      }
+      if (isFetchStillFresh && closingNotice &&
+          (closingNotice.needsCatalog || (closingNotice.year === year && closingNotice.month === month))) {
+        // The banner must never block rendering or saving the main matrix.
+        try { refreshPeriodClosingNotice({bindLifecycle:false, matrix:matrixResult}); }
+        catch (err) { console.warn('Không cập nhật được nhắc khóa sổ', err); }
+      }
+      return matrixResult;
+    }
+
+    function assemblePeriodMatrix({year, month, dayCols, isPastPeriod, dbUsers, dbDepts, tasks, reports, userStatusHistoryMap, forNotice = false}) {
       // LẬP CHỈ MỤC O(1) CHO USERS, DEPTS VÀ GẮN THÔNG TIN TƯƠNG ĐƯƠNG JOIN TRÊN CLIENT
       const userMap = new Map();
       (dbUsers || []).forEach(u => userMap.set(u.id, u));
@@ -43007,7 +43167,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         });
       }
 
-      if (Number(year) === Number(currentSelectedYear) && Number(month) === Number(currentSelectedMonth)) {
+      if (!forNotice && Number(year) === Number(currentSelectedYear) && Number(month) === Number(currentSelectedMonth)) {
         _lastKnownReportUpdatedAt = maxFetchedUpdatedAtMs > 0 ? maxFetchedUpdatedAtMs : 0;
         if (typeof _periodPollStateMap === 'object' && _periodPollStateMap) {
           const pKey = `${Number(year)}_${Number(month)}`;
@@ -43419,31 +43579,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         dayCols: dayCols,
         staffGroups: sortedStaffGroups
       };
-      Object.defineProperty(matrixResult, '_reportRevision', { value:reportSnapshot.revision });
-      Object.defineProperty(matrixResult, '_reportWrites', { value:reportSnapshot.writes });
-      Object.defineProperty(matrixResult, '_reportsChangedDuringLoad', { value:matrixReportSync?.changedSince(reportSnapshot) });
-
-      const isFetchStillFresh = Boolean(
-        isFetchSameActiveSession() && fetchLockRev === periodControl.revision(year, month) &&
-        fetchCatGen === ((typeof _matrixCatalogInvalidationGen !== 'undefined') ? _matrixCatalogInvalidationGen : 0) &&
-        fetchPerGen === ((typeof getMatrixPeriodInvalidationGen === 'function') ? getMatrixPeriodInvalidationGen(Number(year), Number(month)) : 0)
-      );
-      if (typeof _stampMatrixCacheFreshness === 'function') {
-        _stampMatrixCacheFreshness(matrixResult, {
-          _periodInvalidationGen: fetchPerGen,
-          _catalogInvalidationGen: fetchCatGen,
-          _sessionEpoch: fetchEpoch,
-          _matrixInvalidated: !isFetchStillFresh
-        });
-      }
-      // TỰ ĐỘNG BẢO LƯU NGUYÊN VẸN SNAPSHOT NẾU KỲ NÀY ĐÃ KHÓA SỔ (chỉ ghi khi fetch vẫn còn hiệu lực)
-      const isPeriodLockedInStorage = isPeriodEffectivelyLocked(year, month, { vn: vnToday });
-      if (isFetchStillFresh && isPeriodLockedInStorage && matrixResult.staffGroups.length > 0) {
-        try {
-          dvkhStore.setItem(_matrixCacheKey('snapshot', year, month), JSON.stringify(matrixResult));
-        } catch (e) { }
-      }
-
       return matrixResult;
     }
 
@@ -54891,7 +55026,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
     }
 
-    async function openDayEntryModal() {
+    async function openDayEntryModal(requestedDate = null) {
       if (!currentUser) {
         showToast("Vui lòng đăng nhập để điền báo cáo!", true);
         return;
@@ -54905,10 +55040,22 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const curM = vn.month;
       const curY = vn.year;
 
-      currentModalPeriodMonth = currentSelectedMonth || curM;
-      currentModalPeriodYear = currentSelectedYear || curY;
-
+      const previous = requestedDate && Number.isInteger(requestedDate.day) &&
+        requestedDate.year === (curM === 1 ? curY - 1 : curY) && requestedDate.month === (curM === 1 ? 12 : curM - 1);
+      if (previous && checkPeriodLockedState(requestedDate.month, requestedDate.year)) return;
+      currentModalPeriodMonth = previous ? requestedDate.month : currentSelectedMonth || curM;
+      currentModalPeriodYear = previous ? requestedDate.year : currentSelectedYear || curY;
       populateModalEntryPeriodDropdown();
+      if (previous) {
+        const mm = String(requestedDate.month).padStart(2, '0');
+        const select = document.getElementById('modalEntryPeriodSelect');
+        const period = requestedDate.month + '_' + requestedDate.year;
+        if (select && !Array.from(select.options).some(o => o.value === period)) {
+          select.add(new Option('Tháng ' + mm + ' / ' + requestedDate.year, period));
+        }
+        if (select) select.value = period;
+        document.getElementById('modalEntryDate').value = requestedDate.year + '-' + mm + '-' + String(requestedDate.day).padStart(2, '0');
+      }
       updateModalDateBounds(false);
 
       const staffLabel = document.getElementById('modalStaffLabel');
@@ -54924,7 +55071,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       // Trên giao diện điện thoại (màn hình nhỏ hoặc thiết bị di động): Mặc định mở luôn phần "Điền theo công việc"
       const isMobileView = (window.innerWidth < 768) || (typeof isMobileOrTabletClient === 'function' && isMobileOrTabletClient());
-      const initialMode = isMobileView ? 'task' : 'day';
+      const initialMode = isMobileView && !previous ? 'task' : 'day';
       await switchReportInputMode(initialMode);
     }
 
@@ -82843,7 +82990,7 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       return themeId === 'tet-2027-c' ? 'Ứng dụng đã cài đặt' : 'Đang Chạy Trên Ứng Dụng (App)';
     }
 
-    const APP_VERSION = 'v479';
+    const APP_VERSION = 'v480';
     if (typeof window !== 'undefined') window.APP_VERSION = APP_VERSION;
 
     function syncMenuAppVersion() {
