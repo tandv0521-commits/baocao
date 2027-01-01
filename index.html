@@ -79,7 +79,7 @@
         image.src = root + (matchMedia('(max-aspect-ratio: 16/25)').matches ? 'portrait.webp' :
           matchMedia('(min-aspect-ratio: 4/3)').matches ? 'wide.webp' : 'standard.webp');
         image.decode?.().catch(() => {});
-        artPromise = fetch(root + 'art.html?v=480').then(async response => {
+        artPromise = fetch(root + 'art.html?v=481').then(async response => {
           if (!response.ok || response.redirected) throw new Error('Thiếu mẫu cổng xuân');
           // A static fragment only. Never run the standalone demo or its replay button.
           const t = document.createElement('template');
@@ -459,12 +459,12 @@
       navigator.serviceWorker.addEventListener('controllerchange', async function () {
         if (_hadSWController) {
           // Activation purges older builds. Avoid a second navigation when this page is already current.
-          try { if (await caches.has('baocao-dvkh-pwa-v480')) return; } catch (_) { }
+          try { if (await caches.has('baocao-dvkh-pwa-v481')) return; } catch (_) { }
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v480')) {
-                sessionStorage.setItem('ops_sw_reloaded_v480', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v481')) {
+                sessionStorage.setItem('ops_sw_reloaded_v481', '1');
                 window.location.reload();
                 return;
               }
@@ -7572,7 +7572,7 @@
       border-left-color: #D97706;
       background-color: #FEF8E8;
       color: #67450B;
-      padding: 11px 14px;
+      padding: 9px 14px;
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
       transition: background-color 150ms ease, border-color 150ms ease;
       max-width: 100%;
@@ -7626,8 +7626,8 @@
     #periodClosingNoticeBanner .pcn-title-row {
       display: flex;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 6px 8px;
+      gap: 8px;
+      white-space: nowrap;
       min-width: 0;
     }
 
@@ -7637,11 +7637,14 @@
       line-height: 1.3;
       letter-spacing: -0.01em;
       color: inherit;
-      overflow-wrap: anywhere;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     #periodClosingNoticeBanner .pcn-pill {
       display: inline-flex;
+      flex: none;
       align-items: center;
       padding: 2px 8px;
       border-radius: 9999px;
@@ -7661,12 +7664,14 @@
     }
 
     #periodClosingNoticeBanner .pcn-desc {
-      margin: 2px 0 0;
+      margin: 0;
       font-size: 12.5px;
       font-weight: 500;
       line-height: 1.42;
       color: #5A3E0E;
-      overflow-wrap: anywhere;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     #periodClosingNoticeBanner[data-urgency="final"] .pcn-desc {
@@ -7727,17 +7732,53 @@
     }
     #periodClosingNoticeBanner .pcn-toggle:hover { background: #9a500c12; }
     #periodClosingNoticeBanner .pcn-toggle[aria-expanded="false"] svg { transform: rotate(180deg); }
-    #periodClosingNoticeBanner .pcn-details[hidden],
-    #periodClosingNoticeBanner .pcn-dates:empty { display: none; }
+    #periodClosingNoticeBanner .pcn-details,
+    #periodClosingNoticeBanner .pcn-strip,
     #periodClosingNoticeBanner .pcn-dates {
       display: flex;
-      flex-wrap: wrap;
+      align-items: center;
+      min-width: 0;
       gap: 5px;
-      margin-top: 7px;
     }
+    #periodClosingNoticeBanner .pcn-details { margin-top: 4px; gap: 9px; }
+    #periodClosingNoticeBanner .pcn-strip {
+      flex: 1;
+      --day-width: 56px;
+      --arrow-width: 28px;
+      --arrow-gap: 5px;
+      gap: var(--arrow-gap);
+    }
+    #periodClosingNoticeBanner .pcn-details[hidden],
+    #periodClosingNoticeBanner .pcn-strip[hidden],
+    #periodClosingNoticeBanner .pcn-strip:not(.pcn-overflow) .pcn-step { display: none; }
+    #periodClosingNoticeBanner .pcn-dates {
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+      scroll-snap-type: x proximity;
+    }
+    /* Keep entire dates visible between arrows, even on narrow screens. */
+    #periodClosingNoticeBanner .pcn-overflow .pcn-dates {
+      --space: calc(100% - 2 * (var(--arrow-width) + var(--arrow-gap)));
+      max-width: max(var(--day-width), round(down, var(--space) + 5px, var(--day-width) + 5px) - 5px);
+    }
+    #periodClosingNoticeBanner .pcn-dates::-webkit-scrollbar { display: none; }
+    #periodClosingNoticeBanner .pcn-step {
+      display: grid;
+      place-items: center;
+      flex: 0 0 var(--arrow-width);
+      height: 32px;
+      color: inherit;
+      background: #9a500c0d;
+      border-radius: 8px;
+    }
+    #periodClosingNoticeBanner .pcn-step:hover { background: #9a500c1c; }
     #periodClosingNoticeBanner .pcn-date {
+      flex: 0 0 var(--day-width);
+      scroll-snap-align: start;
+      white-space: nowrap;
       min-height: 30px;
-      padding: 4px 9px;
+      padding: 4px 6px;
       border-radius: 8px;
       background: #fffdfa;
       border: 1px solid #e6bd81;
@@ -7748,7 +7789,11 @@
       font-variant-numeric: tabular-nums;
     }
     #periodClosingNoticeBanner .pcn-date:hover { background: #ffedcb; border-color: #b96612; }
-    #periodClosingNoticeBanner .pcn-date:focus-visible,
+    #periodClosingNoticeBanner .pcn-date:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
+    }
+    #periodClosingNoticeBanner .pcn-step:focus-visible,
     #periodClosingNoticeBanner .pcn-toggle:focus-visible {
       outline: 2px solid currentColor;
       outline-offset: 2px;
@@ -7769,43 +7814,38 @@
       #periodClosingNoticeBanner .pcn-date { min-height: 38px; min-width: 52px; }
     }
 
-    @media (max-width: 639px) {
+    @media (max-width: 767px) {
       #periodClosingNoticeBanner.pcn-banner {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 10px;
-        padding: 11px 12px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto 32px;
+        grid-template-areas: "title title toggle" "details cta cta";
+        gap: 3px 8px;
+        padding: 4px 9px 9px;
       }
-
-      #periodClosingNoticeBanner .pcn-main {
-        align-items: flex-start;
-        gap: 10px;
-        padding-right: 0;
-      }
-
-      #periodClosingNoticeBanner .pcn-title-row { padding-right: 36px; }
-      #periodClosingNoticeBanner .pcn-icon { display: none; }
-      #periodClosingNoticeBanner .pcn-toggle {
-        position: absolute;
-        top: 6px;
-        right: 6px;
-        min-width: 44px;
-        min-height: 44px;
-      }
-
-      #periodClosingNoticeBanner .pcn-actions {
-        display: contents;
-      }
-
-      #periodClosingNoticeBanner.pcn-has-cta .pcn-actions {
-        display: flex;
-        width: 100%;
-      }
-
-      #periodClosingNoticeBanner .pcn-cta-btn {
-        width: 100%;
-        min-height: 40px;
-      }
+      #periodClosingNoticeBanner:not(.pcn-has-cta) { grid-template-areas: "title title toggle"; padding-bottom: 4px; }
+      #periodClosingNoticeBanner :is(.pcn-main,.pcn-copy,.pcn-actions) { display: contents; }
+      #periodClosingNoticeBanner .pcn-title-row { grid-area: title; gap: 6px; }
+      #periodClosingNoticeBanner .pcn-title { font-size: 12.5px; }
+      #periodClosingNoticeBanner .pcn-pill { font-size: 10.5px; padding: 2px 6px; }
+      #periodClosingNoticeBanner .pcn-toggle { grid-area: toggle; width: 32px; height: 32px; }
+      #periodClosingNoticeBanner .pcn-details { grid-area: details; margin: 0; }
+      #periodClosingNoticeBanner .pcn-desc { font-size: 12px; }
+      #periodClosingNoticeBanner .pcn-cta-btn { grid-area: cta; min-height: 38px; padding: 0 9px; }
+      #periodClosingNoticeBanner .pcn-strip { --day-width: 52px; }
+      #periodClosingNoticeBanner .pcn-date { min-height: 36px; }
+      #periodClosingNoticeBanner .pcn-step { height: 36px; }
+      #periodClosingNoticeBanner :is(.pcn-icon,.pcn-cta-btn i,.pcn-countdown),
+      #periodClosingNoticeBanner[data-kind="missing"] .pcn-desc { display: none; }
+    }
+    @media (max-width: 429px) {
+      #periodClosingNoticeBanner .pcn-cta-btn { font-size: 11.5px; padding-inline: 7px; }
+      #periodClosingNoticeBanner .pcn-strip { --arrow-gap: 2px; }
+    }
+    @media (max-width: 359px) {
+      #periodClosingNoticeBanner.pcn-banner { padding-inline: 6px; column-gap: 4px; }
+      #periodClosingNoticeBanner .pcn-title { font-size: 11.5px; }
+      #periodClosingNoticeBanner .pcn-strip { --arrow-width: 24px; }
+      #periodClosingNoticeBanner .pcn-cta-btn { font-size: 11px; padding-inline: 5px; }
     }
 
     /* PERIOD_LOCK_ICON_CONTROL_V342 */
@@ -22865,7 +22905,7 @@
                 </span>
                 <span class="hm-app-label">
                   <span id="menuInstallAppTitle">Ứng dụng</span>
-                  <span id="menuInstallAppVersion" class="hm-app-version">v480</span>
+                  <span id="menuInstallAppVersion" class="hm-app-version">v481</span>
                 </span>
                 <span id="menuInstallAppDesc" hidden>Thêm vào màn hình chính</span>
                 <span id="menuInstallAppBadge" class="hm-badge">Cài đặt</span>
@@ -22947,11 +22987,19 @@
             <div class="pcn-copy">
               <div class="pcn-title-row">
                 <strong id="periodClosingNoticeTitle" class="pcn-title"></strong>
-                <span id="periodClosingNoticePill" class="pcn-pill"></span>
+                <span class="pcn-pill"><span id="periodClosingNoticeCountdown" class="pcn-countdown"></span><span id="periodClosingNoticePill"></span></span>
               </div>
               <div class="pcn-details" id="periodClosingDetails">
                 <p id="periodClosingNoticeDesc" class="pcn-desc"></p>
-                <div id="periodClosingDates" class="pcn-dates"></div>
+                <div class="pcn-strip" id="periodClosingStrip" hidden>
+                  <button type="button" class="pcn-step" aria-label="Xem các ngày trước" aria-controls="periodClosingDates" onclick="scrollClosingDates(-1)">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 3-5 5 5 5"/></svg>
+                  </button>
+                  <div id="periodClosingDates" class="pcn-dates"></div>
+                  <button type="button" class="pcn-step" aria-label="Xem các ngày sau" aria-controls="periodClosingDates" onclick="scrollClosingDates(1)">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -37068,6 +37116,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       if (!closingNotice) return;
       clearTimeout(closingNotice.timer);
       closingNotice.controller?.abort();
+      closingNotice.stripObserver?.disconnect();
       closingNotice = null;
     }
 
@@ -37132,27 +37181,24 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function closingNoticeCopy(state, summary, failed) {
-      const {prevPeriodLabel:period, deadlineShort:deadline, isPrevLocked:locked} = state;
-      const due = locked ? 'Kỳ đã khóa, chỉ có thể xem lại.' : 'Hạn cuối ngày ' + deadline + '.';
-      const review = 'Rà soát kỳ ' + period;
-      const base = {kind:'review', title:'Kỳ ' + period + ' · Rà soát báo cáo', ctaLabel:review,
-        desc:'Vui lòng kiểm tra số liệu tổng hợp. ' + due};
+      const period = 'Kỳ ' + state.prevPeriodLabel + ' · ';
+      const base = {kind:'review', title:period + 'Rà soát báo cáo',
+        ctaLabel:'Mở kỳ báo cáo tháng ' + state.prevMonth, desc:'Kiểm tra số liệu tổng hợp.'};
       if (state.isOversightRole) return base;
       if (!summary) return {...base, kind:failed ? 'error' : 'loading',
-        title:'Kỳ ' + period + (locked ? ' đã khóa sổ' : ' sắp khóa sổ'),
-        desc:(failed ? 'Chưa kiểm tra được ngày báo cáo. ' : 'Đang kiểm tra báo cáo của bạn. ') + due};
+        title:period + (failed ? 'Chưa có dữ liệu' : 'Đang kiểm tra'),
+        desc:failed ? 'Chưa tải được báo cáo.' : 'Đang đối chiếu số liệu…'};
       const {missing, pending, assigned, days} = summary;
-      const wait = pending ? pending + ' ngày đang chờ đồng bộ. ' : '';
       if (missing.length) {
-        return {...base, kind:'missing', title:'Kỳ ' + period + ' · Bạn còn thiếu ' + missing.length + ' ngày báo cáo',
-          desc:wait + (locked ? '' : 'Chọn ngày cần bổ sung. ') + due,
-          ctaLabel:locked ? review : 'Bổ sung ' + missing[0].label};
+        const wait = pending ? pending + ' ngày chờ đồng bộ · ' : '';
+        return {...base, kind:'missing', title:period + 'Thiếu ' + missing.length + ' ngày',
+          desc:wait + 'Chọn ngày để xem trên ma trận'};
       }
-      if (pending) return {...base, kind:'pending', title:'Kỳ ' + period + ' · ' + pending + ' ngày chờ đồng bộ',
-        desc:'Vui lòng kiểm tra kết nối và xác nhận dữ liệu đã lưu. ' + due};
-      if (!assigned) return {...base, desc:'Không có đầu việc được giao cho bạn trong kỳ này. ' + due};
-      return {...base, kind:'complete', title:'Kỳ ' + period + ' · Bạn đã báo cáo đủ ' + days + '/' + days + ' ngày',
-        desc:'Vui lòng rà soát lại số liệu để bảo đảm chính xác. ' + due};
+      if (pending) return {...base, kind:'pending', title:period + pending + ' ngày chờ đồng bộ',
+        desc:'Kiểm tra kết nối mạng.'};
+      if (!assigned) return {...base, desc:'Chưa có việc được giao.'};
+      return {...base, kind:'complete', title:period + 'Đủ ' + days + '/' + days + ' ngày',
+        desc:'Rà soát lại số liệu.'};
     }
 
 
@@ -37310,7 +37356,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         if (closingNotice?.key !== state.key) {
           clearClosingNotice();
           closingNotice = {key:state.key, year:state.prevYear, month:state.prevMonth, status:'idle',
-            oversight:state.isOversightRole, collapsed:false, showAll:false, summary:null};
+            oversight:state.isOversightRole, collapsed:false, summary:null};
         }
         const notice = closingNotice;
         if (!state.isOversightRole) requestClosingProgress(state, notice, opts.matrix);
@@ -37325,15 +37371,14 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (el.textContent !== value) el.textContent = value;
         };
         set('Title', copy.title);
-        set('Pill', state.pillText);
+        set('Countdown', state.isPrevLocked || state.isFinalDay ? '' : state.pillText + ' · ');
+        set('Pill', state.isPrevLocked ? state.pillText : state.isFinalDay ? 'Hạn hôm nay' : 'Hạn ' + state.deadlineShort);
         set('Desc', copy.desc);
         set('CtaText', copy.ctaLabel);
         const icon = {complete:'circle-check', missing:'calendar-day', pending:'cloud-arrow-up',
           review:'clipboard-check', error:'triangle-exclamation', loading:'hourglass-half'};
         document.getElementById('periodClosingNoticeIcon').className = 'fa-solid fa-' +
           (state.isPrevLocked ? 'lock' : icon[copy.kind]);
-        document.getElementById('periodClosingNoticeCtaIcon').className =
-          !state.isPrevLocked && copy.kind === 'missing' ? 'fa-solid fa-pen-to-square' : 'fa-solid fa-calendar-check';
         const toggle = document.getElementById('periodClosingToggle');
         toggle.setAttribute('aria-expanded', String(!notice.collapsed));
         toggle.title = notice.collapsed ? 'Mở rộng thông báo' : 'Thu gọn thông báo';
@@ -37341,9 +37386,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         document.getElementById('periodClosingDetails').hidden = notice.collapsed;
         document.getElementById('periodClosingNoticeCtaBtn').classList.toggle('hidden', notice.collapsed);
         banner.classList.toggle('pcn-has-cta', !notice.collapsed);
-        renderClosingDates(state, notice);
         banner.removeAttribute('aria-hidden');
         banner.classList.remove('hidden');
+        renderClosingDates(notice);
       }
 
       if (opts.bindLifecycle !== false && currentUser) {
@@ -37353,12 +37398,20 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       return state;
     }
 
-    function renderClosingDates(state, notice) {
+    function scrollClosingDates(direction) {
+      const host = document.getElementById('periodClosingDates');
+      const step = (host.firstElementChild?.offsetWidth || 50) + 5;
+      const count = Math.max(1, Math.floor((host.clientWidth + 5) / step));
+      host.scrollBy({left:direction * count * step, behavior:'smooth'});
+    }
+
+    function renderClosingDates(notice) {
+      const strip = document.getElementById('periodClosingStrip');
       const host = document.getElementById('periodClosingDates');
       const missing = notice.summary?.missing || [];
-      const signature = JSON.stringify([notice.key, notice.status === 'error', notice.showAll, state.isPrevLocked, missing]);
-      if (host.dataset.rendered === signature) return;
-      host.dataset.rendered = signature;
+      const signature = JSON.stringify([notice.key, notice.status === 'error', missing]);
+      if (notice.datesSignature === signature) return;
+      notice.datesSignature = signature;
       host.replaceChildren();
       const add = (label, title, click) => {
         const button = document.createElement('button');
@@ -37369,21 +37422,21 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         button.setAttribute('aria-label', title);
         button.onclick = click;
         host.appendChild(button);
-        return button;
       };
       if (notice.status === 'error') add('Thử lại', 'Kiểm tra lại báo cáo', retryClosingNotice);
-      for (const item of missing.slice(0, notice.showAll ? missing.length : 5)) {
-        const title = (state.isPrevLocked ? 'Xem ngày ' : 'Bổ sung ngày ') + item.label + ' · ' + item.scope;
+      for (const item of missing) {
+        const title = 'Xem ngày ' + item.label + ' trên ma trận · ' + item.scope;
         add(item.label, title, () => actOnClosingNotice(item.day, notice.key));
       }
-      if (missing.length > 5) {
-        const label = notice.showAll ? 'Thu bớt' : '+' + (missing.length - 5) + ' ngày';
-        const more = add(label, notice.showAll ? 'Thu bớt ngày' : 'Xem tất cả ngày thiếu', () => {
-          notice.showAll = !notice.showAll;
-          renderClosingDates(state, notice);
-          host.children[5]?.focus({preventScroll:true});
-        });
-        more.setAttribute('aria-expanded', String(notice.showAll));
+      strip.hidden = !host.children.length;
+      if (!strip.hidden) {
+        // Compare with the full strip so adding the two arrows never changes the threshold.
+        const fit = () => strip.classList.toggle('pcn-overflow', host.scrollWidth > strip.clientWidth + 1);
+        if (!notice.stripObserver && typeof ResizeObserver === 'function') {
+          notice.stripObserver = new ResizeObserver(fit);
+          notice.stripObserver.observe(strip);
+        }
+        fit();
       }
     }
 
@@ -37402,14 +37455,9 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         return;
       }
       const missing = closingNotice.summary?.missing || [];
-      const target = day ? missing.find(d => d.day === day) : missing[0];
-      if (day && !target) return;
-      const {prevYear:year, prevMonth:month} = state;
-      if (target && !state.isPrevLocked && !state.isOversightRole && !checkPeriodLockedState(month, year)) {
-        return openDayEntryModal({year, month, day:target.day});
-      }
-      navigateMatrixToDate({year, month, day:target?.day || 1});
-      document.getElementById('mainPeriodFilterContainer')?.scrollIntoView({block:'start'});
+      const target = day == null ? null : missing.find(d => d.day === day);
+      if (day != null && !target) return;
+      navigateMatrixToDate({year:state.prevYear, month:state.prevMonth, day:target?.day, revealMatrix:true});
     }
 
     function disposePeriodClosingNotice() {
@@ -43939,6 +43987,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         year: Number(year),
         month: Number(month),
         targetDay: hasTargetDay ? Number(navOptions.day) : null,
+        revealMatrix: Boolean(navOptions?.revealMatrix),
         button: (navOptions && navOptions.button) ? String(navOptions.button) : 'other',
         toastMessage: (navOptions && navOptions.toastMessage) ? String(navOptions.toastMessage) : '',
         didPulse: false,
@@ -44162,6 +44211,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         }
         p.phase = 'positioned';
         if (p.placedDay !== g.day) {
+          if (p.revealMatrix) g.c.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
           currentNavActiveDay = g.day;
           setActiveDateNavButton(p.type === 'date_target' ? g.button : (g.isTodayPeriod ? 'today' : 'other'));
           p.placedDay = g.day;
@@ -50009,10 +50059,11 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       };
     }
 
-    function navigateMatrixToDate({ year, month, day, button = 'other', crossMonthAnchor = null, toastMessage = '' }) {
+    function navigateMatrixToDate({ year, month, day, button = 'other', crossMonthAnchor = null, toastMessage = '', revealMatrix = false }) {
       const targetY = Number(year);
       const targetM = Number(month);
-      const targetD = Number(day);
+      const targetD = day == null ? null : Number(day);
+      const navTarget = {year:targetY, month:targetM, day:targetD, button, crossMonthAnchor, toastMessage, revealMatrix};
       const samePeriod = (targetY === Number(currentSelectedYear)) && (targetM === Number(currentSelectedMonth));
 
       if (samePeriod) {
@@ -50022,15 +50073,12 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           isDirectorDashboardInitial = false;
           const tableContainer = document.getElementById('tableScrollContainer');
           if (tableContainer) tableContainer.classList.remove('hidden');
-          if (typeof applyClientFilterAndRender === 'function') {
-            schedulePeriodDefaultNavIntent(targetY, targetM, {
-              day: targetD,
-              button,
-              toastMessage
-            });
-            applyClientFilterAndRender();
-            return { switchedPeriod: false, year: targetY, month: targetM, day: targetD };
-          }
+        }
+        if (needDirectorOpen || revealMatrix) {
+          schedulePeriodDefaultNavIntent(targetY, targetM, navTarget);
+          if (needDirectorOpen) applyClientFilterAndRender();
+          wakeMatrixDefaultNavigation();
+          return { switchedPeriod: false, year: targetY, month: targetM, day: targetD };
         }
         setActiveDateNavButton(button);
         scrollColumnToCenter(targetD, true);
@@ -50045,16 +50093,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const opt = ensurePeriodSelectOption(targetM, targetY, getNavVietnamTodayParts());
       if (!opt) return null;
       select.value = `${targetM}_${targetY}`;
-      onPeriodChange({
-        navTarget: {
-          year: targetY,
-          month: targetM,
-          day: targetD,
-          button,
-          crossMonthAnchor,
-          toastMessage
-        }
-      });
+      onPeriodChange({navTarget});
       return { switchedPeriod: true, year: targetY, month: targetM, day: targetD };
     }
 
@@ -55026,7 +55065,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
     }
 
-    async function openDayEntryModal(requestedDate = null) {
+    async function openDayEntryModal() {
       if (!currentUser) {
         showToast("Vui lòng đăng nhập để điền báo cáo!", true);
         return;
@@ -55040,22 +55079,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const curM = vn.month;
       const curY = vn.year;
 
-      const previous = requestedDate && Number.isInteger(requestedDate.day) &&
-        requestedDate.year === (curM === 1 ? curY - 1 : curY) && requestedDate.month === (curM === 1 ? 12 : curM - 1);
-      if (previous && checkPeriodLockedState(requestedDate.month, requestedDate.year)) return;
-      currentModalPeriodMonth = previous ? requestedDate.month : currentSelectedMonth || curM;
-      currentModalPeriodYear = previous ? requestedDate.year : currentSelectedYear || curY;
+      currentModalPeriodMonth = currentSelectedMonth || curM;
+      currentModalPeriodYear = currentSelectedYear || curY;
+
       populateModalEntryPeriodDropdown();
-      if (previous) {
-        const mm = String(requestedDate.month).padStart(2, '0');
-        const select = document.getElementById('modalEntryPeriodSelect');
-        const period = requestedDate.month + '_' + requestedDate.year;
-        if (select && !Array.from(select.options).some(o => o.value === period)) {
-          select.add(new Option('Tháng ' + mm + ' / ' + requestedDate.year, period));
-        }
-        if (select) select.value = period;
-        document.getElementById('modalEntryDate').value = requestedDate.year + '-' + mm + '-' + String(requestedDate.day).padStart(2, '0');
-      }
       updateModalDateBounds(false);
 
       const staffLabel = document.getElementById('modalStaffLabel');
@@ -55071,7 +55098,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       // Trên giao diện điện thoại (màn hình nhỏ hoặc thiết bị di động): Mặc định mở luôn phần "Điền theo công việc"
       const isMobileView = (window.innerWidth < 768) || (typeof isMobileOrTabletClient === 'function' && isMobileOrTabletClient());
-      const initialMode = isMobileView && !previous ? 'task' : 'day';
+      const initialMode = isMobileView ? 'task' : 'day';
       await switchReportInputMode(initialMode);
     }
 
@@ -82990,7 +83017,7 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       return themeId === 'tet-2027-c' ? 'Ứng dụng đã cài đặt' : 'Đang Chạy Trên Ứng Dụng (App)';
     }
 
-    const APP_VERSION = 'v480';
+    const APP_VERSION = 'v481';
     if (typeof window !== 'undefined') window.APP_VERSION = APP_VERSION;
 
     function syncMenuAppVersion() {

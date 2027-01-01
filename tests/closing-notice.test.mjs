@@ -104,7 +104,7 @@ test('Vietnam calendar includes all of day 04 and rolls December into January',(
   assert.doesNotMatch(html,/ops_period_notice_dismissed|dismissPeriodClosingNotice/);
 });
 
-test('single scoped request, same-name staff separate, leave counts, date opens mobile day entry',async()=>{
+test('single scoped request, same-name staff separate, leave counts, dates and period are independent',async()=>{
   const {ctx,refresh,calls,get}=fixture();
   const rows=reports([3,31]);
   rows.push({task_id:19,user_id:9,report_date:'2026-12-03',num_val:1});
@@ -118,10 +118,17 @@ test('single scoped request, same-name staff separate, leave counts, date opens 
   const chips=get('periodClosingDates').children;
   assert.deepEqual(chips.map(b=>b.textContent),['03/12','31/12']);
   await chips[1].onclick();
-  assert.equal(get('modalEntryDate').value,'2026-12-31');
-  assert.equal(get('modalEntryPeriodSelect').value,'12_2026');
-  assert.equal(calls.at(-1),'day');
-  assert.equal(ctx.currentSelectedMonth,1);
+  assert.deepEqual({...calls.at(-1)},{year:2026,month:12,day:31,revealMatrix:true});
+  assert.equal(get('periodClosingNoticeCtaText').textContent,'Mở kỳ báo cáo tháng 12');
+  assert.match(chips[1].title,/31\/12 trên ma trận/);
+  ctx.actOnClosingNotice();
+  assert.deepEqual({...calls.at(-1)},{year:2026,month:12,day:undefined,revealMatrix:true});
+  assert.equal(get('modalEntryDate').value,undefined);
+  assert.equal(calls.length,3);
+  ctx.actOnClosingNotice(4);
+  ctx._tabSessionDetached=true;
+  chips[0].onclick();
+  assert.equal(calls.length,3);
 });
 
 test('refresh after save, pending local values, complete review and collapse only for this visit',async()=>{
@@ -138,7 +145,8 @@ test('refresh after save, pending local values, complete review and collapse onl
   assert.equal(refresh().kind,'complete');
   assert.match(refresh().title,/31\/31/);
   ctx.actOnClosingNotice();
-  assert.deepEqual({...calls.at(-1)},{year:2026,month:12,day:1});
+  assert.deepEqual({...calls.at(-1)},{year:2026,month:12,day:undefined,revealMatrix:true});
+  assert.equal(get('periodClosingStrip').hidden,true);
   ctx.toggleClosingNotice();
   assert.equal(get('periodClosingDetails').hidden,true);
   assert.equal(refresh().visible,true);
@@ -162,9 +170,9 @@ test('cancel stale account reads and failed requests never imply completion',asy
   ctx.reply=async()=>({data:[]});
   get('periodClosingDates').children[0].onclick();await settle();
   assert.equal(refresh().kind,'missing');
-  assert.equal(get('periodClosingDates').children.length,6);
-  get('periodClosingDates').children[5].onclick();
-  assert.equal(get('periodClosingDates').children.length,32);
+  assert.equal(get('periodClosingDates').children.length,31);
+  get('periodClosingDates').children[30].onclick();
+  assert.deepEqual({...calls.at(-1)},{month:12,year:2026,day:31,revealMatrix:true});
 });
 
 test('warehouse work cannot mask an empty personal row, leap days and unassigned users are handled',()=>{
@@ -190,7 +198,7 @@ test('director has a review reminder without a personal query, locked days only 
   refresh();await settle();
   assert.equal(refresh().pillText,'Đã khóa sổ');
   get('periodClosingDates').children[0].onclick();
-  assert.deepEqual({...calls.at(-1)},{month:12,year:2026,day:1});
+  assert.deepEqual({...calls.at(-1)},{month:12,year:2026,day:1,revealMatrix:true});
 });
 
 test('reuse verified matrix after first load without reading reports twice',async()=>{
@@ -227,4 +235,69 @@ test('a missing payload never turns into a month of missing reports',async()=>{
   ctx.reply=async()=>({data:null,error:null});
   refresh();await settle();
   assert.equal(refresh().kind,'error');
+});
+
+test('notice waits for the correct matrix, then scrolls and highlights only the chosen column',async()=>{
+  const {ctx,get,refresh}=fixture();
+  const frames=[],pulses=[],reveals=[],periods=[];
+  const matrix=get('tableScrollContainer');
+  Object.assign(matrix,{
+    dataset:{matrixRowsReady:'1',matrixPeriod:'2027_1'},clientWidth:320,clientHeight:500,scrollWidth:1800,scrollLeft:0,
+    getBoundingClientRect:()=>({left:0}),
+    scrollIntoView:()=>reveals.push(matrix.dataset.matrixPeriod),
+    querySelector(selector){
+      if(selector==='thead .col-fixed-task')return {getBoundingClientRect:()=>({right:80,width:80})};
+      const day=Number(selector.match(/data-matrix-day="(\d+)"/)?.[1]);
+      return day ? {getBoundingClientRect:()=>({left:80+(day-1)*50-matrix.scrollLeft,width:50,height:40})} : null;
+    }
+  });
+  Object.assign(ctx,{
+    _matrixCrossMonthAnchor:null,_matrixNavGeneration:0,_matrixAutoRaf:0,_matrixAutoCleanup:null,
+    _matrixNavDisposeTimer:null,_matrixPendingScrollTimer:null,isDirectorDashboardInitial:false,
+    getNavVietnamTodayParts:()=>({year:2027,month:1,day:1}),ensurePeriodSelectOption:()=>true,
+    requestAnimationFrame:fn=>frames.push(fn),watchMatrixDefaultNavigation(){},
+    restoreMatrixScrollSafely:left=>{matrix.scrollLeft=left},
+    setActiveDateNavButton(){},highlightColumnPulse:day=>pulses.push(day),
+    onPeriodChange({navTarget:t}){
+      periods.push(get('reportPeriodSelect').value);
+      ctx.currentSelectedYear=t.year;
+      ctx.currentSelectedMonth=t.month;
+      ctx.schedulePeriodDefaultNavIntent(t.year,t.month,t);
+      ctx.wakeMatrixDefaultNavigation();
+    }
+  });
+  const flush=()=>{while(frames.length)frames.shift()()};
+  vm.runInNewContext(['navigateMatrixToDate','schedulePeriodDefaultNavIntent','matrixPeriodKey',
+    'cancelPendingMatrixAutoScroll','hasValidMatrixDefaultNav','wakeMatrixDefaultNavigation',
+    'measureMatrixDefaultNav'].map(fn).join('\n'),ctx);
+  ctx.reply=async()=>({data:reports([3,31])});
+  refresh();await settle();
+  const chips=get('periodClosingDates').children;
+  chips[1].onclick();flush();
+  assert.deepEqual(periods,['12_2026']);
+  assert.deepEqual(reveals,[]);
+  assert.deepEqual(pulses,[]);
+  matrix.dataset.matrixPeriod='2026_12';
+  ctx.wakeMatrixDefaultNavigation();flush();
+  assert.deepEqual(reveals,['2026_12']);
+  assert.deepEqual(pulses,[31]);
+  assert.ok(matrix.scrollLeft>1250);
+  chips[0].onclick();flush();
+  assert.deepEqual(pulses,[31,3]);
+  assert.ok(matrix.scrollLeft<100);
+  ctx.actOnClosingNotice();flush();
+  assert.deepEqual(periods,['12_2026']);
+  assert.deepEqual(pulses,[31,3]);
+  assert.equal(reveals.length,3);
+  assert.equal(get('modalEntryDate').value,undefined);
+});
+
+test('period button follows the calendar even for an open, non-December period',()=>{
+  const {ctx,refresh,get,calls}=fixture();
+  ctx.currentUser={id:1,role:'Admin'};
+  ctx.window.__periodClosingNoticeNowOverride='2028-03-04T23:59:00+07:00';
+  refresh();
+  assert.equal(get('periodClosingNoticeCtaText').textContent,'Mở kỳ báo cáo tháng 2');
+  ctx.actOnClosingNotice();
+  assert.deepEqual({...calls.at(-1)},{month:2,year:2028,day:undefined,revealMatrix:true});
 });
