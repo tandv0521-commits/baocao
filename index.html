@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-login-boot>
 
 <head>
   <meta charset="UTF-8">
@@ -8,6 +8,35 @@
   <title>Báo Cáo Công Việc - Ban DVKH</title>
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <link rel="preload" href="tienphong_logo2.png" as="image">
+  <style id="portalBootStyle">
+    html[data-login-boot] { background: #faf8f1; }
+    html[data-login-boot] #loginScreen, html[data-login-boot] #mainDashboard {
+      visibility: hidden !important; opacity: 0 !important; pointer-events: none !important;
+    }
+    #portalBoot {
+      position: fixed; inset: 0; z-index: 2147483647;
+      display: grid; justify-items: center; align-content: center; gap: 16px;
+      background: #faf8f1; color: #155943; font: 600 14px/1.5 system-ui, sans-serif;
+      letter-spacing: .12em; visibility: hidden; opacity: 0; pointer-events: none;
+    }
+    html[data-login-boot] #portalBoot { visibility: visible; opacity: 1; pointer-events: auto; }
+    #portalBoot img { width: 104px; height: auto; }
+    #portalBoot button {
+      position: absolute; top: calc(50% + 94px); padding: 10px 18px; cursor: pointer;
+      color: #155943; border: 1px solid #b7cabe; border-radius: 10px; font: 500 14px system-ui;
+    }
+    #portalBoot::after {
+      content: ""; width: 112px; height: 2px; border-radius: 2px;
+      background: linear-gradient(90deg, #ebe5d5 25%, #ba893a, #ebe5d5 75%) 0 0 / 250% 100%;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      #portalBoot { transition: opacity .16s ease-out, visibility 0s .16s; }
+      html[data-login-boot] #portalBoot { transition: none; }
+      html[data-login-boot] #portalBoot::after { animation: portalProgress 1.2s ease-in-out infinite; }
+      @keyframes portalProgress { from { background-position-x: 100%; } to { background-position-x: 0%; } }
+    }
+  </style>
   <script>
     // Khôi phục phiên đã lưu sau khi máy chủ xác thực. Chưa hiện bảng trong lúc khởi động.
     // Điều kiện khôi phục:
@@ -51,7 +80,15 @@
   </script>
   <script>
     // v417 · Bắt đầu tải ảnh khi đã biết chủ đề, trước các script chặn phân tích HTML.
-    let tetLoginArtReady;
+    let tetLoginArtReady, tetLoginFormReady;
+    // Wait only for the work still needed to paint the first usable screen.
+    function waitForPortalAsset(task, limit) {
+      let timer;
+      return Promise.race([
+        Promise.resolve(task).catch(() => null),
+        new Promise(resolve => { timer = setTimeout(resolve, limit); })
+      ]).finally(() => clearTimeout(timer));
+    }
     function preloadTetLoginArt() {
       if (typeof Image === 'undefined' || !Image.prototype.decode) return;
       if (!tetLoginArtReady) {
@@ -213,8 +250,8 @@
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v477')) {
-                sessionStorage.setItem('ops_sw_reloaded_v477', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v478')) {
+                sessionStorage.setItem('ops_sw_reloaded_v478', '1');
                 window.location.reload();
                 return;
               }
@@ -21936,7 +21973,18 @@
 </head>
 
 <body spellcheck="false" class="bg-slate-100/60 text-slate-800 min-h-screen flex flex-col antialiased select-none custom-scroll">
-
+  <div id="portalBoot" role="status" aria-label="Đang tải Báo cáo DVKH">
+    <img src="tienphong_logo2.png" width="300" height="171" alt="Nhựa Tiền Phong" fetchpriority="high">
+    <span>BÁO CÁO DVKH</span>
+    <button type="button" hidden onclick="location.reload()">Tải lại trang</button>
+  </div>
+  <script>
+    setTimeout(() => {
+      if (document.documentElement.hasAttribute('data-login-boot')) {
+        document.querySelector('#portalBoot button').hidden = false;
+      }
+    }, 10000);
+  </script>
   <!-- ================= DẢI TIẾN TRÌNH HỆ THỐNG (PHONG CÁCH TỐI GIẢN, DỊU MẮT) ================= -->
   <div id="systemProgressHud"
     class="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
@@ -21968,7 +22016,7 @@
 
 
   <!-- ================= MÀN HÌNH ĐĂNG NHẬP TOÀN MÀN HÌNH ================= -->
-  <div id="loginScreen" data-login-theme="sac-nuoc-ban-mai"
+  <div id="loginScreen" data-login-theme="pending" inert
     class="fixed inset-0 z-50 flex flex-col md:flex-row w-full h-full min-h-screen overflow-hidden">
 
     <!-- KHỞI TẠO GIAO DIỆN ĐÃ ĐỒNG BỘ TỪ CACHE TRƯỚC KHI VẼ KHUNG HÌNH ĐẦU TIÊN (0ms CHỐNG CHỚP NỀN) -->
@@ -21976,7 +22024,7 @@
       (function () {
         try {
           var raw = localStorage.getItem('ops_system_login_theme_v1');
-          var id = 'sac-nuoc-ban-mai';
+          var id = 'pending';
           if (raw) {
             var parsedId = raw;
             if (raw.charAt(0) === '{') { var parsed = JSON.parse(raw); parsedId = parsed && parsed.themeId; }
@@ -22001,7 +22049,7 @@
 
       <!-- ================= GIAO DIỆN MẶC ĐỊNH 365 NGÀY: B2.1A — STUDIO CAO CẤP (V425) ================= -->
       <div id="snbmStage" aria-hidden="true">
-        <img id="snbmStudioPlate" src="assets/plates/studio-b21a-v425.webp" fetchpriority="high" decoding="async" alt="" />
+        <img id="snbmStudioPlate" data-src="assets/plates/studio-b21a-v425.webp" fetchpriority="high" decoding="async" alt="" />
         <div id="snbmStudioScrim"></div>
       </div>
 
@@ -22141,7 +22189,7 @@
                   <input type="text" id="loginUsernameInput" oninput="hideLoginError()"
                     onfocus="if(typeof setNoelLoginFocus==='function')setNoelLoginFocus('user')"
                     onblur="if(typeof setNoelLoginFocus==='function')setNoelLoginFocus('')"
-                    onkeydown="if(event.key==='Enter') handleLogin(event)" placeholder="Nhập tên đăng nhập" autofocus
+                    onkeydown="if(event.key==='Enter') handleLogin(event)" placeholder="Nhập tên đăng nhập"
                     autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"
                     class="w-full pl-11 pr-4 py-2 text-xs sm:text-sm" />
                 </div>
@@ -22286,9 +22334,7 @@
       function prepareTetLoginForm(initial) {
         const screen = document.getElementById('loginScreen');
         if (screen.getAttribute('data-login-theme') !== 'tet-2027-c') return;
-        const username = document.getElementById('loginUsernameInput');
         if (initial) {
-          username.removeAttribute('autofocus');
           if (!screen.hasAttribute('data-tet-loading')) return;
         } else {
           // Máy chưa có cấu hình lưu sẵn có thể nhận chủ đề lần đầu từ máy chủ.
@@ -22299,28 +22345,14 @@
           screen.setAttribute('data-tet-loading', '');
         }
 
-        function reveal() {
-          clearTimeout(deadline);
-          if (!screen.hasAttribute('data-tet-loading')) return;
-          screen.removeAttribute('data-tet-loading');
-          if (!initial || screen.getAttribute('data-login-theme') !== 'tet-2027-c' ||
-              screen.hasAttribute('data-tet-preview') || screen.classList.contains('hidden') ||
-              document.documentElement.classList.contains('app-auto-login-pending')) return;
-          if (document.activeElement === document.body && window.matchMedia &&
-              window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-            username.focus({ preventScroll: true });
-          }
-        }
-
-        // Ảnh/phông chậm hoặc lỗi không được giữ người dùng ở màn hình chờ.
-        const deadline = setTimeout(reveal, 850);
         const vn = new Date(Date.now() + 7 * 3600000);
         document.getElementById('loginPeriodPill').textContent =
           'Kỳ ' + String(vn.getUTCMonth() + 1).padStart(2, '0') + '/' + vn.getUTCFullYear();
         const fonts = document.fonts && document.fonts.load
           ? [400, 500, 600, 800].map(weight => document.fonts.load(weight + ' 16px "Be Vietnam Pro"', 'Đăng nhập'))
           : [];
-        Promise.allSettled([preloadTetLoginArt(), ...fonts]).then(reveal);
+        tetLoginFormReady = waitForPortalAsset(Promise.allSettled([preloadTetLoginArt(), ...fonts]), 850)
+          .then(() => screen.removeAttribute('data-tet-loading'));
       }
       prepareTetLoginForm(true);
     </script>
@@ -22638,7 +22670,7 @@
                 </span>
                 <span class="hm-app-label">
                   <span id="menuInstallAppTitle">Ứng dụng</span>
-                  <span id="menuInstallAppVersion" class="hm-app-version">v477</span>
+                  <span id="menuInstallAppVersion" class="hm-app-version">v478</span>
                 </span>
                 <span id="menuInstallAppDesc" hidden>Thêm vào màn hình chính</span>
                 <span id="menuInstallAppBadge" class="hm-badge">Cài đặt</span>
@@ -27886,7 +27918,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     // One modal per verified entry. No persistent "already seen" flag.
     window.SpringGate = (() => {
       const root = './assets/tet-interior/v1/gate/';
-      let artPromise = null;
+      let artPromise = null, panelReady = null;
       let active = null;
 
       function prepare() {
@@ -27894,7 +27926,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         const image = new Image();
         image.src = root + (matchMedia('(max-aspect-ratio: 16/25)').matches ? 'portrait.webp' :
           matchMedia('(min-aspect-ratio: 4/3)').matches ? 'wide.webp' : 'standard.webp');
-        artPromise = fetch(root + 'art.html?v=477').then(async response => {
+        panelReady = image.decode?.().catch(() => null);
+        artPromise = fetch(root + 'art.html?v=478').then(async response => {
           if (!response.ok || response.redirected) throw new Error('Thiếu mẫu cổng xuân');
           // A static fragment only. Never run the standalone demo or its replay button.
           const t = document.createElement('template');
@@ -27942,7 +27975,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             color:#ffdf85;font-family:Georgia,serif;text-align:center}
           .welcome::before {content:"";position:absolute;inset:2vmin;border:3px double #dea047;pointer-events:none}
           .welcome img {width:min(120px,30vw,18svh);height:auto;margin-bottom:clamp(8px,3svh,28px)}
-          .welcome small {font:600 clamp(12px,2.4vmin,21px)/1.4 Georgia,serif;letter-spacing:.025em;color:#ffdf8f;max-width:86vw;margin-top:14px;text-wrap:balance}
+          .welcome small {font:500 clamp(12px,1.95vmin,20px)/1.5 "Be Vietnam Pro",sans-serif;letter-spacing:.015em;color:#ffedb5;max-width:86vw;margin-top:14px;text-wrap:balance}
           .welcome span {font:600 clamp(11px,1.5vmin,18px) system-ui;letter-spacing:.34em}
           .welcome strong {margin:10px 0 32px;font:italic 600 clamp(32px,6vmin,70px) Georgia,serif}
           .welcome button {font:600 16px Georgia,serif;color:inherit;padding:14px 22px;
@@ -28060,7 +28093,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
         });
       }
 
-      return Object.freeze({ show, prepare, reset:() => dismiss(false), isActive:() => Boolean(active) });
+      function ready() {
+        return Promise.allSettled([prepare(), panelReady]);
+      }
+      return Object.freeze({ show, prepare, ready, reset:() => dismiss(false), isActive:() => Boolean(active) });
     })();
   </script>
   <script>
@@ -29436,7 +29472,8 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       checkAndFillRememberedPassword();
 
       // 1b. XÁC MINH TOKEN PHIÊN V2 VỚI MÁY CHỦ SUPABASE TRƯỚC KHI MỞ DASHBOARD
-      bootstrapVerifyPortalSessionOnBoot();
+      const sessionReady = bootstrapVerifyPortalSessionOnBoot();
+      Promise.allSettled([initialLoginThemeReady, sessionReady]).then(revealPortal);
 
       // 2. NẠP DỮ LIỆU TỪ BỘ NHỚ ĐỆM CỤC BỘ CHỈ KHI CÓ PHIÊN ĐÃ ĐĂNG NHẬP (TƯƠNG THÍCH PHA 2B RLS)
       const _hasBootToken = Boolean(getPortalSessionToken());
@@ -31581,6 +31618,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
 
       const ls = doc.getElementById('loginScreen');
       if (ls) {
+        if (id === 'sac-nuoc-ban-mai') {
+          const plate = doc.getElementById('snbmStudioPlate');
+          if (plate && !plate.hasAttribute('src')) plate.src = plate.dataset.src;
+        }
         if (ls.getAttribute('data-login-theme') !== id) {
           ls.removeAttribute('data-tet-loading');
           ls.setAttribute('data-login-theme', id);
@@ -31702,7 +31743,20 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       el.innerHTML = `<i class="fa-solid ${isError ? 'fa-triangle-exclamation text-rose-600' : 'fa-cloud-arrow-up text-[#006A55]'}" aria-hidden="true"></i><span>${escapeHtml(String(message || ''))}</span>`;
     }
 
-    async function fetchSystemLoginThemeFromCloud() {
+    let pendingThemeRead = null;
+    function fetchSystemLoginThemeFromCloud() {
+      if (pendingThemeRead) return pendingThemeRead;
+      const controller = new AbortController();
+      // A failed theme read must not strand the login form, or overwrite a newer choice later.
+      pendingThemeRead = waitForPortalAsset(readCloudLoginTheme(controller.signal), 5000)
+        .finally(() => {
+          controller.abort();
+          pendingThemeRead = null;
+        });
+      return pendingThemeRead;
+    }
+
+    async function readCloudLoginTheme(signal) {
       if (typeof supabase === 'undefined' || !supabase) return null;
       let rec = null;
       try {
@@ -31711,7 +31765,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             .from('system_settings')
             .select('key, value, revision, updated_by, updated_at')
             .eq('key', LOGIN_THEME_SETTINGS_KEY)
-            .maybeSingle();
+            .abortSignal(signal).maybeSingle();
           if (!error) {
             _systemSettingsTableStatus = 'available';
             if (data) rec = parseSystemLoginThemeRecord(data, data.value);
@@ -31724,7 +31778,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             .from('personal_tasks')
             .select('id, title, content, updated_at')
             .eq('id', LOGIN_THEME_SENTINEL_ID)
-            .maybeSingle();
+            .abortSignal(signal).maybeSingle();
           if (!error && data) {
             rec = parseSystemLoginThemeRecord(data.content, data.title);
             if (rec && !rec.updatedAt && data.updated_at) rec.updatedAt = data.updated_at;
@@ -31733,7 +31787,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       } catch (e) {
         return null;
       }
-      if (rec && shouldAcceptIncomingThemeState(rec, _confirmedLoginThemeState)) {
+      if (!signal.aborted && rec && shouldAcceptIncomingThemeState(rec, _confirmedLoginThemeState)) {
         acceptLoginThemeRecord(rec, true);
         return _confirmedLoginThemeState;
       }
@@ -31998,11 +32052,57 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     updateLoginScale();
     const _initialCachedTheme = readCachedLoginThemeState();
     _confirmedLoginThemeState = Object.assign({}, _initialCachedTheme, { verifiedFromCloud: false });
-    applyLoginThemeUI(_confirmedLoginThemeState.themeId);
+    // A cached theme is a preload hint. Do not paint the default before the Admin setting arrives.
+    if (_initialCachedTheme.themeId !== DEFAULT_LOGIN_THEME_ID) applyLoginThemeUI(_initialCachedTheme.themeId);
     initTet2027ThemeClock();
-    const initialLoginThemeReady = fetchSystemLoginThemeFromCloud().catch(() => null);
+    const initialLoginThemeReady = fetchSystemLoginThemeFromCloud().catch(() => null).then(() => {
+      const id = _confirmedLoginThemeState.themeId;
+      if (document.getElementById('loginScreen')?.getAttribute('data-login-theme') !== id ||
+          (id === DEFAULT_LOGIN_THEME_ID && !_confirmedLoginThemeState.verifiedFromCloud)) {
+        applyLoginThemeUI(id);
+      }
+    });
+
+    async function preparePortalEntry() {
+      await initialLoginThemeReady;
+      if (_confirmedLoginThemeState.themeId === 'tet-2027-c') {
+        await waitForPortalAsset(window.SpringGate.ready(), 700);
+      }
+    }
+
+    let portalRevealing = false;
+    async function revealPortal() {
+      const root = document.documentElement;
+      const screen = document.getElementById('loginScreen');
+      if (portalRevealing || !root.hasAttribute('data-login-boot')) return;
+      portalRevealing = true;
+      try {
+        if (screen && !screen.classList.contains('hidden')) {
+          const theme = screen.getAttribute('data-login-theme');
+          if (theme === 'tet-2027-c') {
+            // A restored session can fail with no login art requested yet.
+            if (!tetLoginFormReady) prepareTetLoginForm(false);
+            await (tetLoginFormReady || waitForPortalAsset(preloadTetLoginArt(), 850));
+          } else if (theme === DEFAULT_LOGIN_THEME_ID) {
+            await waitForPortalAsset(document.getElementById('snbmStudioPlate')?.decode?.(), 650);
+          }
+        }
+      } finally {
+        screen?.removeAttribute('inert');
+        root.removeAttribute('data-login-boot');
+        if (!currentUser && screen && !screen.classList.contains('hidden') &&
+            document.activeElement === document.body && window.matchMedia('(hover:hover) and (pointer:fine)').matches) {
+          document.getElementById('loginUsernameInput')?.focus({preventScroll:true});
+        }
+      }
+    }
+
     setupSystemLoginThemeRealtime();
+    // A signed-out visit need not wait for the spreadsheet export scripts or a session check.
     queueMicrotask(() => {
+      if (!getPortalSessionToken() && !document.documentElement.classList.contains('app-auto-login-pending')) {
+        initialLoginThemeReady.then(revealPortal);
+      }
       if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', initAppOnLoad, { once: true });
       } else {
@@ -32359,7 +32459,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             document.documentElement.classList.remove('app-auto-login-pending');
             const loginScr = document.getElementById('loginScreen');
             if (loginScr) loginScr.classList.remove('hidden');
-            if (typeof maybeShowDailyLoginGreeting === 'function') maybeShowDailyLoginGreeting();
+          if (typeof maybeShowDailyLoginGreeting === 'function') initialLoginThemeReady.then(maybeShowDailyLoginGreeting);
             return false;
           }
 
@@ -32375,9 +32475,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           _bootSessionVerifyInFlight = true;
           verifyEpoch = _authSessionEpoch;
           const { data, error } = await invokeRpcWithTimeout('rpc_auth_verify_session', { p_token: token }, 6000);
-          if (data?.valid && data.user && _confirmedLoginThemeState.themeId !== 'tet-2027-c') {
-            await initialLoginThemeReady;
-          }
+          if (data?.valid && data.user) await preparePortalEntry();
           if (currentUser || verifyEpoch !== _authSessionEpoch || getPortalSessionToken() !== token || getSharedPortalSessionToken() !== token) {
             if (!currentUser && getSharedPortalSessionToken() !== token) {
               _tabSessionDetached = true;
@@ -38749,7 +38847,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           showLoginErrorGeneral("Đăng nhập không thành công", escapeHtml((authRes && authRes.message) || "Vui lòng kiểm tra lại thông tin đăng nhập!"));
           return;
         }
-        if (_confirmedLoginThemeState.themeId !== 'tet-2027-c') await initialLoginThemeReady;
+        await preparePortalEntry();
 
         const srvUser = authRes.user;
         const user = {
@@ -82767,7 +82865,7 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       return themeId === 'tet-2027-c' ? 'Ứng dụng đã cài đặt' : 'Đang Chạy Trên Ứng Dụng (App)';
     }
 
-    const APP_VERSION = 'v477';
+    const APP_VERSION = 'v478';
     if (typeof window !== 'undefined') window.APP_VERSION = APP_VERSION;
 
     function syncMenuAppVersion() {
