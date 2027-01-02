@@ -202,3 +202,109 @@ test('full and fallback gates identify the same company, application and unit',(
   const version=html.match(/const APP_VERSION = 'v(\d+)'/)[1];
   assert.ok(controller.includes('art.html?v='+version));
 });
+
+// No network or stored employee information is used in these startup tests.
+function bootCheck({token='session-a',loggedOut=false,response={valid:true,user:{id:1}}}={}) {
+  const calls=[], fallback=[];
+  const ctx={
+    _savedToken:token, _savedSession:'{}', _isLoggedOut:loggedOut,
+    SUPABASE_URL:'https://test.invalid', SUPABASE_KEY:'public-test', AbortController,
+    setTimeout,clearTimeout,Date,
+    fetch:async(url,options)=>{
+      calls.push({url,options});
+      return {ok:true,json:async()=>response};
+    },
+    invokeRpcWithTimeout(...args){fallback.push(args);return Promise.resolve({data:null,error:'sdk'})}
+  };
+  const block=html.slice(html.indexOf('function startBootSessionCheck('),html.indexOf('let tetLoginArtReady;'));
+  vm.runInNewContext(block,ctx);
+  return {ctx,calls,fallback};
+}
+
+test('saved session starts in the head, is consumed once and never goes in a URL or cache',async()=>{
+  assert.ok(html.indexOf('let bootSessionCheck =')<html.indexOf('</head>'));
+  const {ctx,calls,fallback}=bootCheck();
+  assert.equal(calls.length,1);
+  const {url,options}=calls[0];
+  assert.equal(url,'https://test.invalid/rest/v1/rpc/rpc_auth_verify_session');
+  assert.equal(options.method,'POST');
+  assert.equal(options.cache,'no-store');
+  assert.equal(options.credentials,'omit');
+  assert.equal(options.redirect,'error');
+  assert.equal(options.headers['x-ntp-session'],'session-a');
+  assert.deepEqual(JSON.parse(options.body),{p_token:'session-a'});
+  assert.equal((await ctx.takeBootSessionCheck('session-a',0)).data.valid,true);
+  assert.equal(ctx.currentUser,undefined);
+  assert.equal(fallback.length,0);
+  await ctx.takeBootSessionCheck('session-a',0);
+  assert.equal(fallback.length,1);
+  assert.equal(bootCheck({loggedOut:true}).calls.length,0);
+  assert.equal(bootCheck({token:''}).calls.length,0);
+});
+
+test('boot never accepts the result from an old session, another account or a malformed response',async()=>{
+  for(const [token,epoch] of [['session-b',0],['session-a',1]]){
+    const {ctx,fallback}=bootCheck();
+    await ctx.takeBootSessionCheck(token,epoch);
+    assert.equal(fallback[0][1].p_token,token);
+  }
+  const old=bootCheck();
+  vm.runInNewContext('bootSessionCheck.started -= 6001',old.ctx);
+  await old.ctx.takeBootSessionCheck('session-a',0);
+  assert.equal(old.fallback.length,1);
+  const broken=bootCheck({response:{valid:true}});
+  assert.ok((await broken.ctx.takeBootSessionCheck('session-a',0)).error);
+  const revoked=bootCheck({response:{valid:false,code:'ACCOUNT_LOCKED'}});
+  const reply=await revoked.ctx.takeBootSessionCheck('session-a',0);
+  assert.equal(reply.data.valid,false);
+  assert.equal(revoked.fallback.length,0);
+});
+
+test('only public artwork is attached before verification and reused on a verified entry',async()=>{
+  const c=fixture();
+  const page=c.document.documentElement;
+  page.setAttribute('data-login-boot','');
+  page.setAttribute('data-gate-art','');
+  page.classList.contains=k=>k==='app-auto-login-pending';
+  const art={gate:{cloneNode:()=>({})},style:{cloneNode:()=>({})}};
+  c.stage.replaceChildren=()=>{};
+  const testController=controller.replace('if (artPromise) return artPromise;', 'return Promise.resolve(art);');
+  const win={TetAudioController:c.audio};
+  vm.runInNewContext(testController,{window:win,document:c.document,art,clearTimeout,setTimeout});
+  const gate=win.SpringGate;
+  gate.paintPending();
+  await new Promise(resolve=>setImmediate(resolve));
+  const preview=c.document.body.child;
+  assert.equal(preview.hasAttribute('inert'),true);
+  assert.equal(preview.hasAttribute('aria-hidden'),true);
+  assert.equal(preview.open,undefined);
+  c.click(c.stage);c.click(c.music);
+  assert.deepEqual(c.events,[]);
+  assert.equal(gate.isActive(),false);
+  assert.equal(c.dash.hasAttribute('inert'),false);
+  gate.show(1);
+  const dialog=c.document.body.child;
+  assert.equal(dialog.child,preview);
+  assert.equal(dialog.open,true);
+  assert.equal(preview.hasAttribute('inert'),false);
+  assert.equal(preview.hasAttribute('aria-hidden'),false);
+  assert.equal(c.dash.hasAttribute('inert'),true);
+  gate.reset();
+  assert.equal(dialog.open,false);
+  page.setAttribute('data-gate-art','');
+  gate.paintPending();
+  gate.clearPending();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(c.document.body.child,dialog);
+  assert.equal(page.hasAttribute('data-gate-art'),false);
+});
+
+test('fast startup cache is confined to the current build and exact static URLs',()=>{
+  const sw=read('sw.js');
+  const ctx={URL,self:{location:{href:'https://example.test/baocao/sw.js'},addEventListener(){}}};
+  vm.runInNewContext(sw+'\nthis.fast=FAST_START_ASSETS;',ctx);
+  const hit=path=>ctx.fast.has('https://example.test/baocao/'+path);
+  for(const path of ['period-control.js?v=474','report-sync.js?v=474','assets/tailwind.generated.css?v=314','tienphong_logo2.png'])assert.ok(hit(path));
+  for(const path of ['','index.html','period-control.js?v=475','period-control.js','sw.js','manifest.json'])assert.equal(hit(path),false);
+  assert.match(sw,/caches\.match\(event\.request, \{cacheName:CACHE_NAME\}\)/);
+});

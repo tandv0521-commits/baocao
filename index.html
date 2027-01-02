@@ -8,7 +8,9 @@
   <title>Báo Cáo Công Việc - Ban DVKH</title>
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <link rel="preload" href="tienphong_logo2.png" as="image">
+  <link rel="preload" href="tienphong_logo2.png" as="image" fetchpriority="high">
+  <link rel="preload" href="./period-control.js?v=474" as="script">
+  <link rel="preload" href="./report-sync.js?v=474" as="script">
   <style id="portalBootStyle">
     html[data-login-boot], html[data-login-boot] body { background: #faf8f1 !important; }
     html[data-login-boot][data-interior-theme="tet-2027-c"],
@@ -25,9 +27,7 @@
   </style>
   <script>
     // Khôi phục phiên đã lưu sau khi máy chủ xác thực. Chưa hiện bảng trong lúc khởi động.
-    // Điều kiện khôi phục:
-    // 1. Chưa từng bấm Đăng Xuất (không có cờ ops_portal_is_logged_out / ops_portal_manual_logout)
-    // 2. Có phiên đăng nhập hợp lệ (ops_portal_session_final_v48) với isRemembered = true
+    // Chỉ chuẩn bị hình nền nếu máy còn phiên và chưa bấm đăng xuất.
     try {
       var _rawRememberedBoot = localStorage.getItem('ops_portal_remembered_auth_v49');
       if (_rawRememberedBoot) {
@@ -47,9 +47,9 @@
       var _savedSession = localStorage.getItem('ops_portal_session_final_v48');
       var _savedToken = (localStorage.getItem('ops_portal_session_token_v1') || '').trim();
       if (!_isLoggedOut && _savedSession && _savedToken) {
+        document.documentElement.classList.add('app-auto-login-pending');
         var _u = JSON.parse(_savedSession);
         if (_u && _u.isRemembered) {
-          document.documentElement.classList.add('app-auto-login-pending');
           window._earlySavedUser = {
             id: _u.id,
             username: _u.username,
@@ -71,6 +71,7 @@
       const root = './assets/tet-interior/v1/gate/';
       let artPromise = null;
       let active = null;
+      let preview = null;
 
       function prepare() {
         if (artPromise) return artPromise;
@@ -79,7 +80,7 @@
         image.src = root + (matchMedia('(max-aspect-ratio: 16/25)').matches ? 'portrait.webp' :
           matchMedia('(min-aspect-ratio: 4/3)').matches ? 'wide.webp' : 'standard.webp');
         image.decode?.().catch(() => {});
-        artPromise = fetch(root + 'art.html?v=481').then(async response => {
+        artPromise = fetch(root + 'art.html?v=482', {priority:'high'}).then(async response => {
           if (!response.ok || response.redirected) throw new Error('Thiếu mẫu cổng xuân');
           // A static fragment only. Never run the standalone demo or its replay button.
           const t = document.createElement('template');
@@ -122,6 +123,10 @@
       const shell = `
         <style>
           :host {display:block;width:100%;height:100%}
+          :host([inert]) {position:fixed;inset:0;z-index:2147483646;pointer-events:none}
+          :host([inert]) .music {display:none}
+          :host([inert]) .gate-label {visibility:hidden}
+          :host([inert]) .gate-label::before {content:"ĐANG XÁC THỰC…";visibility:visible;position:absolute;inset:0;display:grid;place-items:center}
           .welcome {position:fixed;inset:0;display:grid;align-content:center;justify-items:center;
             background:radial-gradient(ellipse at center,#be2214,#740705 78%,#580703);
             color:#ffdf85;font-family:Georgia,serif;text-align:center}
@@ -161,7 +166,43 @@
           </svg>
         </button>`;
 
+      function buildView() {
+        const host = document.createElement('div');
+        const shadow = host.attachShadow({mode:'open'});
+        shadow.innerHTML = shell;
+        return {host, shadow, stage:shadow.querySelector('.stage'), music:shadow.querySelector('.music')};
+      }
+
+      function mountArt(view, art) {
+        const gate = art.gate.cloneNode(true);
+        view.stage.replaceChildren(art.style.cloneNode(true), gate);
+        return gate;
+      }
+
+      // Only public artwork is painted during restoration. No dialog, click handler or audio yet.
+      function paintPending() {
+        const page = document.documentElement;
+        if (!document.body || preview || active || !page.hasAttribute('data-login-boot') ||
+            !page.classList.contains('app-auto-login-pending') || !page.hasAttribute('data-gate-art')) return;
+        const view = buildView();
+        preview = view;
+        view.host.setAttribute('inert','');
+        view.host.setAttribute('aria-hidden','true');
+        prepare().then(art => {
+          if (preview !== view || !art || !page.classList.contains('app-auto-login-pending')) return;
+          mountArt(view, art);
+          document.body.appendChild(view.host);
+        });
+      }
+
+      function clearPending() {
+        preview?.host.remove();
+        preview = null;
+        document.documentElement.removeAttribute('data-gate-art');
+      }
+
       function dismiss(entered = false) {
+        clearPending();
         const session = active;
         if (!session) return;
         active = null;
@@ -181,12 +222,14 @@
         dialog.lang = 'vi';
         dialog.setAttribute('aria-label','Báo cáo DVKH – Cổng xuân Đinh Mùi 2027');
         dialog.setAttribute('closedby','none');
-        const host = document.createElement('div');
+        const view = preview || buildView();
+        preview = null;
+        const {host, shadow, stage, music} = view;
+        const painted = host.isConnected && stage.querySelector('.gate');
         dialog.appendChild(host);
-        const shadow = host.attachShadow({mode:'open'});
-        shadow.innerHTML = shell;
-        const stage = shadow.querySelector('.stage');
-        const music = shadow.querySelector('.music');
+        host.removeAttribute('inert');
+        host.removeAttribute('aria-hidden');
+        document.documentElement.removeAttribute('data-gate-art');
         const dashboard = document.getElementById('mainDashboard');
         const session = { dialog, epoch, dashboard, wasInert:dashboard?.hasAttribute('inert'), opening:false };
         active = session;
@@ -240,22 +283,58 @@
           } else if (getComputedStyle(gate).animationName === 'none') finish();
         }
         stage.addEventListener('click',enter);
-        prepare().then(art => {
+        const focusEntry = gate => {
+          if (shadow.activeElement !== music) gate.querySelector('.gate-open').focus({preventScroll:true,focusVisible:false});
+        };
+        if (painted) focusEntry(painted);
+        else prepare().then(art => {
           if (!art || active !== session || session.opening) return;
-          const gate = art.gate.cloneNode(true);
-          const focusButton = !shadow.activeElement || shadow.activeElement !== music;
-          stage.replaceChildren(art.style.cloneNode(true),gate);
-          if (focusButton) gate.querySelector('.gate-open').focus({preventScroll:true,focusVisible:false});
+          focusEntry(mountArt(view, art));
         });
       }
 
-      return Object.freeze({ show, prepare, reset:() => dismiss(false), isActive:() => Boolean(active) });
+      return Object.freeze({show, prepare, paintPending, clearPending, reset:() => dismiss(false), isActive:() => Boolean(active)});
     })();
   </script>
   <script>
     const SUPABASE_URL = "https://pyyjgtzwvkphoxcjvgpl.supabase.co";
     const SUPABASE_KEY = "sb_publishable_5oH-P1_iwO8MsLiGTZodYg_WuPw-l4f";
     const LOGIN_THEME_SENTINEL_ID = '__sys_config_login_theme__';
+    // Use the existing verification RPC once, without waiting for the SDK or IndexedDB.
+    // This request never sets currentUser. Only bootstrapVerifyPortalSessionOnBoot accepts the result.
+    function startBootSessionCheck(token) {
+      if (!token) return null;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      const started = Date.now();
+      const result = fetch(SUPABASE_URL + '/rest/v1/rpc/rpc_auth_verify_session', {
+        method:'POST', credentials:'omit', redirect:'error', cache:'no-store', priority:'high',
+        headers:{apikey:SUPABASE_KEY, 'Content-Type':'application/json', 'x-ntp-session':token},
+        body:JSON.stringify({p_token:token}), signal:controller.signal
+      }).then(async response => {
+        if (!response.ok) throw Error('Không thể xác thực phiên');
+        const data = await response.json();
+        if ((data?.valid === true && !data.user) || (typeof data?.valid !== 'boolean' && !data?.code)) {
+          throw Error('Phản hồi phiên không hợp lệ');
+        }
+        return {data, error:null};
+      }).catch(error => ({data:null, error})).finally(() => clearTimeout(timer));
+      return {token, started, result};
+    }
+
+    let bootSessionCheck = null;
+    try {
+      if (!_isLoggedOut && _savedSession && _savedToken) bootSessionCheck = startBootSessionCheck(_savedToken);
+    } catch (_) { /* The normal SDK call below remains available. */ }
+
+    function takeBootSessionCheck(token, epoch) {
+      const check = bootSessionCheck;
+      bootSessionCheck = null;
+      const age = check ? Date.now() - check.started : -1;
+      if (check && epoch === 0 && token === check.token && age >= 0 && age < 6000) return check.result;
+      return invokeRpcWithTimeout('rpc_auth_verify_session', {p_token:token}, 6000);
+    }
+
     let tetLoginArtReady;
     // Wait only for the work still needed to paint the first usable screen.
     function waitForPortalAsset(task, limit) {
@@ -280,11 +359,12 @@
       return tetLoginArtReady;
     }
 
-    // Start the one public settings read before parsing the dashboard and loading the SDK.
-    // Only the normal session RPC can authenticate a user.
+    // Overlap the Admin read, the saved session check and the page download.
     function warmTetEntry() {
       if (document.documentElement.classList.contains('app-auto-login-pending')) {
         window.SpringGate.prepare();
+        document.documentElement.setAttribute('data-gate-art','');
+        window.SpringGate.paintPending();
       } else {
         preloadTetLoginArt();
       }
@@ -309,6 +389,8 @@
           ? JSON.parse(row.content) : row.content;
         if ((config?.themeId || config?.theme_id || config?.value || config || row.title) === 'tet-2027-c') {
           warmTetEntry();
+        } else if (typeof window !== 'undefined') {
+          window.SpringGate.clearPending();
         }
       } catch (_) { /* parseSystemLoginThemeRecord validates the record before use. */ }
       return row;
@@ -327,6 +409,7 @@
         }
         var headEl = document.head || document.getElementsByTagName('head')[0];
         if (themeId === 'tet-2027-c') {
+          // Only the non-interactive artwork can use an older Tết preference.
           warmTetEntry();
           if (headEl) {
             document.documentElement.setAttribute('data-interior-theme', 'tet-2027-c');
@@ -459,12 +542,12 @@
       navigator.serviceWorker.addEventListener('controllerchange', async function () {
         if (_hadSWController) {
           // Activation purges older builds. Avoid a second navigation when this page is already current.
-          try { if (await caches.has('baocao-dvkh-pwa-v481')) return; } catch (_) { }
+          try { if (await caches.has('baocao-dvkh-pwa-v482')) return; } catch (_) { }
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v481')) {
-                sessionStorage.setItem('ops_sw_reloaded_v481', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v482')) {
+                sessionStorage.setItem('ops_sw_reloaded_v482', '1');
                 window.location.reload();
                 return;
               }
@@ -904,12 +987,19 @@
       display: none !important;
     }
 
-    html.app-auto-login-pending[data-interior-theme="tet-2027-c"]::after {
+    html.app-auto-login-pending[data-gate-art]::before {
       content: "";
       position: fixed;
       inset: 0;
-      background: radial-gradient(ellipse at center, #bc2111, #760603);
-      z-index: 2147483646;
+      pointer-events: none;
+      background: #870309 url("assets/tet-interior/v1/gate/standard.webp") center / 100% 100% no-repeat;
+      z-index: 2147483645;
+    }
+    @media (max-aspect-ratio: 16/25) {
+      html.app-auto-login-pending[data-gate-art]::before { background-image: url("assets/tet-interior/v1/gate/portrait.webp"); }
+    }
+    @media (min-aspect-ratio: 4/3) {
+      html.app-auto-login-pending[data-gate-art]::before { background-image: url("assets/tet-interior/v1/gate/wide.webp"); }
     }
     html[data-spring-gate], html[data-spring-gate] body {
       overflow: hidden !important;
@@ -22231,6 +22321,7 @@
 <body spellcheck="false" class="bg-slate-100/60 text-slate-800 min-h-screen flex flex-col antialiased select-none custom-scroll">
   <button id="portalRetry" type="button" hidden onclick="location.reload()">Tải lại trang</button>
   <script>
+    window.SpringGate.paintPending();
     setTimeout(() => {
       if (document.documentElement.hasAttribute('data-login-boot')) {
         document.getElementById('portalRetry').hidden = false;
@@ -22905,7 +22996,7 @@
                 </span>
                 <span class="hm-app-label">
                   <span id="menuInstallAppTitle">Ứng dụng</span>
-                  <span id="menuInstallAppVersion" class="hm-app-version">v481</span>
+                  <span id="menuInstallAppVersion" class="hm-app-version">v482</span>
                 </span>
                 <span id="menuInstallAppDesc" hidden>Thêm vào màn hình chính</span>
                 <span id="menuInstallAppBadge" class="hm-badge">Cài đặt</span>
@@ -32132,6 +32223,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       const root = document.documentElement;
       if (!root.hasAttribute('data-login-boot')) return;
       const screen = document.getElementById('loginScreen');
+      if (typeof window !== 'undefined') window.SpringGate.clearPending();
       if (screen?.getAttribute('data-login-theme') === 'tet-2027-c') prepareTetLoginForm();
       screen?.removeAttribute('inert');
       root.removeAttribute('data-login-boot');
@@ -32490,6 +32582,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           token = getPortalSessionToken();
 
           if (isLoggedOut || !token) {
+            bootSessionCheck = null;
             if (!isLoggedOut && typeof window !== 'undefined' && window._pendingV2UpgradeReloginNotice) {
               window._pendingV2UpgradeReloginNotice = false;
               window._suppressDailyGreetingForSecurityNotice = true;
@@ -32519,7 +32612,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           if (typeof _markSyncPulseSessionStart === 'function') _markSyncPulseSessionStart(false);
           _bootSessionVerifyInFlight = true;
           verifyEpoch = _authSessionEpoch;
-          const { data, error } = await invokeRpcWithTimeout('rpc_auth_verify_session', { p_token: token }, 6000);
+          const { data, error } = await takeBootSessionCheck(token, verifyEpoch);
           if (data?.valid && data.user) await initialLoginThemeReady;
           if (currentUser || verifyEpoch !== _authSessionEpoch || getPortalSessionToken() !== token || getSharedPortalSessionToken() !== token) {
             if (!currentUser && getSharedPortalSessionToken() !== token) {
@@ -83017,7 +83110,7 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       return themeId === 'tet-2027-c' ? 'Ứng dụng đã cài đặt' : 'Đang Chạy Trên Ứng Dụng (App)';
     }
 
-    const APP_VERSION = 'v481';
+    const APP_VERSION = 'v482';
     if (typeof window !== 'undefined') window.APP_VERSION = APP_VERSION;
 
     function syncMenuAppVersion() {

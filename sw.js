@@ -1,10 +1,10 @@
 // Service Worker for Báo Cáo Ban DVKH - Nhựa Tiền Phong PWA
-const CACHE_NAME = 'baocao-dvkh-pwa-v481';
+const CACHE_NAME = 'baocao-dvkh-pwa-v482';
 const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v366';
 const NOEL_AUDIO_CACHE = 'baocao-dvkh-noel-audio-v1';
 const NOEL_ASSET_PREFIX = '/assets/noel-window/v284/';
 const NOEL_AUDIO_PREFIX = '/assets/noel-window/v284/audio/';
-const TET_RUNTIME_CACHE = 'baocao-dvkh-tet-v481';
+const TET_RUNTIME_CACHE = 'baocao-dvkh-tet-v482';
 const TET_AUDIO_CACHE = 'baocao-dvkh-tet-audio-v1';
 const TET_ASSET_PREFIX = '/assets/tet-interior/v1/';
 const TET_AUDIO_PREFIX = '/assets/tet-interior/v1/audio/';
@@ -109,6 +109,11 @@ self.addEventListener('activate', (event) => {
 
 // Revalidate app files against the server instead of reusing a fresh HTTP-cache entry.
 const APP_ASSET_PATHS = new Set(STATIC_ASSETS.map((url) => new URL(url, self.location.href).pathname));
+// Match only these exact, release-pinned URLs in the active build. HTML still revalidates.
+const FAST_START_ASSETS = new Set(STATIC_ASSETS.filter(path =>
+  path.startsWith('./assets/fonts/') || path === './tienphong_logo2.png' ||
+  /^\.\/(?:period-control\.js|report-sync\.js|assets\/tailwind\.generated\.css)\?v=\d+$/.test(path)
+).map(path => new URL(path, self.location.href).href));
 
 const inFlightAudioFetches = new Map();
 
@@ -342,6 +347,10 @@ self.addEventListener('fetch', (event) => {
     };
 
     try {
+      if (FAST_START_ASSETS.has(requestUrl.href) && !event.request.headers.has('range')) {
+        const hit = await caches.match(event.request, {cacheName:CACHE_NAME}).catch(() => null);
+        if (hit) return hit;
+      }
       const response = await fetch(event.request, isAppAsset ? { cache: 'no-cache' } : undefined);
       if (response && response.status >= 500 && (isAppAsset || event.request.mode === 'navigate')) {
         const cached = await fallbackMatch();
