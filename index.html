@@ -80,7 +80,7 @@
         image.src = root + (matchMedia('(max-aspect-ratio: 16/25)').matches ? 'portrait.webp' :
           matchMedia('(min-aspect-ratio: 4/3)').matches ? 'wide.webp' : 'standard.webp');
         image.decode?.().catch(() => {});
-        artPromise = fetch(root + 'art.html?v=483', {priority:'high'}).then(async response => {
+        artPromise = fetch(root + 'art.html?v=484', {priority:'high'}).then(async response => {
           if (!response.ok || response.redirected) throw new Error('Thiếu mẫu cổng xuân');
           // A static fragment only. Never run the standalone demo or its replay button.
           const t = document.createElement('template');
@@ -542,12 +542,12 @@
       navigator.serviceWorker.addEventListener('controllerchange', async function () {
         if (_hadSWController) {
           // Activation purges older builds. Avoid a second navigation when this page is already current.
-          try { if (await caches.has('baocao-dvkh-pwa-v483')) return; } catch (_) { }
+          try { if (await caches.has('baocao-dvkh-pwa-v484')) return; } catch (_) { }
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v483')) {
-                sessionStorage.setItem('ops_sw_reloaded_v483', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v484')) {
+                sessionStorage.setItem('ops_sw_reloaded_v484', '1');
                 window.location.reload();
                 return;
               }
@@ -7954,6 +7954,24 @@
       font-size: inherit;
       font-weight: 400;
       font-variant-numeric: tabular-nums;
+    }
+
+    #reportPeriodDisplay { display: none; }
+
+    /* Trên điện thoại, chạm ở bất kỳ đâu trong thẻ đều đến đúng select gốc. */
+    @media (max-width: 767px), (any-pointer: coarse) {
+      #periodSelectCard { isolation: isolate; }
+      #periodSelectCard #reportPeriodDisplay { display: block; }
+      #periodSelectCard #reportPeriodSelect {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        font-size: 16px;
+        touch-action: manipulation;
+      }
     }
 
     .period-lock-control {
@@ -22996,7 +23014,7 @@
                 </span>
                 <span class="hm-app-label">
                   <span id="menuInstallAppTitle">Ứng dụng</span>
-                  <span id="menuInstallAppVersion" class="hm-app-version">v483</span>
+                  <span id="menuInstallAppVersion" class="hm-app-version">v484</span>
                 </span>
                 <span id="menuInstallAppDesc" hidden>Thêm vào màn hình chính</span>
                 <span id="menuInstallAppBadge" class="hm-badge">Cài đặt</span>
@@ -23137,6 +23155,7 @@
                     <label id="reportPeriodLabel" for="reportPeriodSelect"
                       class="text-[9.5px] font-bold text-slate-500 uppercase tracking-wider select-none cursor-pointer">Kỳ
                       báo cáo<span class="report-original">:</span></label>
+                    <span id="reportPeriodDisplay" class="report-original truncate pr-4" aria-hidden="true"></span>
                     <span class="tet-filter-only" id="tetPeriodCaption" aria-hidden="true">
                       <span id="tetPeriodValue"></span><span id="tetPeriodStatus" hidden></span>
                     </span>
@@ -37638,8 +37657,10 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     /**
      * ĐIỀU KHIỂN NÚT KHÓA SỔ & GỠ BỎ HOÀN TOÀN THUỘC TÍNH TITLE ĐỂ TRÁNH 2 TOOLTIP ĐÈ NHAU
      */
-    // Nhãn gọn của mẫu A. Danh sách kỳ và thao tác khóa sổ vẫn do điều khiển gốc xử lý.
-    function updateTetPeriodCaption(select, now) {
+    // Cả nhãn di động và nhãn Tết lấy kỳ từ cùng một select, kể cả khi chuyển tháng từ ma trận.
+    function updateReportPeriodCaption(select, now) {
+      const display = document.getElementById('reportPeriodDisplay');
+      if (display) display.textContent = select?.selectedOptions?.[0]?.text || '';
       const value = document.getElementById('tetPeriodValue');
       const badge = document.getElementById('tetPeriodStatus');
       if (!value || !badge) return;
@@ -37675,7 +37696,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
       }
 
       const now = (opts && opts.now) || (typeof getPeriodClosingNoticeNow === 'function' ? getPeriodClosingNoticeNow() : new Date());
-      updateTetPeriodCaption(select, now);
+      updateReportPeriodCaption(select, now);
       const showLock = typeof shouldShowPeriodLockControl === 'function'
         ? shouldShowPeriodLockControl(currentSelectedYear, currentSelectedMonth, currentPeriodLocked, { now })
         : currentPeriodLocked;
@@ -83129,7 +83150,7 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       return themeId === 'tet-2027-c' ? 'Ứng dụng đã cài đặt' : 'Đang Chạy Trên Ứng Dụng (App)';
     }
 
-    const APP_VERSION = 'v483';
+    const APP_VERSION = 'v484';
     if (typeof window !== 'undefined') window.APP_VERSION = APP_VERSION;
 
     function syncMenuAppVersion() {
