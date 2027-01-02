@@ -1,10 +1,10 @@
 // Service Worker for Báo Cáo Ban DVKH - Nhựa Tiền Phong PWA
-const CACHE_NAME = 'baocao-dvkh-pwa-v482';
+const CACHE_NAME = 'baocao-dvkh-pwa-v483';
 const NOEL_RUNTIME_CACHE = 'baocao-dvkh-noel-v366';
 const NOEL_AUDIO_CACHE = 'baocao-dvkh-noel-audio-v1';
 const NOEL_ASSET_PREFIX = '/assets/noel-window/v284/';
 const NOEL_AUDIO_PREFIX = '/assets/noel-window/v284/audio/';
-const TET_RUNTIME_CACHE = 'baocao-dvkh-tet-v482';
+const TET_RUNTIME_CACHE = 'baocao-dvkh-tet-v483';
 const TET_AUDIO_CACHE = 'baocao-dvkh-tet-audio-v1';
 const TET_ASSET_PREFIX = '/assets/tet-interior/v1/';
 const TET_AUDIO_PREFIX = '/assets/tet-interior/v1/audio/';
@@ -72,11 +72,13 @@ self.addEventListener('install', (event) => {
     const cache = await caches.open(CACHE_NAME);
     // Core HTML shell MUST precache cleanly; if it fails, abort install instead of replacing an older working cache.
     await Promise.all(
-      CRITICAL_SHELL_ASSETS.map(async (url) => {
+      CRITICAL_SHELL_ASSETS.filter(url => url !== './index.html').map(async (url) => {
         const res = await fetch(new Request(url, { cache: 'reload' }));
         if (!res || !res.ok) {
           throw new Error(`Critical asset precache failed (${res ? res.status : 'NO_RESPONSE'}): ${url}`);
         }
+        // Pages serves the same document at both paths. Download it only once per install.
+        if (url === './') await cache.put('./index.html', res.clone());
         await cache.put(url, res);
       })
     );
@@ -114,6 +116,23 @@ const FAST_START_ASSETS = new Set(STATIC_ASSETS.filter(path =>
   path.startsWith('./assets/fonts/') || path === './tienphong_logo2.png' ||
   /^\.\/(?:period-control\.js|report-sync\.js|assets\/tailwind\.generated\.css)\?v=\d+$/.test(path)
 ).map(path => new URL(path, self.location.href).href));
+
+const PUBLIC_ENTRY_URLS = new Set(['./','./index.html'].map(p => new URL(p, self.location.href).href));
+
+// Only the static public document is eligible. Credentials, the Admin theme
+// and reporting data continue to use live requests outside this worker.
+async function refreshPublicEntry(request, cached) {
+  const response = await fetch(request, {cache:'no-cache', priority:'low'});
+  if (!response || response.status !== 200 || response.type !== 'basic' || response.redirected ||
+      !response.headers.get('content-type')?.includes('text/html')) return;
+  const etag = response.headers.get('etag');
+  if (etag && etag === cached.headers.get('etag')) {
+    await response.body?.cancel();
+    return;
+  }
+  const cache = await caches.open(CACHE_NAME);
+  await cache.put(request, response);
+}
 
 const inFlightAudioFetches = new Map();
 
@@ -347,6 +366,14 @@ self.addEventListener('fetch', (event) => {
     };
 
     try {
+      if (event.request.mode === 'navigate' && PUBLIC_ENTRY_URLS.has(requestUrl.href) &&
+          !event.request.headers.has('range')) {
+        const page = await caches.match(event.request, {cacheName:CACHE_NAME}).catch(() => null);
+        if (page && page.status === 200 && page.headers.get('content-type')?.includes('text/html')) {
+          event.waitUntil(refreshPublicEntry(event.request, page).catch(() => {}));
+          return page;
+        }
+      }
       if (FAST_START_ASSETS.has(requestUrl.href) && !event.request.headers.has('range')) {
         const hit = await caches.match(event.request, {cacheName:CACHE_NAME}).catch(() => null);
         if (hit) return hit;

@@ -308,3 +308,57 @@ test('fast startup cache is confined to the current build and exact static URLs'
   for(const path of ['','index.html','period-control.js?v=475','period-control.js','sw.js','manifest.json'])assert.equal(hit(path),false);
   assert.match(sw,/caches\.match\(event\.request, \{cacheName:CACHE_NAME\}\)/);
 });
+
+test('restored Tết gate becomes interactive before rendering and logout cancels delayed work',async()=>{
+  const events=[],frames=[];
+  const ctx={_confirmedLoginThemeState:{themeId:'tet-2027-c'}, _authSessionEpoch:5,
+    document:{hidden:false},currentUser:{},_tabSessionDetached:false,
+    window:{SpringGate:{show:()=>events.push('gate'),isActive:()=>true}},
+    requestAnimationFrame:fn=>frames.push(fn),setTimeout,clearTimeout,
+    getPortalSessionToken:()=> 'a',getSharedPortalSessionToken:()=> 'a',
+    populateMainDashboard:()=>events.push('matrix'),forceSecurityLogout:()=>events.push('logout')};
+  vm.runInNewContext(html.slice(html.indexOf('function initMainDashboard('),html.indexOf('function populateMainDashboard(')),ctx);
+  const start=ctx.initMainDashboard();
+  assert.deepEqual(events,['gate']);
+  frames.shift()();
+  await start;
+  assert.deepEqual(events,['gate','matrix']);
+  const stale=ctx.initMainDashboard();
+  ctx._authSessionEpoch++;
+  frames.shift()();await stale;
+  assert.deepEqual(events,['gate','matrix','gate']);
+  const changed=ctx.initMainDashboard();
+  ctx.getSharedPortalSessionToken=()=> 'b';
+  frames.shift()();await changed;
+  assert.equal(events.at(-1),'logout');
+});
+
+test('public entry is available while revalidation is pending and never serves configuration or reports',async()=>{
+  const handlers={},hits=[],writes=[];
+  const url='https://example.test/baocao/';
+  const page=tag=>({status:200,ok:true,type:'basic',clone(){return this},headers:{get:k=>k==='content-type'?'text/html':tag}});
+  const old=page('v1'), fresh=page('v2');
+  let resolve;
+  const pending=new Promise(r=>{resolve=r});
+  const ctx={URL,self:{location:{href:url+'sw.js',origin:'https://example.test'},addEventListener:(e,f)=>{handlers[e]=f}},
+    caches:{match:async(req,opt)=>{hits.push(opt.cacheName);return old},open:async()=>({put:(r,page)=>writes.push(page)})},
+    fetch:()=>pending};
+  vm.runInNewContext(read('sw.js'),ctx);
+  let background,reply;
+  const visit=target=>handlers.fetch({request:{url:target,method:'GET',mode:'navigate',headers:{has:()=>false}},
+    respondWith:p=>{reply=p},waitUntil:p=>{background=p}});
+  visit(url);
+  await new Promise(r=>setImmediate(r));
+  assert.equal(hits.length,1);
+  assert.ok(background);
+  assert.equal(await reply,old);
+  assert.equal(writes.length,0);
+  resolve(fresh);await background;
+  assert.equal(writes[0],fresh);
+  reply=undefined;
+  visit('https://test.supabase.co/rest/v1/personal_tasks');
+  assert.equal(reply,undefined);
+  visit(url+'?preview');
+  assert.equal(await reply,fresh);
+  assert.equal(hits.length,1);
+});

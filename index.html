@@ -80,7 +80,7 @@
         image.src = root + (matchMedia('(max-aspect-ratio: 16/25)').matches ? 'portrait.webp' :
           matchMedia('(min-aspect-ratio: 4/3)').matches ? 'wide.webp' : 'standard.webp');
         image.decode?.().catch(() => {});
-        artPromise = fetch(root + 'art.html?v=482', {priority:'high'}).then(async response => {
+        artPromise = fetch(root + 'art.html?v=483', {priority:'high'}).then(async response => {
           if (!response.ok || response.redirected) throw new Error('Thiếu mẫu cổng xuân');
           // A static fragment only. Never run the standalone demo or its replay button.
           const t = document.createElement('template');
@@ -542,12 +542,12 @@
       navigator.serviceWorker.addEventListener('controllerchange', async function () {
         if (_hadSWController) {
           // Activation purges older builds. Avoid a second navigation when this page is already current.
-          try { if (await caches.has('baocao-dvkh-pwa-v482')) return; } catch (_) { }
+          try { if (await caches.has('baocao-dvkh-pwa-v483')) return; } catch (_) { }
           window._swUpdateReady = true;
           try {
             if (typeof currentUser === 'undefined' || !currentUser) {
-              if (!sessionStorage.getItem('ops_sw_reloaded_v482')) {
-                sessionStorage.setItem('ops_sw_reloaded_v482', '1');
+              if (!sessionStorage.getItem('ops_sw_reloaded_v483')) {
+                sessionStorage.setItem('ops_sw_reloaded_v483', '1');
                 window.location.reload();
                 return;
               }
@@ -22996,7 +22996,7 @@
                 </span>
                 <span class="hm-app-label">
                   <span id="menuInstallAppTitle">Ứng dụng</span>
-                  <span id="menuInstallAppVersion" class="hm-app-version">v482</span>
+                  <span id="menuInstallAppVersion" class="hm-app-version">v483</span>
                 </span>
                 <span id="menuInstallAppDesc" hidden>Thêm vào màn hình chính</span>
                 <span id="menuInstallAppBadge" class="hm-badge">Cài đặt</span>
@@ -32711,7 +32711,7 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
             }
           }
 
-          initMainDashboard();
+          await initMainDashboard();
           return true;
         }
 
@@ -39193,6 +39193,27 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
     }
 
     function initMainDashboard(opts = {}) {
+      if (_confirmedLoginThemeState.themeId === 'tet-2027-c') window.SpringGate.show(_authSessionEpoch);
+      if (!window.SpringGate.isActive() || opts?.deferPostEntry || document.hidden) {
+        return populateMainDashboard(opts);
+      }
+      // Let the verified gate paint before rendering the dashboard underneath.
+      // A backgrounded tab may stop receiving animation frames.
+      const epoch = _authSessionEpoch;
+      return new Promise(resolve => {
+        const timer = setTimeout(resolve, 100);
+        requestAnimationFrame(() => setTimeout(() => { clearTimeout(timer); resolve(); }, 0));
+      }).then(() => {
+        if (!currentUser || epoch !== _authSessionEpoch) return;
+        if (_tabSessionDetached || !getPortalSessionToken() || getPortalSessionToken() !== getSharedPortalSessionToken()) {
+          forceSecurityLogout('SESSION_EXPIRED', 'Phiên làm việc đã thay đổi. Vui lòng đăng nhập lại.', {preserveSharedStorage:true});
+          return;
+        }
+        return populateMainDashboard(opts);
+      });
+    }
+
+    function populateMainDashboard(opts) {
       periodControl.refresh();
       const keepLoginVisible = Boolean(opts && opts.keepLoginVisible);
       const deferPostEntry = Boolean(opts && opts.deferPostEntry);
@@ -39259,8 +39280,6 @@ CREATE POLICY "Cho phep tat ca thao tac leadership_reports" ON public.leadership
           window.TetInteriorTheme.applyMobileEntryStaticMode();
         }
       }
-      // Cùng một chốt cho đăng nhập thủ công, F5 và tự khôi phục phiên.
-      if (_confirmedLoginThemeState.themeId === 'tet-2027-c') window.SpringGate.show(_authSessionEpoch);
       if (typeof syncNoelInteriorThemeLifecycle === 'function' && typeof _confirmedLoginThemeState !== 'undefined') {
         syncNoelInteriorThemeLifecycle(_confirmedLoginThemeState.themeId);
       }
@@ -83110,7 +83129,7 @@ ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
       return themeId === 'tet-2027-c' ? 'Ứng dụng đã cài đặt' : 'Đang Chạy Trên Ứng Dụng (App)';
     }
 
-    const APP_VERSION = 'v482';
+    const APP_VERSION = 'v483';
     if (typeof window !== 'undefined') window.APP_VERSION = APP_VERSION;
 
     function syncMenuAppVersion() {
